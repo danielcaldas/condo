@@ -11,6 +11,16 @@ const SAMPLE = SEEDS.flatMap((seed) => [0, seed % 40].map((index) => generateDis
 const key = (tile: Tile): string => `${tile.x},${tile.y}`;
 const manhattan = (a: Tile, b: Tile): number => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
+const local = (district: District, tile: Tile): string =>
+  key({ x: tile.x - district.origin.x, y: tile.y - district.origin.y });
+
+/** Where the roads and lots are inside the district, wherever the district is. */
+const layout = (district: District): string =>
+  [
+    ...district.roads.map((tile) => local(district, tile)),
+    ...district.lots.map((lot) => `${lot.kind} ${local(district, lot.tile)}`),
+  ].join(';');
+
 /** Local positions of the rows (axis y) or columns (axis x) that are road from edge to edge. */
 function roadLines(district: District, axis: 'x' | 'y'): number[] {
   const counts = new Map<number, number>();
@@ -27,10 +37,19 @@ describe('generateDistrict', () => {
   });
 
   it('gives different districts for different seeds and indexes', () => {
-    const local = (district: District) =>
-      district.lots.map((lot) => key({ x: lot.tile.x - district.origin.x, y: lot.tile.y - district.origin.y }));
-    expect(local(generateDistrict(1, 0))).not.toEqual(local(generateDistrict(2, 0)));
-    expect(local(generateDistrict(1, 0))).not.toEqual(local(generateDistrict(1, 1)));
+    expect(layout(generateDistrict(1, 0))).not.toEqual(layout(generateDistrict(2, 0)));
+    expect(layout(generateDistrict(1, 0))).not.toEqual(layout(generateDistrict(1, 1)));
+  });
+
+  it('gives seeds 0 and 10669 different first districts', () => {
+    expect(layout(generateDistrict(0, 0))).not.toEqual(layout(generateDistrict(10_669, 0)));
+  });
+
+  it('gives every seed and every index a layout of its own', () => {
+    const bySeed = SEEDS.map((seed) => layout(generateDistrict(seed, 0)));
+    expect(new Set(bySeed).size).toBe(200);
+    const byIndex = Array.from({ length: 40 }, (_, index) => layout(generateDistrict(7, index)));
+    expect(new Set(byIndex).size).toBe(40);
   });
 
   it('does not depend on which other districts were generated', () => {

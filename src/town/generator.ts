@@ -59,9 +59,8 @@ function draw<T>(random: () => number, from: T[]): T {
 }
 
 export function generateDistrict(seed: number, index: number): District {
-  // One scrambling step, so that neighbouring seeds and indexes get unrelated sequences.
-  const scramble = randomFrom(seed ^ Math.imul(index, 0x9e3779b1));
-  const random = randomFrom(scramble() * 2 ** 32);
+  // One-to-one in the seed and in the index, so no two of either start from the same state.
+  const random = randomFrom(seed ^ Math.imul(index, 0x9e3779b1));
 
   const type = TYPES[index] ?? TYPES[randomInt(random, 0, TYPES.length - 1)]!;
   const cell = spiralCell(index);

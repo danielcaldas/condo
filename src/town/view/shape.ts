@@ -5,11 +5,13 @@ export type Kind = Size;
 
 /** Every building floor has the same height, so pieces fit any floor. */
 export const FLOOR_HEIGHT = 0.34;
+/** Where the awning over a front door is fixed. */
+export const AWNING_HEIGHT = 0.275;
 
 export const KINDS: Record<Kind, { width: number; corner: number; bays: number; floors: readonly number[] }> = {
-  S: { width: 0.64, corner: 0.045, bays: 2, floors: [2, 3] },
-  M: { width: 0.72, corner: 0.05, bays: 3, floors: [4, 5] },
-  L: { width: 0.78, corner: 0.08, bays: 3, floors: [7, 8] },
+  S: { width: 0.7, corner: 0.06, bays: 2, floors: [2, 3] },
+  M: { width: 0.8, corner: 0.065, bays: 3, floors: [4] },
+  L: { width: 0.84, corner: 0.11, bays: 3, floors: [6, 7] },
 };
 
 /** Where the windows sit along a wall, from its middle. */

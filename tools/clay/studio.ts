@@ -20,6 +20,8 @@ export interface Part {
   /** Cuts at this distance from the middle on both ground axes, and repeats noise per `period`. */
   clip?: number;
   period?: number;
+  /** Fades out over this distance before the cut, to hide where big ground images meet. */
+  feather?: number;
   /** Fraction of full resolution; shadows are soft enough for less. */
   scale?: number;
   /** `shadeOn` is open ground, which shades nothing itself. */
@@ -89,7 +91,7 @@ export class Studio {
     shadowMap: { value: this.shadow.texture }, lightMatrix: { value: new THREE.Matrix4() },
     lightDir: { value: new THREE.Vector3() }, lightColor: { value: new THREE.Vector3() },
     eye: { value: EYE }, jitter: { value: new THREE.Vector2() },
-    clip: { value: 0 }, period: { value: 0 }, warp: { value: 0 },
+    clip: { value: 0 }, feather: { value: 0 }, period: { value: 0 }, warp: { value: 0 },
   };
   private readonly depth = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, vertexShader: DEPTH_VERTEX, fragmentShader: DEPTH_FRAGMENT,
@@ -121,8 +123,9 @@ export class Studio {
     const seen = [...draw, ...shadeOn];
     const bounds = screenBounds(seen, PIXELS_PER_UNIT * scale);
     this.shared.clip.value = part.clip ?? 0;
+    this.shared.feather.value = part.feather ?? 0;
     this.shared.period.value = part.period ?? 0;
-    this.shared.warp.value = part.warp ?? 0.0022;
+    this.shared.warp.value = part.warp ?? 0.0024;
 
     const clay = draw.length ? this.expose([[draw, 0], [behind, 2]], [...draw, ...behind, ...cast], bounds, scale) : null;
     let dark: [Float32Array, Float32Array] | null = null;

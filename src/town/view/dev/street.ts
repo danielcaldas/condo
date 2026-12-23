@@ -15,7 +15,7 @@ const number = (name: string, fallback: number): number => Number(query.get(name
 const seed = number('seed', 7);
 const districts = Array.from({ length: number('districts', 1) }, (_, i) => generateDistrict(seed, i));
 const lots = districts.flatMap((district) => district.lots);
-const sizes: readonly Size[] = ['S', 'S', 'S', 'M', 'M', 'L'];
+const sizes: readonly Size[] = ['S', 'S', 'M', 'M', 'L'];
 const buildings = lots.filter(({ kind }) => kind === 'building').slice(0, -2).map(({ id }): Building => ({
   id: `building-${id}`, nameIndex: 0, lotId: id, size: pick(randomForText(`size ${id}`), sizes),
   features: [], weeklyFeeCents: 0, anger: 0, angerLog: [],
@@ -23,7 +23,7 @@ const buildings = lots.filter(({ kind }) => kind === 'building').slice(0, -2).ma
 const shops = lots.filter(({ kind }) => kind === 'shop').slice(0, 2).map(({ id }) => ({ id: `shop-${id}`, lotId: id }));
 
 const app = new Application();
-await app.init({ resizeTo: window, background: '#aab564', antialias: true, resolution: devicePixelRatio, autoDensity: true });
+await app.init({ resizeTo: window, background: '#b9c570', antialias: true, resolution: devicePixelRatio, autoDensity: true });
 document.body.append(app.canvas);
 const { world } = showScene(await loadArt(), buildScene({ seed, districts, buildings, shops }));
 app.stage.addChild(world);

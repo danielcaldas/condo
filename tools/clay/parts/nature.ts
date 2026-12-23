@@ -4,7 +4,7 @@ import type { Part } from '../studio.ts';
 import { ground } from './roofs.ts';
 
 const BARK = '#8a5f42';
-const LEAF = { gloss: 0.4, dents: 0.075, pigment: 0.3 };
+const LEAF = { gloss: 0.62, dents: 0.085, pigment: 0.3 };
 
 const trunk = (h: number, r = 0.035): Clay =>
   clay(turned([[0, 0], [r * 1.7, 0], [r * 1.15, h * 0.18], [r, h * 0.5], [r * 0.9, h], [0, h]], 14), BARK, [0, 0, 0], { dents: 0.12, pigment: 0.3 });
@@ -26,7 +26,7 @@ export const trees: Record<string, Clay[]> = {
       .map((at) => clay(ball(0.024), '#ef9a3a', [...at], { gloss: 0.8 })),
   ],
   // Jacaranda, as in the avenues of Lisbon.
-  'tree-lilac': [trunk(0.24, 0.032), ...crown([[-0.1, 0.36, 0.03, 0.13], [0.1, 0.38, 0.04, 0.135], [0, 0.49, -0.01, 0.14]], '#a58bc2')],
+  'tree-lilac': [trunk(0.24, 0.032), ...crown([[-0.1, 0.36, 0.03, 0.13], [0.1, 0.38, 0.04, 0.135], [0, 0.49, -0.01, 0.14]], '#b29cc6')],
 };
 
 export const bushes: Record<string, Clay[]> = {
@@ -62,5 +62,6 @@ export const standing = (name: string, draw: Clay[], extra: Partial<Part> = {}):
 ];
 
 export function natureParts(): Part[] {
-  return [...Object.entries(trees), ...Object.entries(bushes)].flatMap(([name, draw]) => standing(name, draw));
+  const grown = Object.entries(trees).map(([name, draw]): [string, Clay[]] => [name, draw.map((g) => g.clone().scale(1.16, 1.12, 1.16))]);
+  return [...grown, ...Object.entries(bushes)].flatMap(([name, draw]) => standing(name, draw));
 }

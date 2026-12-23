@@ -12,12 +12,12 @@ export interface Dressing { tile: Tile; ground: string | null; props: Prop[] }
 type Random = () => number;
 const BROAD = ['tree-round', 'tree-round', 'tree-cloud', 'tree-tall', 'tree-orange'] as const;
 const GROVES: Record<DistrictType, readonly string[]> = {
-  oldQuarter: [...BROAD, 'tree-cypress', 'tree-lilac'],
+  oldQuarter: [...BROAD, ...BROAD, 'tree-cypress', 'tree-cypress', 'tree-lilac'],
   riverside: [...BROAD, 'tree-pine', 'tree-pine'],
-  highRises: [...BROAD, 'tree-lilac', 'tree-lilac'],
+  highRises: [...BROAD, 'tree-lilac'],
 };
 const LOW = ['bush-round', 'bush-round', 'bush-flower', 'bush-flower', 'grass-tuft', 'flower-bed'] as const;
-const HOUSES = ['house-white', 'house-white', 'house-sand', 'house-rose', 'house-slate'] as const;
+const HOUSES = ['house-white', 'house-sand', 'house-rose', 'house-slate', 'house-long', 'house-tall'] as const;
 const BEDS = ['allotment-cabbage', 'allotment-tomato', 'allotment-flower'] as const;
 
 const near = (random: Random, at: number, spread = 0.05): number => at + (random() - 0.5) * 2 * spread;
@@ -40,13 +40,12 @@ function home(random: Random, trees: readonly string[], front: 'l' | 'r'): Omit<
 
 function grove(random: Random, trees: readonly string[]): Omit<Dressing, 'tile'> {
   const kind = pick(random, trees);
-  const props = ([[0.27, 0.27], [0.75, 0.3], [0.3, 0.74], [0.76, 0.77]] as const).flatMap(([u, v]): Prop[] => {
+  const props = ([[0.22, 0.22], [0.72, 0.2], [0.48, 0.5], [0.2, 0.72], [0.78, 0.76]] as const).flatMap(([u, v]): Prop[] => {
     const roll = random();
-    if (roll > 0.88) return [];
+    if (roll > 0.9) return [];
     const name = roll < 0.42 ? kind : roll < 0.62 ? pick(random, trees) : pick(random, LOW);
     return [{ name, u: near(random, u, 0.08), v: near(random, v, 0.08) }];
   });
-  props.push({ name: 'grass-tuft', u: near(random, 0.5, 0.06), v: near(random, 0.52, 0.06) });
   return { ground: null, props };
 }
 
@@ -67,10 +66,10 @@ function square(random: Random, trees: readonly string[]): Omit<Dressing, 'tile'
 }
 
 function garden(random: Random, trees: readonly string[]): Omit<Dressing, 'tile'> {
-  if (random() < 0.62) return { ground: null, props: [{ name: pick(random, BEDS), u: 0.5, v: 0.5 }, ...fences('nw')] };
-  if (random() < 0.4) {
+  if (random() < 0.55) return { ground: null, props: [{ name: pick(random, BEDS), u: 0.5, v: 0.5 }, ...fences('nw')] };
+  if (random() < 0.22) {
     return { ground: null, props: [
-      { name: 'pond', u: 0.5, v: 0.5 }, { name: pick(random, trees), u: 0.2, v: 0.16 },
+      { name: 'pond', u: 0.5, v: 0.5, depth: 0 }, { name: pick(random, trees), u: 0.2, v: 0.16 },
       { name: 'bush-flower', u: 0.88, v: 0.2 }, { name: 'bush-round', u: 0.16, v: 0.86 }, { name: 'flower-bed', u: 0.8, v: 0.88 },
     ] };
   }
@@ -96,8 +95,8 @@ function openGround(seed: number, tile: Tile, type: DistrictType, roads: RoadMap
   return { tile, ...made };
 }
 
-/** Lamps, trees and benches on the pavement of a straight road; crossings stay clear. */
-function pavement(seed: number, tile: Tile, roads: RoadMap): Dressing {
+/** Lamps, trees and benches on the pavement of a straight road; crossings and front doors stay clear. */
+function pavement(seed: number, tile: Tile, roads: RoadMap, isLot: (x: number, y: number) => boolean): Dressing {
   const random = randomForTile(seed ^ 0x2545f491, tile.x, tile.y);
   const mask = roads.mask(tile.x, tile.y);
   const props: Prop[] = [];
@@ -109,6 +108,12 @@ function pavement(seed: number, tile: Tile, roads: RoadMap): Dressing {
     };
     const facing = alongX ? 'l' : 'r';
     for (const [across, shift] of [[0.075, 0], [0.925, 2]] as const) {
+      // The far pavement runs along the visible front of the lot behind it.
+      const infront = across < 0.5 && (alongX ? isLot(tile.x, tile.y - 1) : isLot(tile.x - 1, tile.y));
+      if (infront) {
+        if (random() < 0.5) put('pot', 0.14, across);
+        continue;
+      }
       const turn = (((step + shift) % 4) + 4) % 4;
       if (turn === 0) put('lamp', 0.5, across);
       else if (random() < 0.42) put(pick(random, ['tree-round', 'tree-orange', 'tree-tall']), 0.5, across);
@@ -119,13 +124,25 @@ function pavement(seed: number, tile: Tile, roads: RoadMap): Dressing {
   return { tile, ground: null, props };
 }
 
+/** Open country beyond the last street: loose groves. */
+export function dressMeadow(seed: number, origin: Tile, size: number): Dressing[] {
+  return Array.from({ length: size * size }, (_, i): Dressing => {
+    const tile = { x: origin.x + (i % size), y: origin.y + Math.floor(i / size) };
+    const random = randomForTile(seed ^ 0x1b873593, tile.x, tile.y);
+    const wooded = randomForTile(seed, Math.floor(tile.x / 3), Math.floor(tile.y / 3))() < 0.45;
+    if (random() < (wooded ? 0.75 : 0.1)) return { tile, ...grove(random, GROVES.oldQuarter) };
+    return { tile, ground: null, props: random() < 0.5 ? [{ name: 'grass-tuft', u: random(), v: random() }] : [] };
+  });
+}
+
 export function dressDistrict(seed: number, district: District, roads: RoadMap, size: number): Dressing[] {
   const lots = new Set(district.lots.map(({ tile }) => `${tile.x},${tile.y}`));
+  const isLot = (x: number, y: number): boolean => lots.has(`${x},${y}`);
   const dressings: Dressing[] = [];
   for (let y = district.origin.y; y < district.origin.y + size; y += 1) {
     for (let x = district.origin.x; x < district.origin.x + size; x += 1) {
-      if (roads.has(x, y)) dressings.push(pavement(seed, { x, y }, roads));
-      else if (!lots.has(`${x},${y}`)) dressings.push(openGround(seed, { x, y }, district.type, roads));
+      if (roads.has(x, y)) dressings.push(pavement(seed, { x, y }, roads, isLot));
+      else if (!isLot(x, y)) dressings.push(openGround(seed, { x, y }, district.type, roads));
     }
   }
   return dressings;

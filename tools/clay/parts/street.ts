@@ -1,7 +1,7 @@
 // The ground: grass, roads with calcada pavements, plots and squares. Pieces are cut to the tile,
 // with a small overlap so no gap shows between neighbours.
 import * as THREE from 'three';
-import { clay, plate, post, block, sheet, join, type Clay } from '../geo.ts';
+import { clay, plate, post, block, sheet, type Clay } from '../geo.ts';
 import type { Part } from '../studio.ts';
 
 const PAVING = '#e6d8bd';
@@ -55,7 +55,7 @@ function road(mask: number): Clay[] {
 
 /** Soft lawn, wide enough that its repeat is hard to spot. */
 const LAWN = 4;
-const grass = (): Clay => clay(sheet(LAWN + 0.2, LAWN + 0.2, () => 0, 40), '#b3bd6c', [0, 0, 0], { gloss: 0.12, dents: 0.028, pigment: 0.2 });
+const grass = (): Clay => clay(sheet(LAWN + 0.4, LAWN + 0.4, () => 0, 40), '#a6b566', [0, 0, 0], { gloss: 0.12, dents: 0.028, pigment: 0.2 });
 
 const plot = (size: number, paint: string, finish = {}): Clay =>
   clay(rect(-size / 2, -size / 2, size / 2, size / 2, 0.022, 0.014), paint, [0, 0, 0], { gloss: 0.4, dents: 0.05, ...finish });
@@ -78,11 +78,10 @@ function vacant(): Clay[] {
 export function streetParts(): Part[] {
   const tile = { clip: OVERLAP, period: 1, warp: 0 };
   return [
-    { name: 'grass', draw: [grass()], clip: LAWN / 2 + 0.02, period: LAWN, warp: 0, scale: 0.4 },
+    { name: 'grass', draw: [grass()], clip: LAWN / 2 + 0.2, feather: 0.17, period: LAWN, warp: 0, scale: 0.4 },
     ...Array.from({ length: 15 }, (_, i): Part => ({ name: `road-${i + 1}`, draw: road(i + 1), ...tile })),
     { name: 'plot', draw: [plot(0.94, PAVING, { pattern: 1 })] },
-    { name: 'square', draw: [join(plot(1.0, '#ece1ca', { pattern: 2 }))], warp: 0 },
-    { name: 'path', draw: [plot(0.3, '#dfcba6')] },
+    { name: 'square', draw: [plot(1.0, '#ece1ca', { pattern: 2 })], warp: 0 },
     { name: 'vacant', draw: vacant() },
   ];
 }

@@ -1,11 +1,11 @@
 // Turns the town into a list of things to draw. Pure: PixiJS only shows the result (sprites.ts).
 import { TOWN } from '../../config/balance.ts';
-import type { Building, District, Id, Lot, Shop } from '../../contracts/types.ts';
+import type { Building, District, Id, Lot, Shop, Tile } from '../../contracts/types.ts';
 import { depthAt } from './depth.ts';
 import { project } from './iso.ts';
 import { piece, type Piece } from './parts.ts';
 import { buildingPieces, buildingShadow, type Face } from './recipe.ts';
-import { dressDistrict, type Prop } from './scenery.ts';
+import { dressDistrict, dressMeadow, type Prop } from './scenery.ts';
 import { roadMap } from './streets.ts';
 
 /** Something standing on the map. `x`, `y` are world pixels of its middle on the ground. */
@@ -26,11 +26,11 @@ export interface Scene {
   things: Thing[];
 }
 
+/** Meadow drawn around the open districts, so the town never ends in a hard edge. */
+const OUTSKIRTS = 8;
 /** Tiles covered by one image of lawn. */
 const LAWN = 4;
-const SHADOW_STRENGTH = 0.62;
-/** Low things whose image needs no separate order, lying flat under the rest of their tile. */
-const FLAT = new Set(['pond', 'path']);
+const SHADOW_STRENGTH = 0.8;
 
 export interface SceneInput { seed: number; districts: readonly District[]; buildings: readonly Building[]; shops: readonly Shop[] }
 
@@ -45,13 +45,16 @@ export function buildScene({ seed, districts, buildings, shops }: SceneInput): S
   };
   const place = (tile: { x: number; y: number }, { name, u, v, depth }: Prop): void => {
     const [x, y] = [tile.x + u, tile.y + v];
-    if (!FLAT.has(name)) shade(`${name}-shadow`, x, y);
-    const order = FLAT.has(name) ? 0 : depth;
-    stand(x, y, [piece(name)], order === undefined ? {} : { depth: tile.x + tile.y + order });
+    shade(`${name}-shadow`, x, y);
+    stand(x, y, [piece(name)], depth === undefined ? {} : { depth: tile.x + tile.y + depth });
   };
 
   for (const { origin } of districts) {
     for (let y = 0; y < size; y += LAWN) for (let x = 0; x < size; x += LAWN) lay('grass', origin.x + x + LAWN / 2, origin.y + y + LAWN / 2);
+  }
+  for (const { origin } of outskirts(districts, size)) {
+    lay('grass', origin.x + LAWN / 2, origin.y + LAWN / 2);
+    for (const { tile, props } of dressMeadow(seed, origin, LAWN)) for (const prop of props) place(tile, prop);
   }
   const buildingOn = new Map(buildings.map((building) => [building.lotId, building]));
   const shopOn = new Set(shops.map(({ lotId }) => lotId));
@@ -79,6 +82,20 @@ export function buildScene({ seed, districts, buildings, shops }: SceneInput): S
   }
   scene.things.sort((a, b) => a.depth - b.depth);
   return scene;
+}
+
+/** Lawn-sized cells near a district but in none. */
+function outskirts(districts: readonly District[], size: number): { origin: Tile }[] {
+  const inside = new Set<string>();
+  const around = new Map<string, { origin: Tile }>();
+  const cells = (from: Tile, margin: number, visit: (key: string, origin: Tile) => void): void => {
+    for (let y = from.y - margin; y < from.y + size + margin; y += LAWN) {
+      for (let x = from.x - margin; x < from.x + size + margin; x += LAWN) visit(`${x},${y}`, { x, y });
+    }
+  };
+  for (const { origin } of districts) cells(origin, 0, (key) => inside.add(key));
+  for (const { origin } of districts) cells(origin, OUTSKIRTS, (key, cell) => around.set(key, { origin: cell }));
+  return [...around].filter(([key]) => !inside.has(key)).map(([, cell]) => cell);
 }
 
 function at(what: Piece, x: number, y: number): Piece {

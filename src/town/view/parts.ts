@@ -18,7 +18,9 @@ export function part(name: string): PartName {
 }
 
 /** A piece `dx`, `dy` tiles from the thing's middle and `height` tiles up. */
-export function piece(name: string, dx = 0, dy = 0, height = 0, tint?: number): Piece {
-  const at = project(dx, dy, height);
-  return tint === undefined ? { part: part(name), ...at } : { part: part(name), ...at, tint };
+export function piece(name: string, dx = 0, dy = 0, height = 0, tint?: number, alpha?: number): Piece {
+  const made: Piece = { part: part(name), ...project(dx, dy, height) };
+  if (tint !== undefined) made.tint = tint;
+  if (alpha !== undefined) made.alpha = alpha;
+  return made;
 }

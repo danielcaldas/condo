@@ -1,14 +1,14 @@
 // Everything on the outside of a building: walls, tile patterns, windows, shutters, doors, balconies.
 // White pieces are coloured by the game; the rest keep the colour given here.
 import * as THREE from 'three';
-import { bays, doorBay, FLOOR_HEIGHT, KINDS, type Kind } from '../../../src/town/view/shape.ts';
+import { AWNING_HEIGHT, bays, doorBay, FLOOR_HEIGHT, KINDS, type Kind } from '../../../src/town/view/shape.ts';
 import { ball, block, clay, join, opening, plate, post, rope, sheet, toRight, type Clay, type Paint } from '../geo.ts';
 import type { Part } from '../studio.ts';
 
 export const WHITE = '#f4f1ea';
 const STONE = '#eadfc8';
-const FRAME = '#f3ead8';
-const IRON = '#4a4a50';
+const FRAME = '#ece1cc';
+const IRON = '#5a5a60';
 const FH = FLOOR_HEIGHT;
 const SMOOTH = { gloss: 0.6, dents: 0.02 };
 
@@ -31,7 +31,7 @@ export function body(kind: Kind, floors = 1, from = 0, paint: string | Paint = W
     const v = new THREE.Vector2(x - cx, z - cz).normalize();
     n.setXYZ(i, v.x, 0, v.y);
   }
-  return clay(g, paint, [0, from * FH, 0], { gloss: 0.4, dents: 0.03, pigment: 0.12 });
+  return clay(g, paint, [0, from * FH, 0], { gloss: 0.4, dents: 0.045, pigment: 0.16 });
 }
 
 /** Two faces of a building from one piece made for the left face. */
@@ -40,22 +40,22 @@ const both = (kind: Kind, make: (wall: number) => Clay[]): Clay[] => {
   return [...pieces, ...pieces.map(toRight)];
 };
 
-function windowAt(u: number, wall: number, w: number, h: number, foot: number, arch: number, sill = true): Clay[] {
-  const ring = opening(w, h, arch, 0.017);
+function windowAt(u: number, wall: number, w: number, h: number, foot: number, arch: number): Clay[] {
+  const ring = opening(w, h, arch, 0.021);
   ring.holes.push(opening(w, h, arch));
   const glass: Paint = (x, y) => new THREE.Color('#2c4257').lerp(new THREE.Color('#7fa3b5'), THREE.MathUtils.clamp(((y - foot) / h) * 0.55 + (x - u) / w * 0.5, 0, 1) * 0.75);
   return [
-    clay(plate(ring, 0.024, 0.007), FRAME, [u, foot, wall - 0.002], SMOOTH),
+    clay(plate(ring, 0.028, 0.009), FRAME, [u, foot, wall - 0.002], SMOOTH),
     clay(plate(opening(w, h, arch), 0.006, 0.001), glass, [u, foot, wall - 0.002], { gloss: 1, dents: 0.01, pigment: 0.05 }),
-    clay(block(0.009, h, 0.012, 0.004), FRAME, [u, foot, wall + 0.006], SMOOTH),
-    clay(block(w, 0.009, 0.012, 0.004), FRAME, [u, foot + h * 0.56, wall + 0.006], SMOOTH),
-    ...(sill ? [clay(block(w + 0.06, 0.02, 0.05, 0.009), STONE, [u, foot - 0.028, wall + 0.012], SMOOTH)] : []),
+    clay(block(0.012, h, 0.014, 0.005), FRAME, [u, foot, wall + 0.006], SMOOTH),
+    ...(arch > 0.03 ? [clay(block(w, 0.012, 0.014, 0.005), FRAME, [u, foot + h * 0.56, wall + 0.006], SMOOTH)] : []),
+    clay(block(w + 0.06, 0.024, 0.05, 0.011), STONE, [u, foot - 0.03, wall + 0.012], SMOOTH),
   ];
 }
 
 const WINDOW = { S: { w: 0.105, h: 0.165, foot: 0.09, arch: 0.05 }, M: { w: 0.09, h: 0.18, foot: 0.08, arch: 0.02 }, L: { w: 0.135, h: 0.16, foot: 0.09, arch: 0 } } as const;
 
-const ledge = (kind: Kind, y: number, size = 0.028, out = 0.02): Clay =>
+const ledge = (kind: Kind, y: number, size = 0.036, out = 0.022): Clay =>
   clay(block(KINDS[kind].width + out * 2, size, KINDS[kind].width + out * 2, size * 0.45), STONE, [0, y - size / 2, 0], SMOOTH);
 
 const DOOR = { w: 0.135, h: 0.225 };
@@ -110,9 +110,9 @@ function azulejo(kind: Kind, style: number): Clay[] {
           s.lineTo(a * reach * Math.cos(angle), b * reach * Math.sin(angle));
         }
       } else if ((i + j) % 2 === 0) {
-        s.moveTo(-a, -b).lineTo(a, -b).lineTo(a, b).lineTo(-a, b);
+        s.moveTo(-a, 0).lineTo(0, -b).lineTo(a, 0).lineTo(0, b);
       } else {
-        s.absellipse(0, 0, a * 0.42, b * 0.42, 0, 2 * Math.PI);
+        s.absellipse(0, 0, a * 0.35, b * 0.35, 0, 2 * Math.PI);
       }
       pieces.push(clay(plate(s, 0.004, 0.0015), WHITE, [...at], { gloss: 1, dents: 0.02, pigment: 0.22 }));
     }
@@ -121,8 +121,8 @@ function azulejo(kind: Kind, style: number): Clay[] {
 }
 
 /** Small things fixed to any bay of any floor, made once for each face. */
-function onWall(name: string, make: () => Clay[], extra: Partial<Part> = {}): Part[] {
-  const wall = [clay(block(0.5, FH * 3, 0.1, 0.001), WHITE, [0, -FH, -0.05])];
+function onWall(name: string, make: () => Clay[], extra: Partial<Part> = {}, below = FH): Part[] {
+  const wall = [clay(block(0.5, FH * 2 + below, 0.1, 0.001), WHITE, [0, -below, -0.05])];
   const draw = make();
   return (['l', 'r'] as const).map((face) => {
     const side = (list: Clay[]): Clay[] => (face === 'l' ? list : list.map(toRight));
@@ -133,13 +133,13 @@ function onWall(name: string, make: () => Clay[], extra: Partial<Part> = {}): Pa
 function balcony(): Clay[] {
   const [w, d, h] = [0.2, 0.085, 0.105];
   const bars = [];
-  for (let i = 0; i <= 6; i += 1) bars.push(clay(post(0.0055, h, 6), IRON, [(i / 6 - 0.5) * (w - 0.02), 0.03, d - 0.01]));
-  for (const x of [-0.5, 0.5]) for (const z of [0.25, 0.6]) bars.push(clay(post(0.0055, h, 6), IRON, [x * (w - 0.02), 0.03, z * d]));
+  for (let i = 0; i <= 5; i += 1) bars.push(clay(post(0.0075, h, 6), IRON, [(i / 5 - 0.5) * (w - 0.02), 0.03, d - 0.01]));
+  for (const x of [-0.5, 0.5]) for (const z of [0.4]) bars.push(clay(post(0.0075, h, 6), IRON, [x * (w - 0.02), 0.03, z * d]));
   return [
     clay(block(w + 0.02, 0.03, d + 0.01, 0.012), STONE, [0, 0.005, d / 2], SMOOTH),
     ...[-0.06, 0.06].map((x) => clay(block(0.025, 0.035, 0.05, 0.012), STONE, [x, -0.025, 0.024], SMOOTH)),
-    clay(block(w, 0.014, 0.014, 0.006), IRON, [0, h + 0.03, d - 0.01]),
-    ...[-0.5, 0.5].map((x) => clay(block(0.014, 0.014, d, 0.006), IRON, [x * (w - 0.02), h + 0.03, d / 2 - 0.005])),
+    clay(block(w, 0.018, 0.018, 0.008), IRON, [0, h + 0.03, d - 0.01]),
+    ...[-0.5, 0.5].map((x) => clay(block(0.018, 0.018, d, 0.008), IRON, [x * (w - 0.02), h + 0.03, d / 2 - 0.005])),
     ...bars,
   ];
 }
@@ -254,7 +254,7 @@ export function wallParts(): Part[] {
       clay(block(0.085, 0.06, 0.045, 0.012), '#eceae4', [0, 0, 0.028], SMOOTH),
       clay(post(0.02, 0.006).rotateX(Math.PI / 2), '#a9adb0', [-0.012, 0.03, 0.049]),
     ]),
-    ...onWall('awning-a', () => [awning(0.24, false)]),
+    ...onWall('awning-a', () => [awning(0.24, false)], {}, AWNING_HEIGHT - 0.05),
     ...onWall('awning-b', () => [awning(0.24, true)], { shadeOn: [] }),
   ];
 }

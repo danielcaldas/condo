@@ -2,7 +2,7 @@
 import type { Id } from '../../contracts/types.ts';
 import { pick, randomForText } from './hash.ts';
 import { piece, type Piece } from './parts.ts';
-import { bays, doorBay, FLOOR_HEIGHT, KINDS, type Kind } from './shape.ts';
+import { AWNING_HEIGHT, bays, doorBay, FLOOR_HEIGHT, KINDS, type Kind } from './shape.ts';
 
 /** The wall with the front door: left faces down-left (+y), right faces down-right (+x). */
 export type Face = 'l' | 'r';
@@ -25,10 +25,10 @@ const MODERN = [0xf3e7cf, 0xe8c9a0, 0xb9cdd2, 0xe6b5a0, 0xcfd6b4, 0xf0d58f] as c
 /** Pale glaze behind the painted motif. */
 const GLAZE = [0xf2efe4, 0xe6eef0, 0xf5ecd2] as const;
 const MOTIFS = [0x5f86b4, 0x4f9a94, 0x7fa066, 0xd9a24a, 0x6f7fb8] as const;
-const ROOFS = [0xd0704f, 0xc9654a, 0xd98258, 0xbf5f4b, 0x6c8db5] as const;
+const ROOFS = [0xea7f5a, 0xe27354, 0xf49364, 0xd86c56, 0x90abcb, 0xe08c62] as const;
 const DOORS = [0x4f7f6b, 0xa8483f, 0x4d739c, 0x8a5a3c, 0x3f7f86] as const;
 const SHUTTERS = [0x6f9c80, 0x6d93b8, 0xa9604f, 0x8fa58b, 0xc9a56b] as const;
-const AWNINGS = [0xd9705a, 0x5f8fb4, 0x6f9c70, 0xe0a94a] as const;
+const AWNINGS = [0xd58069, 0x7499b8, 0x83a67f, 0xdcae62] as const;
 
 const HANGING = ['laundry-1', 'laundry-2', 'laundry-3'] as const;
 const SMALL = ['flowers-1', 'flowers-2', 'cooler'] as const;
@@ -75,11 +75,11 @@ export function buildingPieces(id: Id, kind: Kind, front: Face): Piece[] {
   for (let floor = 0; floor < look.floors; floor += 1) {
     const height = floor * FLOOR_HEIGHT;
     pieces.push(piece(`${kind}-wall`, 0, 0, height, look.wall));
-    if (look.tiles) pieces.push(piece(`${kind}-tiles-${look.tiles.style}`, 0, 0, height, look.tiles.tint));
+    if (look.tiles) pieces.push(piece(`${kind}-tiles-${look.tiles.style}`, 0, 0, height, look.tiles.tint, 0.7));
     if (floor === 0) {
       pieces.push(piece(`${kind}-door-${front}`, 0, 0, 0, look.door), piece(`${kind}-ground-${front}`));
       if (kind !== 'S') {
-        pieces.push(onWall(kind, front, doorBay(kind), 0.275, 'awning-a'), onWall(kind, front, doorBay(kind), 0.275, 'awning-b', look.awning));
+        pieces.push(onWall(kind, front, doorBay(kind), AWNING_HEIGHT, 'awning-a'), onWall(kind, front, doorBay(kind), AWNING_HEIGHT, 'awning-b', look.awning));
       }
       continue;
     }
@@ -87,7 +87,8 @@ export function buildingPieces(id: Id, kind: Kind, front: Face): Piece[] {
     if (look.shutters !== null) pieces.push(piece(`${kind}-shutters`, 0, 0, height, look.shutters));
     if (floor === look.floors - 1) pieces.push(piece(`${kind}-eaves`, 0, 0, height + FLOOR_HEIGHT));
     look.extras[floor - 1]!.forEach((name, i) => {
-      if (!name) return;
+      const overDoor = floor === 1 && i === doorBay(kind) + (front === 'r' ? perFace : 0);
+      if (!name || (overDoor && name.startsWith('laundry'))) return;
       const drop = name.startsWith('laundry') ? 0.045 : name === 'cooler' ? -0.005 : 0.022;
       const tint = name === 'veranda' ? look.awning : undefined;
       pieces.push(onWall(kind, i < perFace ? 'l' : 'r', i % perFace, height + drop, name, tint));

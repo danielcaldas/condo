@@ -13,11 +13,12 @@ const IRON = '#4b5a55';
 const WATER = { gloss: 1, dents: 0.05, pigment: 0.35 };
 
 const lamp = (): Clay[] => [
-  clay(turned([[0, 0], [0.04, 0], [0.034, 0.03], [0.016, 0.06], [0.013, 0.3], [0.013, 0.47], [0, 0.48]], 16), IRON),
+  clay(post(0.036, 0.05), IRON),
+  clay(post(0.015, 0.48), IRON),
   clay(block(0.13, 0.013, 0.013, 0.005), IRON, [0, 0.455, 0]),
   ...[-0.06, 0.06].flatMap((x) => [
     clay(ball(0.031, [1, 1.1, 1], 0), '#fff0c4', [x, 0.42, 0], { gloss: 1 }),
-    clay(turned([[0, 0.03], [0.02, 0.022], [0.034, 0]], 14), IRON, [x, 0.437, 0]),
+    clay(turned([[0.036, 0], [0.022, 0.022], [0, 0.032]], 14), IRON, [x, 0.437, 0]),
   ]),
 ];
 
@@ -97,17 +98,18 @@ const pond = (): Clay[] => [
 ];
 
 /** One low cottage. Pale walls and small dark openings keep it in the background. */
-function cottage(wall: string, roof: string, band: string, w = 0.5, d = 0.42): Clay[] {
-  const h = FLOOR_HEIGHT * 0.72;
+function cottage(wall: string, roof: string, band: string, w = 0.5, d = 0.42, gable = false, h = FLOOR_HEIGHT * 0.72): Clay[] {
   const hole = (x: number, front: number, wide: number, high: number, foot: number): Clay =>
     clay(plate(opening(wide, high, wide * 0.4), 0.008, 0.003), '#5b5f66', [x, foot, front], { gloss: 0.8 });
   const front = [hole(-0.1, d / 2, 0.075, 0.15, 0.015), hole(0.1, d / 2, 0.07, 0.085, 0.09)];
   const flank = [hole(-0.08, w / 2, 0.065, 0.085, 0.09), hole(0.09, w / 2, 0.065, 0.085, 0.09)];
+  const pediment = new THREE.Shape([[-d / 2 - 0.035, -0.01], [d / 2 + 0.035, -0.01], [0, 0.2]].map(([x, y]) => new THREE.Vector2(x, y)));
   return [
+    ...(gable ? [toRight(clay(plate(pediment, w - 0.02), wall, [0, h, -w / 2 + 0.01]))] : []),
     clay(block(w, h, d, 0.03), wall, [0, 0, 0], { dents: 0.05 }),
     clay(block(w + 0.012, 0.05, d + 0.012, 0.012), band),
     ...front, ...flank.map(toRight),
-    ...hipped(w + 0.09, d + 0.09, 0.15, roof).map((g) => g.translate(0, h, 0)),
+    ...hipped(w + 0.09, d + 0.09, 0.17, roof, gable).map((g) => g.translate(0, h, 0)),
     clay(block(0.06, 0.12, 0.055, 0.014), wall, [0.12, h + 0.08, -0.05]),
     clay(block(0.078, 0.02, 0.072, 0.008), roof, [0.12, h + 0.2, -0.05]),
   ];
@@ -160,8 +162,10 @@ export function propParts(): Part[] {
     ...Object.entries(whole).flatMap(([name, draw]) => standing(name, draw)),
     ...facings('bench', bench()), ...facings('fence', fence()), ...facings('recycling', recycling()),
     ...facings('house-white', cottage('#efe6d3', '#c08062', '#8fa3b5')),
-    ...facings('house-sand', cottage('#e8d6b4', '#b9775c', '#cda565', 0.54, 0.46)),
+    ...facings('house-sand', cottage('#e8d6b4', '#b9775c', '#cda565', 0.56, 0.44, true)),
     ...facings('house-rose', cottage('#e6c9b8', '#a8705c', '#cbb08e', 0.46, 0.46)),
-    ...facings('house-slate', cottage('#e9e0cd', '#8895a6', '#b5a78c', 0.56, 0.4)),
+    ...facings('house-long', cottage('#efe8da', '#b5694f', '#b5a78c', 0.62, 0.36, true, 0.21)),
+    ...facings('house-tall', cottage('#d5dccf', '#bd7658', '#a9a58e', 0.44, 0.44, false, 0.34)),
+    ...facings('house-slate', cottage('#e9e0cd', '#8895a6', '#b5a78c', 0.56, 0.42, true, 0.28)),
   ];
 }

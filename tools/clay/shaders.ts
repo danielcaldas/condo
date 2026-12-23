@@ -79,6 +79,7 @@ uniform vec3 lightColor;
 uniform vec3 eye;
 uniform vec2 jitter;
 uniform float clip;
+uniform float feather;
 out vec4 result;
 ${NOISE}
 ${WARP}
@@ -89,29 +90,29 @@ float relief(vec3 p) {
 vec3 pattern(vec3 tone, vec3 p) {
   if (vSurface.w < 0.5) return tone;
   vec2 cell = floor(p.xz / 0.03125) + 0.5;
-  vec2 q = cell * 0.03125;
   vec2 inside = abs(fract(p.xz / 0.03125) - 0.5);
   float joint = smoothstep(0.36, 0.5, max(inside.x, inside.y));
   float speck = hash(vec3(mod(cell, 32.0), 5.0));
   float dark;
   if (vSurface.w < 1.5) {
-    bool alongX = abs(q.y) > abs(q.x);
-    float rim = 0.5 - max(abs(q.x), abs(q.y));
-    float along = alongX ? q.x : q.y;
-    dark = abs(rim - 0.07 - 0.021 * sin(along * 25.1327)) < 0.012 ? 1.0 : 0.0;
+    bool alongX = abs(p.z) > abs(p.x);
+    float rim = 0.5 - max(abs(p.x), abs(p.z));
+    float along = alongX ? p.x : p.z;
+    dark = 0.75 * smoothstep(0.016, 0.01, abs(rim - 0.07 - 0.02 * sin(along * 25.1327)));
     if (0.5 - max(abs(p.x), abs(p.z)) > 0.142) {
       float slab = abs(fract((abs(p.z) > abs(p.x) ? p.x : p.z) * 8.0) - 0.5);
       return tone * vec3(1.04) * (1.0 - 0.3 * smoothstep(0.45, 0.5, slab));
     }
   } else {
-    dark = sin((q.y + 0.055 * sin(q.x * 12.5664)) * 25.1327) > 0.25 ? 1.0 : 0.0;
+    dark = 0.85 * smoothstep(0.2, 0.32, sin((p.z + 0.055 * sin(p.x * 12.5664)) * 25.1327));
   }
-  vec3 stone = mix(tone * (0.9 + 0.16 * speck), vec3(0.17, 0.18, 0.2) * (0.85 + 0.5 * speck), dark * 0.8);
+  vec3 stone = mix(tone * (0.9 + 0.16 * speck), vec3(0.2, 0.21, 0.24) * (0.85 + 0.5 * speck), dark * 0.8);
   return stone * (1.0 - 0.28 * joint);
 }
 void main() {
   if (clip > 0.0 && max(abs(vPos.x), abs(vPos.z)) > clip) discard;
   if (mode == 2) { result = vec4(0.0); return; }
+  float edge = feather > 0.0 ? 1.0 - smoothstep(clip - feather, clip, max(abs(vPos.x), abs(vPos.z))) : 1.0;
   vec3 n = normalize(vNormal);
   vec3 smoothN = n;
   float e = 0.012;
@@ -139,6 +140,6 @@ void main() {
   float k = rough * rough * 0.5;
   float shape = 1.0 / ((facing * (1.0 - k) + k) * (nv * (1.0 - k) + k));
   float fresnel = 0.045 + 0.955 * pow(1.0 - max(0.0, dot(half_, eye)), 5.0);
-  float sheen = a2 / (3.14159 * d * d) * shape * fresnel * 0.25 * 3.14159 * mix(0.45, 1.0, vSurface.x);
-  result = vec4(lightColor * (albedo * lit + sheen * facing * seen), 1.0);
+  float sheen = a2 / (3.14159 * d * d) * shape * fresnel * 0.25 * 3.14159 * mix(0.6, 1.5, vSurface.x);
+  result = vec4(lightColor * (albedo * lit + sheen * facing * seen), 1.0) * edge;
 }`;

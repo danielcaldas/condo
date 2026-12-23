@@ -8,21 +8,22 @@ import { body, WHITE } from './walls.ts';
 const FH = FLOOR_HEIGHT;
 
 /** Hipped roof with rounded ridges and rows of barrel tiles, standing on y = 0. */
-export function hipped(w: number, d: number, rise: number, paint = WHITE): Clay[] {
+export function hipped(w: number, d: number, rise: number, paint = WHITE, gable = false): Clay[] {
   const height = (x: number, z: number): number => {
     const gaps = [w / 2 - x, w / 2 + x, d / 2 - z, d / 2 + z];
-    const nearest = Math.max(0, smoothMin(gaps, 0.022) + 0.028);
+    const ends = Math.min(gaps[0]!, gaps[1]!);
+    const nearest = Math.max(0, (gable ? smoothMin(gaps.slice(2), 0.022) + 0.015 : smoothMin(gaps, 0.022) + 0.028));
     const slope = (rise * nearest) / (Math.min(w, d) / 2);
-    const side = Math.min(gaps[0]!, gaps[1]!) < Math.min(gaps[2]!, gaps[3]!);
-    const barrel = Math.abs(Math.sin((Math.PI * (side ? z : x)) / 0.068));
+    const side = !gable && ends < Math.min(gaps[2]!, gaps[3]!);
+    const barrel = Math.abs(Math.sin((Math.PI * (side ? z : x)) / 0.078));
     const row = ((nearest / 0.1) % 1) * 0.012;
-    const edge = Math.min(1, nearest / 0.045);
-    return 0.035 * Math.sqrt(1 - (1 - edge) ** 2) + slope + (0.017 * barrel - row) * Math.min(1, nearest / 0.03);
+    const edge = Math.min(1, (gable ? Math.min(nearest, ends) : nearest) / 0.05);
+    return 0.035 * Math.sqrt(1 - (1 - edge) ** 2) + slope + (0.021 * barrel - row) * Math.min(1, nearest / 0.03);
   };
   return [
     clay(sheet(w, d, height, 150), paint, [0, 0.02, 0], { gloss: 0.6, dents: 0.05, pigment: 0.24 }),
-    clay(block(w, 0.045, d, 0.02), paint, [0, -0.015, 0], { gloss: 0.6 }),
-    clay(ball(0.03, [1, 0.8, 1]), paint, [0, rise + 0.035, 0], { gloss: 0.6 }),
+    clay(block(w, 0.06, d, 0.028), paint, [0, -0.03, 0], { gloss: 0.6 }),
+    ...(gable ? [] : [clay(ball(0.034, [1, 0.8, 1]), paint, [0, rise + 0.035, 0], { gloss: 0.6 })]),
   ];
 }
 
@@ -39,10 +40,12 @@ const cornice = (kind: Kind): Clay => {
   return clay(block(w, 0.045, w, 0.018), '#f0e6d2', [0, -0.03, 0]);
 };
 
-export const ROOF_RISE = { S: 0.23, M: 0.2 } as const;
+/** Greyer than the walls: roofs face the sun, and white would burn out and lose its relief. */
+const ROOF_CLAY = '#cbc7bf';
+const ROOF_RISE = { S: 0.28, M: 0.26 } as const;
 export const tiledRoof = (kind: 'S' | 'M'): Clay[] => {
   const w = KINDS[kind].width + 0.13;
-  return hipped(w, w, ROOF_RISE[kind]).map((piece) => piece.translate(0, 0.02, 0));
+  return hipped(w, w, ROOF_RISE[kind], ROOF_CLAY).map((piece) => piece.translate(0, 0.02, 0));
 };
 
 /** The lift's machine room, sticking out of the roof. */
@@ -93,7 +96,7 @@ export function roofParts(): Part[] {
   const under = (kind: Kind): Clay[] => [body(kind, 1, -1)];
   const old = (['S', 'M'] as const).flatMap((kind): Part[] => {
     const roof = tiledRoof(kind);
-    const extras = kind === 'S' ? chimney(0.14, -0.08, 0.13) : [...liftHouse(), ...chimney(0.17, -0.12, 0.1)];
+    const extras = kind === 'S' ? chimney(0.14, -0.08, 0.17) : [...liftHouse().map((piece) => piece.translate(0, 0.1, 0)), ...chimney(0.19, -0.12, 0.14)];
     return [
       { name: `${kind}-cornice`, draw: [cornice(kind)], behind: under(kind), cast: roof },
       { name: `${kind}-roof`, draw: roof, behind: under(kind), cast: [cornice(kind)] },

@@ -144,7 +144,6 @@ export function rope(points: readonly Vec[], radius: number): THREE.BufferGeomet
 }
 
 export const join = (...pieces: Clay[]): Clay => mergeGeometries(pieces);
-export const move = (piece: Clay, ...by: Vec): Clay => piece.clone().translate(...by);
 /** Turns a piece made for the left wall (facing z) into the same piece on the right wall (facing x). */
 export const toRight = (piece: Clay): Clay => piece.clone().rotateY(Math.PI / 2);
 export const turn = (piece: Clay, angle: number): Clay => piece.clone().rotateY(angle);

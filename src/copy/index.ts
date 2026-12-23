@@ -16,7 +16,7 @@ export type CopyParams = Record<string, string | number>;
 
 /** Replaces each `{name}` in the template with the parameter of that name. */
 export function format(template: string, params: CopyParams): string {
-  return template.replace(/\{(\w+)\}/g, (_, name: string) => {
+  return template.replace(/\{([^{}]+)\}/g, (_, name: string) => {
     const value = Object.hasOwn(params, name) ? params[name] : undefined;
     if (value === undefined) throw new Error(`Missing copy parameter "${name}" in "${template}"`);
     return String(value);
@@ -28,7 +28,12 @@ export function t(key: CopyKey, params: CopyParams = {}): string {
   return format(texts[key], params);
 }
 
-const money = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' });
+const money = new Intl.NumberFormat('pt-PT', {
+  style: 'currency',
+  currency: 'EUR',
+  // No minus sign on an amount that shows as zero.
+  signDisplay: 'negative',
+});
 
 export function formatMoney(cents: number): string {
   return money.format(cents / 100);

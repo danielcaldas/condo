@@ -33,6 +33,31 @@ describe('check-copy', () => {
     expect(result.status).toBe(0);
   });
 
+  it('does not trigger on ordinary code, escapes and entities', () => {
+    put('src/a.ts', String.raw`const re = /\d+\s\x41\u0041\u{1F600}\u00a0\u00d7\xf7/; const path = 'C:\\ed';` + '\n');
+    put('src/b.tsx', '<p>&amp; &nbsp; &lt; &times; &#215; &#x20AC; &#8364; item #237</p>\n');
+    put('src/c.css', String.raw`a::after { content: '\201C\a0\f101'; }` + '\n');
+    put('src/d.ts', 'const big = "&#99999999;";\n');
+    const result = check();
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+  });
+
+  it('skips build output and docs at the root, and packages at any depth', () => {
+    for (const dir of ['docs', 'dist', 'coverage', 'test-results', 'playwright-report', '.cache']) {
+      put(`${dir}/page.html`, accented);
+    }
+    put('src/ui/node_modules/x/index.js', accented);
+    const result = check();
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+  });
+
+  it('exempts its own fixtures by exact path only', () => {
+    put('scripts/check-copy.test.ts', accented);
+    expect(check().status).toBe(0);
+  });
+
   it.each([
     ['index.html', `<title>${accented}</title>`],
     ['index.html', '<title>Condom\u0026iacute;nio</title>'],
@@ -44,6 +69,25 @@ describe('check-copy', () => {
     ['src/copycat/x.ts', accented],
     ['src/ui/style.css', `a::after { content: '${accented}'; }`],
     ['vite.config.ts', accented],
+    ['src/ui/docs/Help.tsx', accented],
+    ['src/ui/dist/a.ts', accented],
+    ['src/ui/coverage/a.ts', accented],
+    ['src/a.mts', accented],
+    ['src/a.cts', accented],
+    ['public/robots.txt', accented],
+    ['public/app.webmanifest', accented],
+    ['src/ui/A.tsx', '<p>1&ordf;</p>'],
+    ['src/ui/B.tsx', '<p>1&ordm;</p>'],
+    ['src/ui/C.tsx', '<p>&Aring; &ccedil;</p>'],
+    ['src/ui/D.tsx', '<p>Condom&#237;nio</p>'],
+    ['src/ui/E.tsx', '<p>Condom&#xED;nio</p>'],
+    ['src/a.ts', String.raw`const a = 'Condom\u00ednio';`],
+    ['src/b.ts', String.raw`const a = 'Condom\u{ed}nio';`],
+    ['src/c.js', String.raw`const a = 'Condom\xEDnio';`],
+    ['src/d.json', String.raw`{ "a": "Condom\u00EDnio" }`],
+    ['src/e.css', String.raw`a::after { content: 'Condom\ed nio'; }`],
+    ['src/f.css', String.raw`a::after { content: '\0000ED'; }`],
+    ['src/scripts/check-copy.test.ts', accented],
   ])('fails on %s containing Portuguese text, naming file and line', (path, line) => {
     put(path, `first\n${line}\n`);
     const result = check();

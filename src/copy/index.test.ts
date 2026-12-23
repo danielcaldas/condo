@@ -7,6 +7,14 @@ describe('t', () => {
     expect(t('common.title')).toBe('Condomínio');
   });
 
+  it('fills the parameters of a key', () => {
+    expect(t('common.day', { day: 3 })).toBe('Dia 3');
+  });
+
+  it('throws when a parameter of a key is missing', () => {
+    expect(() => t('common.day')).toThrow('day');
+  });
+
   it('throws on an unknown key, even one inherited by every object', () => {
     expect(() => t('common.nope' as CopyKey)).toThrow('common.nope');
     expect(() => t('toString' as CopyKey)).toThrow('toString');
@@ -21,6 +29,12 @@ describe('t', () => {
 describe('format', () => {
   it('fills every placeholder, repeated ones included', () => {
     expect(format('{who}: {count} + {count}', { who: 'A', count: 0 })).toBe('A: 0 + 0');
+  });
+
+  it('fills placeholders whatever their name', () => {
+    const template = '{n\u00famero} {the-name} {first name}';
+    expect(format(template, { 'n\u00famero': 1, 'the-name': 'B', 'first name': 'C' })).toBe('1 B C');
+    expect(() => format(template, {})).toThrow('n\u00famero');
   });
 
   it('throws on a missing parameter', () => {
@@ -57,6 +71,17 @@ describe('formatMoney', () => {
     [-5_000, '-50,00\u00a0€'],
   ])('formats %i cents the PT-PT way', (cents, text) => {
     expect(formatMoney(cents)).toBe(text);
+  });
+});
+
+describe('formatMoney at the edges', () => {
+  it('shows zero without a sign', () => {
+    expect(formatMoney(-0)).toBe('0,00\u00a0€');
+    expect(formatMoney(-0.4)).toBe('0,00\u00a0€');
+  });
+
+  it('keeps a broken amount visible', () => {
+    expect(formatMoney(Number.NaN)).toContain('NaN');
   });
 });
 

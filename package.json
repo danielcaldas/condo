@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "npm run typecheck && npm run check:copy && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check:copy": "node scripts/check-copy.mjs",

@@ -3,8 +3,8 @@ import * as b from './balance.ts';
 
 describe('balance: time, travel, shops and town (spec 4 and 5)', () => {
   it('keeps the clock', () => {
-    expect(b.TIME).toMatchObject({
-      secondsPerDay: 30, ticksPerSecond: 10, ticksPerDay: 300, daysPerWeek: 7, daysPerMonth: 28,
+    expect(b.TIME).toEqual({
+      secondsPerDay: 30, ticksPerSecond: 10, ticksPerDay: 300, daysPerWeek: 7, daysPerMonth: 28, firstWeekday: 0,
     });
     expect(b.TIME.ticksPerDay).toBe(b.TIME.secondsPerDay * b.TIME.ticksPerSecond);
   });
@@ -21,11 +21,14 @@ describe('balance: time, travel, shops and town (spec 4 and 5)', () => {
   });
 
   it('keeps the district layout and opening thresholds', () => {
-    expect(b.TOWN).toMatchObject({ districtTiles: 24, shopLotsPerDistrict: 3, buildingLotsPerDistrict: 24 });
-    expect(b.DISTRICT_OPENING).toMatchObject({
+    expect(b.TOWN).toEqual({
+      districtTiles: 24, extraRoadsPerAxis: 2, shopLotsPerDistrict: 3, buildingLotsPerDistrict: 24,
+    });
+    expect(b.DISTRICT_OPENING).toEqual({
       start: 'oldQuarter',
       thresholds: { riverside: { buildings: 4, reputation: 55 }, highRises: { buildings: 10, reputation: 65 } },
       furtherEveryBuildings: 8,
+      maxPerDay: 1,
     });
     expect(b.DISTRICTS).toEqual({
       oldQuarter: { weightMultipliers: { leakingPipe: 2 }, extraFeatures: {} },
@@ -141,7 +144,7 @@ describe('balance: workers (spec 10)', () => {
     expect(b.HIRING).toEqual({
       candidates: 6, refreshWeekday: 0, starsPerDepartment: { min: 0, max: 3 }, totalStars: { min: 1, max: 5 },
       maxTraits: 1, baseWageCents: 6_000, wagePerStarCents: 3_000, hiringCostWeeks: 1, dismissalCostCents: 0,
-      absenceChance: 0.05,
+      absenceChance: 0.05, traitChance: 0.3,
     });
   });
 

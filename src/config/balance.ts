@@ -320,6 +320,8 @@ export const HIRING = {
   dismissalCostCents: 0,
   /** Per working day. */
   absenceChance: 0.05,
+  /** Chance that a candidate has a trait. A starting value, not from the spec; to be tuned. */
+  traitChance: 0.3,
 } as const;
 
 export type StarCount = 0 | 1 | 2 | 3;
@@ -332,7 +334,10 @@ export const STARS: Record<StarCount, { timeFactor: number; returnChance: number
   3: { timeFactor: 0.8, returnChance: 0.05 },
 };
 
-/** The player works as this many stars in everything, and repairs never return (accuracy 1). */
+/**
+ * The player works as 2 stars in everything, including the 10% return chance of STARS[2],
+ * and never fails the accuracy check.
+ */
 export const PLAYER: { stars: StarCount; accuracy: number } = { stars: 2, accuracy: 1 };
 
 export const TRAITS: Record<Trait, {

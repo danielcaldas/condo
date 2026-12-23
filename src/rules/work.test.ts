@@ -98,7 +98,7 @@ describe('workTicks', () => {
   });
 
   it('does not slow other overdue tasks', () => {
-    expect(workTicks(task({ dueTick: 300 }), null, 600)).toBe(100);
+    expect(workTicks({ ...email, dueTick: 300 }, null, 600)).toBe(40);
   });
 
   it.each([[0, 200], [1, 150], [2, 100], [3, 80]])('with %i stars takes %i ticks for 10s', (stars, ticks) => {
@@ -163,6 +163,12 @@ describe('workTicks', () => {
     expect(workTicks(issueTask('fire', 60), electrician, MONDAY)).toBe(600);
     expect(workTicks(issueTask('fire', 60), worker(), MONDAY)).toBe(600);
     expect(workTicks(task(), electrician, MONDAY)).toBe(100);
+  });
+
+  it('multiplies the specialist time factor with the stars factor', () => {
+    // 25s * 0.8 * 0.7 = 14s
+    const electrician = maintenance(3, { specialty: 'electricity' });
+    expect(workTicks(issueTask('stuckElevator', 25), electrician, MONDAY)).toBe(140);
   });
 
   it('keeps the specialist time factor at the weekend', () => {

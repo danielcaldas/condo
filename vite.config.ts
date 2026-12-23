@@ -1,0 +1,32 @@
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vitest/config';
+import { titleFromCopy } from './scripts/title-plugin.ts';
+
+/** UI tests run in jsdom; everything else, the engine included, runs in plain node. */
+const domTests = ['src/ui/**/*.test.{ts,tsx}', 'src/app/**/*.test.{ts,tsx}'];
+
+export default defineConfig({
+  plugins: [react(), titleFromCopy()],
+  test: {
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'node',
+          environment: 'node',
+          include: ['{src,sim,scripts}/**/*.test.{ts,tsx}'],
+          exclude: domTests,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'dom',
+          environment: 'jsdom',
+          include: domTests,
+          setupFiles: ['./test-setup/dom.ts'],
+        },
+      },
+    ],
+  },
+});

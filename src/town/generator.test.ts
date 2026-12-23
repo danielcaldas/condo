@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { TOWN } from '../config/balance.ts';
 import type { District, Tile } from '../contracts/types.ts';
@@ -52,6 +53,21 @@ describe('generateDistrict', () => {
     expect(new Set(byIndex).size).toBe(40);
   });
 
+  // Saved games keep their town, but a seed should not quietly start to mean another one.
+  it('keeps producing the same district for a seed', () => {
+    const { index, type, origin, roads, lots } = generateDistrict(2026, 5);
+    const content = JSON.stringify([
+      index,
+      type,
+      origin,
+      roads.map((tile) => [tile.x, tile.y]),
+      lots.map((lot) => [lot.id, lot.kind, lot.tile.x, lot.tile.y, lot.access.x, lot.access.y]),
+    ]);
+    expect(createHash('sha256').update(content).digest('hex')).toBe(
+      '1091acc5d45bf3d70106b6265c2b8b420ec978d2f45a12b8a3e5708ff25cf591',
+    );
+  });
+
   it('does not depend on which other districts were generated', () => {
     const forwards = [0, 1, 2, 3, 4, 5].map((index) => generateDistrict(9, index));
     const backwards = [5, 4, 3, 2, 1, 0].map((index) => generateDistrict(9, index)).reverse();
@@ -93,6 +109,11 @@ describe('generateDistrict', () => {
       expect(new Set(types(seed).slice(3))).toEqual(new Set(['oldQuarter', 'riverside', 'highRises']));
     }
     expect(types(1)).not.toEqual(types(2));
+    // Not a cycle of the three: somewhere a type differs from the one three places before.
+    for (const seed of [1, 2, 3]) {
+      const later = types(seed).slice(3);
+      expect(later.some((type, i) => i >= 3 && type !== later[i - 3])).toBe(true);
+    }
   });
 
   it('runs roads across the whole district at row and column 0 and at the extra rows and columns', () => {
@@ -121,6 +142,31 @@ describe('generateDistrict', () => {
   it('varies where the roads run', () => {
     const layouts = new Set(SEEDS.map((seed) => String(roadLines(generateDistrict(seed, 0), 'x'))));
     expect(layouts.size).toBeGreaterThan(20);
+  });
+
+  it('lays out rows independently of columns', () => {
+    const differ = SEEDS.filter((seed) => {
+      const district = generateDistrict(seed, 0);
+      return String(roadLines(district, 'x')) !== String(roadLines(district, 'y'));
+    });
+    expect(differ.length).toBeGreaterThan(100);
+  });
+
+  it('puts buildings in both the top and the bottom half, for 200 seeds', () => {
+    const oneSided = SEEDS.filter((seed) => {
+      const { origin, lots } = generateDistrict(seed, 0);
+      const halves = lots.filter((lot) => lot.kind === 'building').map((lot) => lot.tile.y - origin.y < SIZE / 2);
+      return new Set(halves).size < 2;
+    });
+    expect(oneSided).toEqual([]);
+  });
+
+  it('puts each shop lot in many different places', () => {
+    const districts = SEEDS.map((seed) => generateDistrict(seed, 0));
+    for (let shop = 0; shop < TOWN.shopLotsPerDistrict; shop += 1) {
+      const places = new Set(districts.map((district) => local(district, district.lots[shop]!.tile)));
+      expect(places.size).toBeGreaterThan(60);
+    }
   });
 
   it('gives 3 shop lots and 24 building lots for 200 seeds', () => {

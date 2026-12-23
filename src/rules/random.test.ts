@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nextRandom, pickWeighted, randomFrom, randomInt } from './random.ts';
 
-const take = (count: number, draw: () => number): number[] => Array.from({ length: count }, draw);
+const take = <T>(count: number, draw: () => T): T[] => Array.from({ length: count }, draw);
 
 describe('nextRandom', () => {
   it('advances the state in place and stays in [0, 1)', () => {
@@ -15,6 +15,17 @@ describe('nextRandom', () => {
       expect(state.rng).not.toBe(previous);
       previous = state.rng;
     }
+  });
+
+  // A saved game and its town depend on these. Change them only on purpose.
+  it('keeps producing the same sequence for a seed', () => {
+    const state = { rng: 0 };
+    expect(take(4, () => [nextRandom(state), state.rng])).toEqual([
+      [0.26642920868471265, 1831565813],
+      [0.0003297457005828619, -631835670],
+      [0.2232720274478197, 1199730143],
+      [0.1462021479383111, -1263671340],
+    ]);
   });
 
   it('spreads values evenly', () => {

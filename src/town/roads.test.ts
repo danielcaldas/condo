@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { District, Tile, TownMap } from '../contracts/types.ts';
 import { generateDistrict } from './generator.ts';
 import { roadDistance, roadPath } from './roads.ts';
@@ -149,6 +149,29 @@ describe('roads of generated towns', () => {
       const roads = roadsOf(map);
       expect(accesses(map)).toHaveLength(270);
       expect(accesses(map).flatMap((access) => faults(map, access, hub, roads))).toEqual([]);
+    }
+  });
+
+  it('searches once per destination, however many places ask', () => {
+    const map = town(3, 1);
+    const { roads, lots } = map.districts[0]!;
+    // Every search makes one distance field, so counting fields counts searches.
+    let fields = 0;
+    class CountedField extends Int32Array {
+      constructor(length: number) {
+        super(length);
+        fields += 1;
+      }
+    }
+    vi.stubGlobal('Int32Array', CountedField);
+    try {
+      for (const tile of roads) roadDistance(map, tile, lots[0]!.access);
+      for (const tile of roads) roadPath(map, tile, lots[0]!.access);
+      expect(fields).toBe(1);
+      for (const tile of roads) roadDistance(map, tile, lots[1]!.access);
+      expect(fields).toBe(2);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 

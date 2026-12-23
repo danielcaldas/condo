@@ -1,0 +1,34 @@
+import type { Command, GameEvent } from './api';
+import type { GameState, Id, Tile } from './types';
+
+/** The app owns the state. Readers must never change what getState returns. */
+export interface GameStore {
+  getState(): GameState;
+  /** Goes up whenever the state changed; use it with useSyncExternalStore. */
+  getVersion(): number;
+  subscribe(listener: () => void): () => void;
+  onEvents(listener: (events: GameEvent[]) => void): () => void;
+  send(command: Command): void;
+}
+
+export interface TownViewOptions {
+  onSelectBuilding(id: Id): void;
+  onSelectLot(id: Id): void;
+}
+export interface TownView {
+  /** Call once per animation frame. */
+  render(state: GameState): void;
+  /** Lots the player may pick right now; empty for none. */
+  highlightLots(ids: Id[]): void;
+  focusOn(tile: Tile): void;
+  destroy(): void;
+}
+export type CreateTownView = (host: HTMLElement, options: TownViewOptions) => Promise<TownView>;
+
+export interface GameUiProps {
+  store: GameStore;
+  focusOn(tile: Tile): void;
+  highlightLots(ids: Id[]): void;
+  selectedBuildingId: Id | null;
+  onSelectBuilding(id: Id | null): void;
+}

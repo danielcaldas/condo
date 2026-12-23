@@ -105,6 +105,16 @@ describe('roadDistance on a hand-made town', () => {
     expect(faults(town, at(4, 0), at(2, 2))).toEqual([]);
   });
 
+  it('notices the districts being replaced by as many others', () => {
+    const town = handMade();
+    expect(roadDistance(town, at(0, 0), at(4, 0))).toBe(4);
+
+    town.districts = [drawn(0, '#...#', '#...#', '#####')];
+
+    expect(roadDistance(town, at(0, 0), at(4, 0))).toBe(8);
+    expect(faults(town, at(0, 0), at(4, 0))).toEqual([]);
+  });
+
   it('leaves nothing in the town, which is saved and cloned', () => {
     const town = handMade();
     const before = JSON.stringify(town);

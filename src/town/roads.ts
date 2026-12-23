@@ -4,16 +4,17 @@
 // fixed place (a shop, a building) as `to` and the moving one as `from`, so that searches are shared.
 //
 // The searches live here, never in the town: the game state is cloned and saved. They are dropped
-// with their town object, and redone when it gains a district. Districts already in a town must not
-// be edited.
+// with their town object, and redone when its districts array is replaced or changes length.
+// Districts already in a town must not be edited.
 //
 // Unreachable means that a tile is not a road, or that no road joins the two: the distance is then
 // Infinity, which JSON cannot hold, and the path is null.
-import type { Tile, TownMap } from '../contracts/types.ts';
+import type { District, Tile, TownMap } from '../contracts/types.ts';
 
 interface Network {
-  /** How many districts it was built from. */
-  districts: number;
+  /** The districts array it was built from, and its length then. */
+  districts: District[];
+  districtCount: number;
   /** Road tiles; a tile's position here is its node number. */
   tiles: Tile[];
   nodes: Map<number, number>;
@@ -29,7 +30,7 @@ const keyOf = (x: number, y: number): number => y * 0x10000 + x;
 
 function networkOf(town: TownMap): Network {
   const cached = networks.get(town);
-  if (cached?.districts === town.districts.length) return cached;
+  if (cached?.districts === town.districts && cached.districtCount === town.districts.length) return cached;
 
   const tiles = town.districts.flatMap((district) => district.roads);
   const nodes = new Map(tiles.map((tile, node) => [keyOf(tile.x, tile.y), node]));
@@ -37,7 +38,8 @@ function networkOf(town: TownMap): Network {
     [keyOf(x, y - 1), keyOf(x - 1, y), keyOf(x + 1, y), keyOf(x, y + 1)]
       .map((key) => nodes.get(key))
       .filter((node) => node !== undefined));
-  const network = { districts: town.districts.length, tiles, nodes, neighbours, fields: new Map() };
+  const { districts } = town;
+  const network = { districts, districtCount: districts.length, tiles, nodes, neighbours, fields: new Map() };
   networks.set(town, network);
   return network;
 }

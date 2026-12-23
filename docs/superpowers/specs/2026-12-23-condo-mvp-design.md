@@ -71,7 +71,12 @@ AdVenture Capitalist is an inspiration for money-driven progress and automation,
 - A seeded random generator builds square districts of 24 × 24 tiles with roads, building lots, shop lots and decoration. The same seed always gives the same town.
 - The camera starts close on the first street and can zoom out further as districts open. The player can pan and zoom freely over open districts.
 - Buildings are assembled from parts: floors, tiled façades, balconies, laundry, roofs. No building needs unique art.
-- Style: flat, warm cartoon illustration with Portuguese touches.
+- Style: polished clay, with Portuguese touches (changed by Daniel on 2026-12-23; it was flat cartoon illustration). Reference for look and feel only, never to copy: the game Little Horizons.
+  - Angled view from above (isometric). Chunky, rounded, slightly uneven shapes that look hand-modelled, with soft edges and no outlines.
+  - Smooth matte clay with a gentle sheen, soft light from one side, and soft contact shadows.
+  - Warm, slightly muted colours: terracotta and blue roofs, cream, pink and ochre walls, green lawns, teal water, dark roads.
+  - Dense and lively: round trees, gardens, squares and small houses fill the space between buildings.
+  - The windows, buttons, icons and title share the look: rounded, soft and tactile, with text always easy to read.
 - Trouble is visible on the map: smoke, leaks, dark windows, angry residents on balconies. Severity must also be readable by icon shape, not colour alone.
 - Workers, the player and company cars visibly travel along roads. Ambient cars are decoration and never cause delays.
 

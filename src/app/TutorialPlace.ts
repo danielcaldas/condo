@@ -90,16 +90,22 @@ export function obstacles(target: Sight | null): Obstacle[] {
   return all;
 }
 
-/** The corner or side where a card of this size is least in the way. */
-export function placeFor(size: { width: number; height: number }, things: readonly Obstacle[], now: { x: number; y: number } | null): { x: number; y: number } {
+export interface Place {
+  x: number;
+  y: number;
+  /** Which of the places it is, whatever the size of the card. */
+  corner: number;
+}
+
+/** The corner or side where a card of this size is least in the way. `now` is the corner it is in. */
+export function placeFor(size: { width: number; height: number }, things: readonly Obstacle[], now: number | null): Place {
   const { right, bottom } = wholeWindow();
   const xs = [EDGE.side, right - size.width - EDGE.side, Math.round((right - size.width) / 2)];
   const ys = [EDGE.top, bottom - size.height - EDGE.bars, bottom - size.height - EDGE.bottom];
-  const cost = ({ x, y }: { x: number; y: number }) => things.reduce((sum, { box, weight }) =>
+  const cost = ({ x, y }: Place) => things.reduce((sum, { box, weight }) =>
     sum + weight * overlap(box, { left: x, top: y, right: x + size.width, bottom: y + size.height }), 0);
-  const places = ys.flatMap((y) => xs.map((x) => ({ x, y })));
+  const places = ys.flatMap((y) => xs.map((x) => ({ x, y }))).map((place, corner) => ({ ...place, corner }));
   const best = places.reduce((least, place) => (cost(place) < cost(least) ? place : least));
-  // The card may be a line higher or lower than before, so its place is found again by the nearest one.
-  const near = now && places.find(({ x, y }) => Math.abs(x - now.x) < 40 && Math.abs(y - now.y) < 60);
-  return near && cost(near) <= cost(best) + WORTH_MOVING ? near : best;
+  const same = now === null ? undefined : places[now];
+  return same && cost(same) <= cost(best) + WORTH_MOVING ? same : best;
 }

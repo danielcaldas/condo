@@ -65,6 +65,8 @@ function Guide({ store, map, learnt, onEnd }: { store: GameStore; map: Map; lear
 }
 
 const LOOK_MS = 100;
+/** Long enough to read the longest of the quiet ones twice. */
+const READ_MS = 8000;
 /** The map takes at most this long to go somewhere. */
 const GLIDE_MS = 1000;
 
@@ -84,7 +86,11 @@ function Card({ store, map, advice, paused, done, onEnd }: {
   /** Which step of which advice can be seen. */
   const [seen, setSeen] = useState<{ id: string; index: number } | null>(null);
   const [asking, setAsking] = useState(false);
-  const place = useRef<{ x: number; y: number } | null>(null);
+  const corner = useRef<number | null>(null);
+  /** The advice that was put away, by itself or by the player. It stays away until there is other advice. */
+  const [folded, setFolded] = useState<readonly string[]>([]);
+  const isFolded = folded.includes(advice.id);
+  const reading = useRef({ id: '', since: 0 });
   /** The advice for which the map was already moved, and until when it moves. After that it belongs to the player. */
   const shownOnMap = useRef({ id: '', until: 0 });
 
@@ -101,6 +107,14 @@ function Card({ store, map, advice, paused, done, onEnd }: {
       if (drawn) map.frame([lotById(now, building.lotId).tile], freeMap());
     }
     return time < shownOnMap.current.until ? at : found;
+  }
+
+  /** Puts away what needs nobody, once it could be read. Never from under the pointer or the keyboard. */
+  function foldQuiet(time: number): void {
+    const { id, quiet } = advice;
+    if (reading.current.id !== id || isFolded || paused || asking) reading.current = { id, since: time };
+    const inUse = card.current!.matches(':hover') || card.current!.contains(document.activeElement);
+    if (quiet && !inUse && time - reading.current.since > READ_MS) setFolded([...folded, id]);
   }
 
   const look = useEffectEvent((time: number, last: number): number => {
@@ -120,13 +134,13 @@ function Card({ store, map, advice, paused, done, onEnd }: {
     }
     if (seen?.id !== advice.id || seen.index !== index) setSeen({ id: advice.id, index });
     else if (time - last < LOOK_MS) return last;
+    foldQuiet(time);
     const { offsetWidth: width, offsetHeight: height } = card.current!;
-    const before = place.current;
-    const next = placeFor({ width, height }, obstacles(sight), before);
-    place.current = next;
+    const next = placeFor({ width, height }, obstacles(sight), corner.current);
     card.current!.style.translate = `${next.x}px ${next.y}px`;
     // It appears in its new place: sliding there it would pass over what it talks about.
-    if (!before || Math.abs(next.x - before.x) + Math.abs(next.y - before.y) > 100) appear(card.current!);
+    if (next.corner !== corner.current) appear(card.current!);
+    corner.current = next.corner;
     return time;
   });
 
@@ -140,6 +154,7 @@ function Card({ store, map, advice, paused, done, onEnd }: {
   }, []);
 
   const step = seen?.id === advice.id ? advice.steps[seen.index] : undefined;
+  const foldLabel = t(isFolded ? 'tutorial.unfold' : 'tutorial.fold');
   const progress = t('tutorial.progress', { done: done.length, total: LESSONS.length });
   return (
     <div className="tutorial">
@@ -149,15 +164,21 @@ function Card({ store, map, advice, paused, done, onEnd }: {
             <path d="M17 6q0-4 4-4h6q4 0 4 4v18h8q6 0 2.500 5L27 47q-3 4-6 0L6.500 29Q3 24 9 24h8z" />
           </svg>
         </div>
-        <section ref={card} className="tutorial-card" aria-label={t('tutorial.title')}>
-          <OwnerPortrait owner="amelia" mood={advice.mood} size={76} />
+        <section ref={card} className={isFolded ? 'tutorial-card folded' : 'tutorial-card'} aria-label={t('tutorial.title')}>
+          <button
+            type="button" className="tutorial-face" aria-expanded={!isFolded} aria-label={foldLabel} title={foldLabel}
+            onClick={() => setFolded(isFolded ? folded.filter((id) => id !== advice.id) : [...folded, advice.id])}
+          >
+            <OwnerPortrait owner="amelia" mood={advice.mood} size={76} />
+            <span aria-hidden="true">{isFolded ? '+' : '\u2212'}</span>
+          </button>
           <div className="tutorial-text">
             <strong>{t('tutorial.name')}</strong>
             <div role="status">
               <p>{t(step?.say ?? advice.say, advice.params)}</p>
               {paused && <p className="tutorial-paused">{t('tutorial.paused', advice.params)}</p>}
             </div>
-            <div className="tutorial-foot">
+            <div className="tutorial-foot" hidden={isFolded}>
               <span className="tutorial-beads" role="img" aria-label={progress} title={progress}>
                 {LESSONS.map((lesson) => (
                   <i key={lesson} className={done.includes(lesson) ? 'done' : undefined}>

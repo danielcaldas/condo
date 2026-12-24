@@ -11,7 +11,7 @@ import { GameUi } from '../ui/index.ts';
 import { createGameStore, newCompany } from './store.ts';
 import { fakeFrames, fakeStorage, layOut } from './testing.ts';
 import { Tutorial } from './Tutorial.tsx';
-import { createTutorialMemory, type Learnt, type Lesson } from './TutorialMemory.ts';
+import { createTutorialMemory, type Learnt, type Lesson, TUTORIAL_KEY } from './TutorialMemory.ts';
 
 const PLACES = {
   '.app-map': [0, 0, 1_280, 720], '.pause button': [1_112, 14, 150, 54], '.first-shop': [40, 525, 1_200, 180],
@@ -189,6 +189,24 @@ describe('a building that cannot be seen', () => {
     expect(map.frame).toHaveBeenCalledTimes(1);
   });
 
+  it('is what she talks about while the map goes there', () => {
+    const { map, look } = setUp(cleaning(), { learnt: done('shop', 'bill'), home: { left: -300, top: 300, right: -200, bottom: 400 } });
+    const way = t('tutorial.cleaning.way', { ...controls, buildings: t('ui.buildings.title') });
+    expect(says()).toBe(way);
+    expect(pointsAt()).toBeNull();
+    look(700);
+    expect(says()).toBe(way);
+    map.boxOf.mockReturnValue(inSight);
+    look();
+    expect(says()).toBe(way);
+    expect(pointsAt()).toBe('700px 300px');
+    // The player went elsewhere: now it is found through the computer.
+    map.boxOf.mockReturnValue(null);
+    look(1_000);
+    expect(says()).not.toBe(way);
+    expect(pointsAt()).toBe('18px 616px');
+  });
+
   it('is left where it is when it can be seen', () => {
     const { map } = setUp(cleaning(), { learnt: done('shop', 'bill'), home: inSight });
     expect(map.frame).not.toHaveBeenCalled();
@@ -216,6 +234,21 @@ describe('keeping out of the way', () => {
     expect(document.body).toHaveFocus();
   });
 
+  it('is only decoration where it points, for who listens', () => {
+    setUp(firstDay());
+    expect(pointer()).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('stops when it is taken off the page', () => {
+    const { store, unmount, storage } = setUp(firstDay());
+    unmount();
+    expect(frames.waiting()).toBe(0);
+    const kept = storage.all.get(TUTORIAL_KEY);
+    act(() => store.send({ type: 'startTask', taskId: store.getState().tasks[0]!.id }));
+    act(() => { for (let i = 0; i < 60; i += 1) store.tick(); });
+    expect(storage.all.get(TUTORIAL_KEY)).toBe(kept);
+  });
+
   it('hides behind a question of the game', async () => {
     const { user, look } = setUp(makeSample('huge'), { learnt: done('shop') });
     expect(card()).toBeVisible();
@@ -228,6 +261,66 @@ describe('keeping out of the way', () => {
     await user.click(screen.getByRole('button', { name: t('ui.cancel') }));
     look();
     expect(card()).toBeVisible();
+  });
+});
+
+describe('a card with nothing to do on it', () => {
+  const idle = () => {
+    const state = firstDay();
+    state.tasks = [];
+    return state;
+  };
+  const face = () => within(card()!).getByRole('button', { name: new RegExp(`^(${t('tutorial.fold')}|${t('tutorial.unfold')})$`) });
+  const isFolded = () => face().getAttribute('aria-expanded') === 'false';
+
+  it('folds after it could be read, and is not said again until there is news', () => {
+    const state = idle();
+    const game = setUp(state, { learnt: done('shop', 'bill', 'cleaning') });
+    expect(says()).toBe(t('tutorial.wait.issue'));
+    game.look(7_000);
+    expect(isFolded()).toBe(false);
+    game.look(1_500);
+    expect(isFolded()).toBe(true);
+    expect(within(card()!).queryByRole('button', { name: t('tutorial.skip') })).toBeNull();
+    // Something to learn: she is back. After it she waits, folded.
+    const issue = makeIssue({ id: 'task-90', buildingId: state.buildings[0]!.id });
+    state.tasks = [issue];
+    game.play(1);
+    expect(isFolded()).toBe(false);
+    game.look(60_000);
+    expect(isFolded()).toBe(false);
+    state.tasks = [];
+    game.play(1);
+    expect(says()).toBe(t('tutorial.wait.issue'));
+    expect(isFolded()).toBe(true);
+  });
+
+  it('waits while the clock is stopped or someone is on it with the keyboard', async () => {
+    const game = setUp(idle(), { learnt: done('shop', 'bill') });
+    await game.click(t('ui.pause'));
+    game.play(1);
+    game.look(60_000);
+    expect(isFolded()).toBe(false);
+    await game.click(t('ui.resume'));
+    act(() => screen.getByRole('button', { name: t('tutorial.skip') }).focus());
+    game.look(60_000);
+    expect(isFolded()).toBe(false);
+    act(() => screen.getByRole('button', { name: t('tutorial.skip') }).blur());
+    game.look(100);
+    expect(isFolded()).toBe(true);
+  });
+
+  it('opens and folds when asked, also with a lesson on it, which goes on being shown', async () => {
+    const game = setUp(firstDay());
+    await game.user.click(face());
+    game.look();
+    expect(isFolded()).toBe(true);
+    expect(face()).toHaveFocus();
+    expect(pointsAt()).toBe('18px 616px');
+    await game.user.click(face());
+    game.look();
+    expect(isFolded()).toBe(false);
+    expect(screen.getByRole('button', { name: t('tutorial.skip') })).toBeVisible();
   });
 });
 
@@ -290,6 +383,28 @@ describe('another visit', () => {
       expect(card()).toBeNull();
     },
   );
+
+  it.each([
+    ['a second building', (state: GameState) => { state.buildings.push({ ...state.buildings[0]!, id: 'building-9' }); }],
+    ['a worker', (state: GameState) => { state.workers = [makeWorker()]; }],
+    // Seven days of 300 ticks.
+    ['a week behind it', (state: GameState) => { state.tick = 2_100; }],
+  ])('has no lessons for a company with %s, saved before there were any', (_, grow) => {
+    const state = firstDay();
+    const { unmount } = setUp(state);
+    expect(card()).toBeVisible();
+    unmount();
+    grow(state);
+    setUp(state);
+    expect(card()).toBeNull();
+  });
+
+  it('still has them on the last day of the first week', () => {
+    const state = firstDay();
+    state.tick = 2_099;
+    setUp(state);
+    expect(card()).toBeVisible();
+  });
 
   it('does not explain the shop twice, after a game over', () => {
     const { store, look } = setUp(firstDay(), { learnt: done('shop', 'bill') });

@@ -108,13 +108,35 @@ describe('markers', () => {
     expect(chosen.pin).toBeGreaterThan(2);
   });
 
+  it('show the home with a pin of its own, behind the numbers, until it is no longer asked for', () => {
+    const { markers, rings, pins } = make();
+    const roof = { x: 40, y: 300 };
+    markers.showHome(roof);
+    // It never moves, so nothing has to be drawn for it.
+    expect(markers.any).toBe(false);
+    expect(rings()).toEqual([]);
+    expect(placesOf(pins())).toEqual([roof]);
+    markers.update(0, 0.5, true, null);
+    expect(pins()[0]!.scale.x).toBe(2);
+    markers.mark([a]);
+    const [home, first] = pins();
+    expect(home!.zIndex).toBeLessThan(first!.zIndex);
+    expect((home!.children[0] as Sprite).texture).not.toBe((first!.children[0] as Sprite).texture);
+    markers.showHome({ x: 50, y: 310 });
+    expect(placesOf(pins())).toContainEqual({ x: 50, y: 310 });
+    expect(pins()).toHaveLength(2);
+    markers.showHome(null);
+    expect(placesOf(pins())).toEqual([middle(a)]);
+  });
+
   it('give back their images', () => {
     const { markers, rings, traces, pins } = make();
-    markers.mark([a, b]);
-    const textures = [rings()[0]!.texture, (pins()[0]!.children[0] as Sprite).texture];
+    markers.mark([a]);
+    markers.showHome({ x: 0, y: 0 });
+    const textures = [rings()[0]!, ...pins().map(({ children }) => children[0] as Sprite)].map(({ texture }) => texture);
     const sources = textures.map(({ source }) => source);
     markers.destroy();
     expect([...rings(), ...traces(), ...pins()]).toEqual([]);
-    expect([...textures, ...sources].map(({ destroyed }) => destroyed)).toEqual([true, true, true, true]);
+    expect([...textures, ...sources].map(({ destroyed }) => destroyed)).toEqual(Array(6).fill(true));
   });
 });

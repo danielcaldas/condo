@@ -9,7 +9,7 @@ send proposals for more buildings, and hire people before the owners lose their 
 
 ## Play it
 
-You need [Node.js](https://nodejs.org) 22 or newer.
+You need [Node.js](https://nodejs.org) 22.22.2 or newer in version 22, or 24.15 or newer.
 
 ```sh
 npm install

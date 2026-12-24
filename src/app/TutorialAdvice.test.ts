@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { GameState, Task } from '../contracts/types.ts';
 import { t } from '../copy/index.ts';
+import { tutorial } from '../copy/pt-PT/tutorial.ts';
 import { adviceFor, type Advice } from './TutorialAdvice.ts';
 import { type Lesson, LESSONS } from './TutorialMemory.ts';
 import { createGameStore, newCompany } from './store.ts';
@@ -69,6 +70,18 @@ describe('the lessons, in order', () => {
       { css: `[data-task="${task.id}"] .primary` }, { building: home().id },
       { css: '.buildings-window .clay-row button', text: at('cleaning')!.params.building }, { css: '[data-program="buildings"]' }, { css: '#computer-button' },
     ]);
+  });
+
+  it('send a paused player to the clock before a row, as nothing can be started there', () => {
+    add({ kind: 'cleaning' });
+    expect(at('cleaning')!.steps.map(({ acts }) => acts ?? false)).toEqual([true, false, false, false, false]);
+  });
+
+  it('put no name of a building after a word that needs an article', () => {
+    const named = Object.values(tutorial).filter((words) => words.includes('{building}'));
+    expect(named.length).toBeGreaterThan(5);
+    // After a colon, or as the name of "the building": right for a Torre, a Vila and Residencias alike.
+    for (const words of named) expect(words).toMatch(/(: |dio «)\{building\}/);
   });
 
   it('fix an issue, naming it and what each late day costs', () => {

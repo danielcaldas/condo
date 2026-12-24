@@ -7,18 +7,72 @@
  */
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { t } from '../src/copy/index.ts';
+import { buildingNames } from '../src/copy/names.ts';
 import { tutorial } from '../src/copy/pt-PT/tutorial.ts';
 
 /** A door gets stuck on the second day and somebody asks for a proposal on the fourth. */
 const SEED = 7;
-const FRAME_MS = 400;
+/** The longest frame the game makes up for. */
+const FRAME_MS = 500;
 /** Two weeks of game time: far more than any wait here needs. */
 const MOST_FRAMES = (14 * 30_000) / FRAME_MS;
 
 const guide = (page: Page) => page.getByRole('region', { name: t('tutorial.title') });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-/** Money, reputation and date, as they are on the screen. */
-const topBar = (page: Page) => page.locator('.top-bar').innerText();
+/** Opens a window of the computer, or brings it to the front. */
+async function openWindow(page: Page, id: string): Promise<Locator> {
+  if (!(await page.locator('#programs').isVisible())) await page.locator('#computer-button').click();
+  const window = page.locator(`#window-${id}`);
+  await page.locator(`[data-program="${id}"]`).click();
+  await expect(window).toBeVisible();
+  // The guide steps aside.
+  await page.clock.fastForward(FRAME_MS);
+  return window;
+}
+
+/** The money without the sum that floats up when it changes. */
+const plaques = async (page: Page) => ({
+  money: await page.locator('.cash .clay-money').innerText(),
+  reputation: await page.locator('.reputation strong').innerText(),
+  date: await page.locator('.calendar-text').innerText(),
+});
+
+/** Everything the player has, read from the screen: money, reputation, time, buildings, and all there is to do with its countdown. */
+async function belongings(page: Page) {
+  // The browser leaves rows out of `innerText` until they were on the screen once.
+  const rows = (window: Locator, css: string) => window.locator(css).allTextContents();
+  // A row without its button is a task that is done: it only waits for the pointer to leave.
+  const open = '.clay-row:has([data-task])';
+  const day = page.getByRole('progressbar', { name: t('ui.dayProgress') });
+  const buildings = await openWindow(page, 'buildings');
+  const owned = await rows(buildings, '.clay-row');
+  await buildings.getByRole('button').filter({ hasText: buildingNames[0]! }).click();
+  const home = page.locator('#window-building');
+  await expect(home).toBeVisible();
+  await page.clock.fastForward(FRAME_MS);
+  return {
+    ...(await plaques(page)),
+    time: await day.getAttribute('aria-valuenow'),
+    buildings: owned,
+    atHome: await rows(home, open),
+    inbox: await rows(await openWindow(page, 'inbox'), open),
+  };
+}
+
+/** Stops the game, leaves the page, comes back and has all of it still. */
+async function leaveAndReturn(page: Page): Promise<Awaited<ReturnType<typeof belongings>>> {
+  await button(page, t('ui.pause')).click();
+  await playUntil(page, button(page, t('ui.resume')));
+  const before = await belongings(page);
+  await page.clock.resume();
+  await page.reload();
+  await opened(page);
+  expect(await belongings(page)).toEqual(before);
+  // The last one opened is on top.
+  for (const id of ['inbox', 'building', 'buildings']) await page.locator(`#window-${id} .window-knob:not(.grip)`).click();
+  await button(page, t('ui.resume')).click();
+  return before;
+}
 
 /** Lets the game go on until this can be seen. */
 async function playUntil(page: Page, wanted: Locator): Promise<void> {
@@ -86,15 +140,9 @@ test('a new player learns the job in the first building, and finds it all again 
   });
 
   await test.step('leaves in the middle, and finds everything as it was', async () => {
-    await button(page, t('ui.pause')).click();
-    await playUntil(page, button(page, t('ui.resume')));
-    const before = await topBar(page);
-    await page.clock.resume();
-    await page.reload();
-    await opened(page);
-    expect(await topBar(page)).toBe(before);
+    const { inbox, buildings } = await leaveAndReturn(page);
+    expect([inbox.length, buildings.length]).toEqual([1, 1]);
     await learnt(page, 2);
-    await button(page, t('ui.resume')).click();
   });
 
   await test.step('cleans the stairs, going there from the map', async () => {
@@ -119,23 +167,30 @@ test('a new player learns the job in the first building, and finds it all again 
     await hear(page, 'tutorial.proposal.program');
     await clickWhereSheShows(page);
     await hear(page, 'tutorial.proposal.row');
+    // Nearly for free, so that they say yes: a second calm building is what moves the reputation on Sunday.
+    await page.locator('#window-proposals').getByRole('textbox', { name: t('ui.proposals.line.management') }).fill('0');
+    await hear(page, 'tutorial.proposal.save');
+    await clickWhereSheShows(page);
+    await hear(page, 'tutorial.proposal.row');
     await clickWhereSheShows(page);
     await hear(page, 'tutorial.doing.proposal');
     await hear(page, 'tutorial.end');
     await learnt(page, 5);
   });
 
-  await test.step('needs no more advice, today or tomorrow', async () => {
+  await test.step('needs no more advice, and still has the pay of the first week after another reload', async () => {
     await button(page, t('tutorial.end.close')).click();
     await expect(guide(page)).toBeHidden();
-    await button(page, t('ui.pause')).click();
-    await playUntil(page, button(page, t('ui.resume')));
-    const before = await topBar(page);
-    await page.clock.resume();
-    await page.reload();
-    await opened(page);
-    expect(await topBar(page)).toBe(before);
-    await page.clock.fastForward(FRAME_MS);
+    const { money, reputation } = await plaques(page);
+    // Days of waiting: a town that keeps still is much quicker to draw.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await playUntil(page, page.locator('.calendar').getByText(t('common.day', { day: 8 }), { exact: true }));
+    const week = await leaveAndReturn(page);
+    // Otherwise a save that lost them would look the same as a new game.
+    expect(week.money).not.toBe(money);
+    expect(week.reputation).not.toBe(reputation);
+    expect(week.atHome.length).toBeGreaterThan(0);
+    expect(week.inbox.length).toBeGreaterThan(1);
     await expect(guide(page)).toBeHidden();
   });
   expect(errors).toEqual([]);

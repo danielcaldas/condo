@@ -80,6 +80,8 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   let buildingTargets: Target[] = [];
   let targets: Target[] = [];
   let highlighted: Id[] = [];
+  /** Over the roof of the first building, while the shop for it is chosen. */
+  let home: Point | null = null;
 
   let motion: Motion | null = null;
   let stopListening = (): void => {};
@@ -199,6 +201,8 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
           const lot = lots.get(building.lotId);
           return lot ? [buildingTarget(building, lot)] : [];
         });
+        home = (state.phase === 'choosingShop' && buildingTargets[0]?.outline[0]) || null;
+        markers.showHome(home);
         people.settle(state, lots);
         retarget();
       }
@@ -210,7 +214,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       motion ??= start(state);
       motion.setStill(reducedMotion.matches);
       const places = asked?.tiles.map(middleOf) ?? [];
-      const framed = asked?.room ? cameraShowing(places, size, asked.room) : null;
+      const framed = asked?.room ? cameraShowing(home ? [...places, home] : places, size, asked.room) : null;
       // A new town, also that of a new company, is shown at once: there is nothing to glide over.
       if (change.town) motion.jump(framed ?? (places[0] ? { ...places[0], zoom: STREET_ZOOM } : firstCamera(state)));
       else if (framed) motion.show(framed);
@@ -230,10 +234,8 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       }
 
       if (canvas.style.cursor !== 'grabbing') watchPointer();
-      if (markers.any) {
-        markers.update(now, camera.zoom, reducedMotion.matches, hovered?.kind === 'lot' ? hovered.id : null);
-        if (!reducedMotion.matches) stale = true;
-      }
+      markers.update(now, camera.zoom, reducedMotion.matches, hovered?.kind === 'lot' ? hovered.id : null);
+      if (markers.any && !reducedMotion.matches) stale = true;
       if (people.update(state, now, camera, size, reducedMotion.matches)) stale = true;
       if (!stale) return;
       stale = false;

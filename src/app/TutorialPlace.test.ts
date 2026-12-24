@@ -83,7 +83,7 @@ describe('the place of the card', () => {
     place.x < box.right && place.x + SIZE.width > box.left && place.y < box.bottom && place.y + SIZE.height > box.top;
 
   it('is the top left corner when nothing is in the way', () => {
-    expect(placeFor(SIZE, [], null)).toEqual({ x: 18, y: 92 });
+    expect(placeFor(SIZE, [], null)).toEqual({ x: 18, y: 92, corner: 0 });
   });
 
   it('never covers what it points at, nor the arrow, wherever that is', () => {
@@ -110,14 +110,16 @@ describe('the place of the card', () => {
   });
 
   it('stays where it is until another place is clearly better', () => {
-    const now = { x: 872, y: 92 };
-    expect(placeFor(SIZE, [], now)).toEqual(now);
+    const now = { x: 872, y: 92, corner: 1 };
+    expect(placeFor(SIZE, [], 1)).toEqual(now);
     // 2,500 square pixels, then all 70,200 of the card.
-    expect(placeFor(SIZE, [{ box: at([872, 92, 50, 50]), weight: 6 }], now)).toEqual(now);
-    expect(placeFor(SIZE, [{ box: at([872, 92, 390, 180]), weight: 6 }], now)).toEqual({ x: 18, y: 92 });
+    expect(placeFor(SIZE, [{ box: at([872, 92, 50, 50]), weight: 6 }], 1)).toEqual(now);
+    expect(placeFor(SIZE, [{ box: at([872, 92, 390, 180]), weight: 6 }], 1)).toEqual({ x: 18, y: 92, corner: 0 });
   });
 
-  it('keeps its corner when a longer text makes it taller', () => {
-    expect(placeFor({ width: 390, height: 210 }, [], { x: 872, y: 416 })).toEqual({ x: 872, y: 386 });
+  it('keeps its corner when a longer text makes it taller, or when it folds', () => {
+    expect(placeFor(SIZE, [], 4)).toMatchObject({ x: 872, y: 416 });
+    expect(placeFor({ width: 390, height: 210 }, [], 4)).toMatchObject({ x: 872, y: 386 });
+    expect(placeFor({ width: 92, height: 92 }, [], 4)).toMatchObject({ x: 1_170, y: 504 });
   });
 });

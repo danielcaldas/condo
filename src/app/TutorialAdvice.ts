@@ -29,6 +29,8 @@ export interface Advice {
   say: CopyKey;
   params: CopyParams;
   mood: Mood;
+  /** No lesson: read once, it only takes up room. */
+  quiet?: boolean;
 }
 
 const COMPUTER = '#computer-button';
@@ -152,15 +154,15 @@ function remind(state: GameState, task: Task, count: number): Advice {
   const way = kind === 'proposal' ? sendProposal(state, task) : task.place === 'shop' ? payBill(state, task)
     : atBuilding(state, task, kind, { row: 'tutorial.way.computer', way: 'tutorial.way.computer' }, 'calm');
   const say: CopyKey = count >= MANY ? 'tutorial.todo.many' : `tutorial.todo.${kind}`;
-  return { ...way, id: `todo:${task.id}`, mood: 'calm', say, steps: way.steps.map((step) => ({ ...step, say })), params: { ...way.params, count } };
+  return { ...way, id: `todo:${task.id}`, quiet: true, mood: 'calm', say, steps: way.steps.map((step) => ({ ...step, say })), params: { ...way.params, count } };
 }
 
 /** Nothing to learn right now: what else there is to do, or what is coming. */
 function meanwhile(state: GameState, lesson: TaskLesson, free: readonly Task[]): Advice {
   if (free[0]) return remind(state, free[0], free.length);
-  if (state.tasks.some(({ kind }) => kind === KIND_OF[lesson])) return still(`team:${lesson}`, 'tutorial.team', {}, 'pleased');
-  if (lesson === 'bill') return still('wait:bill', 'tutorial.wait.bill', { day: weekdayName(TASKS.bill.weekday) });
-  return still(`wait:${lesson}`, `tutorial.wait.${lesson}`);
+  if (state.tasks.some(({ kind }) => kind === KIND_OF[lesson])) return { ...still(`team:${lesson}`, 'tutorial.team', {}, 'pleased'), quiet: true };
+  if (lesson === 'bill') return { ...still('wait:bill', 'tutorial.wait.bill', { day: weekdayName(TASKS.bill.weekday) }), quiet: true };
+  return { ...still(`wait:${lesson}`, `tutorial.wait.${lesson}`), quiet: true };
 }
 
 /** Null when the guide has nothing to say. */
@@ -183,7 +185,7 @@ export function adviceFor(state: GameState, { done, over }: Learnt): Advice | nu
   if (doing) {
     const lesson = toLearn.find((one) => KIND_OF[one] === doing.kind);
     if (called) return still('meeting:going', 'tutorial.doing.meeting', {}, 'grumpy');
-    return lesson ? still(`doing:${doing.id}`, `tutorial.doing.${lesson}`, {}, 'pleased') : still('busy', 'tutorial.doing.other');
+    return lesson ? still(`doing:${doing.id}`, `tutorial.doing.${lesson}`, {}, 'pleased') : { ...still('busy', 'tutorial.doing.other'), quiet: true };
   }
 
   const open = (lesson: TaskLesson): Task | undefined =>

@@ -319,6 +319,27 @@ describe('the town view', { timeout: 20_000 }, () => {
     expect(onScreen(south).clientY).toBe(usual);
   });
 
+  it('marks the first building over its roof while the shop is chosen, inside the free part', async () => {
+    reduced = true;
+    const view = await createTownView(host, options);
+    const state = { ...makeState(), phase: 'choosingShop' as const };
+    const { tile } = state.town.districts[0]!.lots.find(({ id }) => id === state.buildings[0]!.lotId)!;
+    view.frame([tile], free);
+    frames(view, state, 2);
+    const signs = () => (last().world!.children.at(-1) as Container).children.filter((child) => !(child instanceof Sprite) && child.visible);
+    expect(signs()).toHaveLength(1);
+    const { position, scale } = last().world!;
+    const tip = { x: signs()[0]!.x * scale.x + position.x, y: signs()[0]!.y * scale.y + position.y };
+    const box = view.boxOf('home')!;
+    expect(tip.x).toBeCloseTo((box.left + box.right) / 2, 0);
+    expect(tip.y).toBeCloseTo(box.top, 0);
+    // The pin is 76 high.
+    expect(tip.y - 76).toBeGreaterThanOrEqual(free.top);
+    state.shops.push({ id: 's', lotId: state.town.districts[0]!.lots.find(({ kind }) => kind === 'shop')!.id });
+    frames(view, { ...state, phase: 'running' });
+    expect(signs()).toHaveLength(0);
+  });
+
   it('knows where a building is drawn', async () => {
     const view = await createTownView(host, options);
     const state = makeState();
@@ -523,8 +544,8 @@ describe('the town view', { timeout: 20_000 }, () => {
     expect(world!.destroyed).toBe(true);
     expect(last().destroyed).toBe(1);
     expect(fake.released).toBe(1);
-    // The two images of the markers are the map's own; the art goes back in one piece.
-    expect([...textures].filter(({ destroyed }) => destroyed)).toHaveLength(2);
+    // The ring, the number and the house of the markers are the map's own; the art goes back in one piece.
+    expect([...textures].filter(({ destroyed }) => destroyed)).toHaveLength(3);
     expect(observers[0]!.connected).toBe(false);
     canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, button: 0, ...at }));
     canvas.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, button: 0, ...at }));

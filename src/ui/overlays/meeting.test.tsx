@@ -1,9 +1,10 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameState, OwnerId } from '../../contracts/types.ts';
 import { t } from '../../copy/index.ts';
 import { buildingNames } from '../../copy/names.ts';
 import { makeMeeting } from '../../testing/samples.ts';
+import { OwnerPortrait } from '../pictures/index.ts';
 import { renderUi } from '../testing/render.tsx';
 
 /** setTimeout stays real: user-event waits with it. */
@@ -78,6 +79,22 @@ describe('a complaint', () => {
     expect(game.store.sent).toEqual([]);
     press(key);
     expect(game.store.sent).toEqual([reply(response)]);
+  });
+
+  it('is not answered by the rest of a price that was being typed', async () => {
+    const game = renderUi({ start: 'busy' });
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+    game.change((state) => { state.meeting = makeMeeting().meeting; });
+    expect(speech()).toHaveFocus();
+    press('1');
+    seconds(1.4);
+    press('2');
+    expect(game.store.sent).toEqual([]);
+    seconds(0.1);
+    press('2');
+    expect(game.store.sent).toEqual([reply('evidence')]);
+    field.remove();
   });
 
   it('goes on from the one that was saved', () => {
@@ -166,12 +183,22 @@ describe('the time to answer', () => {
     expect(game.store.sent).toEqual([TIMEOUT, TIMEOUT]);
   });
 
+  it('is felt: the last seconds are marked on the clock, and the speaker is not amused from the start', () => {
+    meeting();
+    const speaker = document.querySelector('.speaking .portrait')!.innerHTML;
+    expect(speaker).not.toBe(render(<OwnerPortrait owner="amelia" size={250} />).container.querySelector('svg')!.innerHTML);
+    seconds(7.9);
+    expect(document.querySelector('.hurry')).toBeNull();
+    seconds(0.1);
+    expect(document.querySelector('.hurry')).not.toBeNull();
+  });
+
   it('stops with an answer', () => {
     const game = meeting();
     seconds(11.9);
     press('1');
     seconds(10);
-    expect(timer()).toHaveTextContent('1 segundos');
+    expect(timer()).toHaveTextContent('1 segundo para');
     expect(game.store.sent).toEqual([reply('apologise')]);
   });
 

@@ -231,6 +231,14 @@ describe('other news', () => {
     expect(game.store.getState().reputation).toBe(65);
   });
 
+  it('says what each loss costs when there are several, not what one did', () => {
+    const game = calm();
+    game.emit({ type: 'buildingLost', buildingId: 'b1' });
+    game.emit({ type: 'buildingLost', buildingId: 'b2' }, { type: 'buildingLost', buildingId: 'b3' });
+    expect(notices()).toHaveLength(1);
+    expect(notices()[0]).toMatch(/perdeste 3 contratos. .*\u221215 por cada um/);
+  });
+
   it('does not repeat a loss that the meeting itself has just shown', () => {
     const game = calm();
     game.emit({ type: 'buildingLost', buildingId: 'b1' }, { type: 'meetingEnded', buildingId: 'b1', won: false, score: 0 });

@@ -7,6 +7,7 @@ import { ownerNames } from '../../copy/names.ts';
 import { Badge, Button } from '../clay/index.ts';
 import { useGameAccess } from '../game.tsx';
 import { type Mood, OwnerPortrait } from '../pictures/index.ts';
+import { Hall } from './Hall.tsx';
 import { Scene } from './Scene.tsx';
 import { useCountdown } from './useCountdown.ts';
 import { type Ended, type MeetingView, neededFor, type Reply, type Room as RoomState } from './useMeeting.ts';
@@ -18,6 +19,8 @@ const LANDED_SECONDS = 3;
 /** The clock of the game runs behind the result, so it cannot stay for long. */
 const RESULT_SECONDS = 8;
 const HURRY_AT = 4;
+/** Whoever was typing a price when the meeting opened has not answered yet. */
+const TYPING_MS = 1500;
 
 function moodAfter(points: number): Mood {
   if (points === 0) return 'calm';
@@ -50,7 +53,7 @@ function Clock({ running, onEnd }: { running: boolean; onEnd(): void }) {
   return (
     <div className={left <= HURRY_AT ? 'meeting-clock hurry' : 'meeting-clock'}>
       {/* A timer is not read out by itself, only when asked for. */}
-      <p role="timer"><strong>{left}</strong> {t('ui.meeting.seconds')}</p>
+      <p role="timer"><strong>{left}</strong> {t(left === 1 ? 'ui.meeting.second' : 'ui.meeting.seconds')}</p>
       <div className="meeting-beads" aria-hidden="true">
         {Array.from({ length: MEETING.answerSeconds }, (_, i) => <span key={i} className={i < left ? '' : 'gone'} />)}
       </div>
@@ -71,9 +74,10 @@ function Seats({ room }: { room: RoomState }) {
       {room.complaints.map(({ owner }, i) => {
         const points = room.points[i] ?? null;
         const speaking = i === room.shown;
+        const mood = points === null ? (speaking ? 'grumpy' : 'calm') : moodAfter(points);
         return (
           <li key={owner} className={speaking ? 'speaking' : ''}>
-            <OwnerPortrait owner={owner} size={speaking ? 250 : 116} mood={points === null ? 'calm' : moodAfter(points)} />
+            <OwnerPortrait owner={owner} size={speaking ? 250 : 116} mood={mood} />
             <div className="meeting-plate">
               <strong>{ownerNames[owner]}</strong>
               <span>{points === null ? t(speaking ? 'ui.meeting.speaking' : 'ui.meeting.waiting') : pointsText(points)}</span>
@@ -111,8 +115,12 @@ function Room({ room, answer, next }: { room: RoomState } & Pick<MeetingView, 'a
   // Reads each complaint out. Pressing Enter once more by mistake does nothing there.
   useEffect(() => speech.current?.focus(), [shown]);
 
+  const openedAt = useRef<number | null>(null);
+  useEffect(() => { openedAt.current ??= performance.now(); }, []);
+  const stillTyping = () => room.opener instanceof HTMLInputElement && performance.now() - openedAt.current! < TYPING_MS;
+
   const onKey = useEffectEvent((event: globalThis.KeyboardEvent) => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || stillTyping()) return;
     const response = /^[1-4]$/.test(event.key) ? ANSWERS[Number(event.key) - 1]! : null;
     if (response && !unavailable(response)) answer(response);
   });
@@ -136,6 +144,7 @@ function Room({ room, answer, next }: { room: RoomState } & Pick<MeetingView, 'a
       </header>
 
       <div className="meeting-hall">
+        <Hall />
         <Seats room={room} />
         <div className="meeting-talk">
           <div ref={speech} className="meeting-speech" tabIndex={-1} role="group" aria-labelledby="meeting-who meeting-hint meeting-words meeting-status">

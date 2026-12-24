@@ -136,7 +136,7 @@ export function cardsOf(items: readonly Item[]): Card[] {
     if (!first) return [];
     const { text, place } = first;
     const many = same.length > 1 && !SINGLE.has(kind);
-    return [{ kind, text: many ? t(`ui.alert.${kind as Many}.many`, { count: same.length, first: text }) : text, place }];
+    return [{ kind, text: many ? t(`ui.alert.${kind as Many}.many`, { count: same.length, first: text, reputation: REPUTATION.lossPerLostBuilding }) : text, place }];
   });
 }
 

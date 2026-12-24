@@ -232,8 +232,12 @@ describe('what the player needs to know to choose', () => {
     const window = await game.open('ui.jobs.title');
     // 60 + 2 x 30 a week is 24 for each of five days, and two more at the same price.
     expect(window).toHaveTextContent(text('ui.jobs.weekendPay', { amount: '48,00 \u20ac' }));
-    show('quick');
-    expect(window).not.toHaveTextContent('48,00');
+    // Nobody else works at the weekend unless told to.
+    for (const trait of ['quick', 'careful', null] as const) {
+      show(trait);
+      expect(window).toHaveTextContent(t('ui.jobs.perWeek'));
+      expect(window).not.toHaveTextContent(/e dom\./);
+    }
   });
 
   it('is what the week brings, to hold the wages against', async () => {

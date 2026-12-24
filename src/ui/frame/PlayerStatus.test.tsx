@@ -86,6 +86,16 @@ it('takes no credit for what a worker did, nor for what the player dropped', () 
   expect(status().textContent).toBe(t('ui.player.idle'));
 });
 
+it('leaves a meeting to its own screen', () => {
+  const { begin, tick, store, emit, leak } = setUp();
+  begin();
+  // Free again, so that the corner has room to say it.
+  store.send({ type: 'abandonTask' });
+  tick();
+  emit({ type: 'taskCompleted', taskId: leak.id, kind: 'meeting', buildingId: leak.buildingId, actorId: 'player' });
+  expect(status().textContent).toBe(t('ui.player.idle'));
+});
+
 it('says that paperwork is done at the shop', () => {
   const { state, task, store, tick } = setUp();
   const email = task('email', 4, { place: 'mid' });

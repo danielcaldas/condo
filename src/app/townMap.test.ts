@@ -5,7 +5,7 @@ import { holdTownMap, type MapStatus } from './townMap.ts';
 
 const fakeView = () => ({
   render: vi.fn<TownView['render']>(), highlightLots: vi.fn<TownView['highlightLots']>(),
-  focusOn: vi.fn<TownView['focusOn']>(), destroy: vi.fn<TownView['destroy']>(),
+  focusOn: vi.fn<TownView['focusOn']>(), frame: vi.fn<TownView['frame']>(), boxOf: vi.fn<TownView['boxOf']>(), destroy: vi.fn<TownView['destroy']>(),
 });
 const options = { onSelectBuilding: () => {}, onSelectLot: () => {} };
 const state = makeSample('early');
@@ -78,6 +78,23 @@ describe('the town map', () => {
     await asked[0]!.give(view);
     expect(view.highlightLots.mock.calls).toEqual([[['lot-2', 'lot-3']]]);
     expect(view.focusOn.mock.calls).toEqual([[{ x: 5, y: 6 }]]);
+  });
+
+  it('frames places and says where buildings are, once there is a map', async () => {
+    const map = open();
+    const free = { left: 1, top: 2, right: 3, bottom: 4 };
+    map.focusOn({ x: 1, y: 1 });
+    map.frame([{ x: 5, y: 6 }], free);
+    expect(map.boxOf('home')).toBeNull();
+    const view = fakeView();
+    view.boxOf.mockImplementation((id) => (id === 'home' ? free : null));
+    await asked[0]!.give(view);
+    // Only the last place counts.
+    expect(view.focusOn).not.toHaveBeenCalled();
+    expect(view.frame.mock.calls).toEqual([[[{ x: 5, y: 6 }], free]]);
+    map.frame([{ x: 7, y: 8 }], free);
+    expect(view.frame).toHaveBeenLastCalledWith([{ x: 7, y: 8 }], free);
+    expect(map.boxOf('home')).toEqual(free);
   });
 
   it('does not go back to an old place when it is opened again', async () => {

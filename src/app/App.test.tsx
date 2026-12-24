@@ -13,14 +13,15 @@ import { roadDistance } from '../town/roads.ts';
 import { App } from './App.tsx';
 import { BACKUP_KEY, createSaves, SAVE_KEY } from './saves.ts';
 import { newCompany } from './store.ts';
-import { fakeFrames, fakeStorage, setHidden } from './testing.ts';
+import { fakeFrames, fakeStorage, layOut, setHidden } from './testing.ts';
+import { createTutorialMemory } from './TutorialMemory.ts';
 
 vi.mock('../town/roads.ts', { spy: true });
 
 const SEEDS = [101, 202, 303];
 
-function setUp({ sample, storage = fakeStorage(), strict = false, blocked = false }: {
-  sample?: GameState; storage?: ReturnType<typeof fakeStorage>; strict?: boolean; blocked?: boolean;
+function setUp({ sample, storage = fakeStorage(), strict = false, blocked = false, tutorial = false }: {
+  tutorial?: boolean; sample?: GameState; storage?: ReturnType<typeof fakeStorage>; strict?: boolean; blocked?: boolean;
 } = {}) {
   const frames = fakeFrames();
   const user = userEvent.setup();
@@ -29,7 +30,7 @@ function setUp({ sample, storage = fakeStorage(), strict = false, blocked = fals
   const createTownView: CreateTownView = (_, options) => new Promise((resolve, reject) => {
     asked.push({
       give() {
-        const view = { render: vi.fn<TownView['render']>(), highlightLots: vi.fn<TownView['highlightLots']>(), focusOn: vi.fn<TownView['focusOn']>(), destroy: vi.fn<TownView['destroy']>() };
+        const view = { render: vi.fn<TownView['render']>(), highlightLots: vi.fn<TownView['highlightLots']>(), focusOn: vi.fn<TownView['focusOn']>(), frame: vi.fn<TownView['frame']>(), boxOf: vi.fn<TownView['boxOf']>(() => null), destroy: vi.fn<TownView['destroy']>() };
         views.push({ view, options });
         resolve(view);
       },
@@ -37,7 +38,7 @@ function setUp({ sample, storage = fakeStorage(), strict = false, blocked = fals
     });
   });
   const seeds = [...SEEDS];
-  const app = <App saves={createSaves(blocked ? null : storage)} sample={sample} newSeed={() => seeds.shift()!} createTownView={createTownView} />;
+  const app = <App saves={createSaves(blocked ? null : storage)} sample={sample} tutorial={tutorial ? createTutorialMemory(storage) : undefined} newSeed={() => seeds.shift()!} createTownView={createTownView} />;
   const { unmount } = render(strict ? <StrictMode>{app}</StrictMode> : app);
   const seconds = (count: number) => act(() => {
     for (let i = 0; i < count * 10; i += 1) frames.frame(100);
@@ -112,6 +113,86 @@ describe('a first visit', () => {
     game.seconds(0.1);
     expect(game.state()).toMatchObject({ shops, cashCents });
     expect(screen.queryByText(t('ui.reject.notNow'))).toBeNull();
+  });
+});
+
+describe('the lots to choose from', () => {
+  const inFrame = (game: Game) => {
+    const [tiles, free] = game.map().view.frame.mock.lastCall!;
+    const { lots } = game.state().town.districts[0]!;
+    return { free, ids: tiles.map((tile) => lots.find((lot) => lot.tile === tile)!.id) };
+  };
+  const offered = (state: GameState) => {
+    const { lots } = state.town.districts[0]!;
+    return [...lots.filter(({ kind }) => kind === 'shop').slice(0, 3).map(({ id }) => id), state.buildings[0]!.lotId];
+  };
+
+  it('are all in view with the building, in the part of the map that is free, also in another size', async () => {
+    layOut({ '.top-bar': [0, 0, 1_024, 80], '.first-shop': [40, 525, 940, 243] });
+    const game = setUp();
+    await game.mapComes();
+    expect(inFrame(game)).toEqual({ ids: offered(game.state()), free: { left: 0, top: 80, right: 1_024, bottom: 525 } });
+    layOut({ '.top-bar': [0, 0, 1_024, 80], '.first-shop': [40, 400, 940, 243] });
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(inFrame(game).free.bottom).toBe(400);
+  });
+
+  it('stay in view when one is looked at in the panel', async () => {
+    const game = setUp();
+    await game.mapComes();
+    await game.user.hover(screen.getAllByRole('button', { name: new RegExp(t('ui.firstShop.lot', { number: 2 })) })[0]!);
+    expect(game.map().view.focusOn).not.toHaveBeenCalled();
+    expect(inFrame(game).ids).toEqual(offered(game.state()));
+  });
+
+  it('give way to the shop and the building once one is chosen, and the map is then left alone', async () => {
+    const game = setUp();
+    await game.mapComes();
+    await chooseFirst(game.user);
+    game.seconds(0.1);
+    const { shops, buildings } = game.state();
+    expect(inFrame(game).ids).toEqual([shops[0]!.lotId, buildings[0]!.lotId]);
+    const { length } = game.map().view.frame.mock.calls;
+    game.seconds(5);
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(game.map().view.frame.mock.calls).toHaveLength(length);
+  });
+
+  it('do not move the map in a saved game', async () => {
+    const game = setUp({ storage: withSave(makeSample('busy')) });
+    await game.mapComes();
+    expect(game.map().view.frame).not.toHaveBeenCalled();
+  });
+});
+
+describe('the tutorial', () => {
+  const guide = () => screen.queryByRole('region', { name: t('tutorial.title') });
+  beforeEach(() => layOut({ '.first-shop': [40, 525, 940, 243] }));
+
+  it('comes with the first game, and not with a sample', async () => {
+    const game = setUp({ tutorial: true });
+    await game.mapComes();
+    expect(guide()).toBeVisible();
+    game.unmount();
+    const sample = setUp({ tutorial: true, sample: newCompany(5) });
+    await sample.mapComes();
+    expect(guide()).toBeNull();
+  });
+
+  it('goes on after the page is loaded again, with nothing of it in the save', async () => {
+    const game = setUp({ tutorial: true });
+    await game.mapComes();
+    await chooseFirst(game.user);
+    game.seconds(0.2);
+    const said = within(guide()!).getByRole('status').textContent;
+    act(() => setHidden(true));
+    game.unmount();
+    setHidden(false);
+    expect(Object.keys(game.saved()).sort()).toEqual(Object.keys(newCompany(1)).sort());
+    const again = setUp({ tutorial: true, storage: game.storage });
+    await again.mapComes();
+    expect(within(guide()!).getByRole('status').textContent).toBe(said);
+    expect(said).not.toBe(t('tutorial.shop'));
   });
 });
 

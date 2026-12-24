@@ -15,7 +15,7 @@ function Program({ def, open, front }: { def: WindowDef; open: boolean; front: b
   return (
     <li className={front ? 'front' : undefined}>
       <button
-        type="button" className={open ? 'program open' : 'program'}
+        type="button" className={open ? 'program open' : 'program'} data-program={def.id}
         aria-pressed={open} aria-describedby={count ? id : undefined} onClick={() => openWindow(def.id)}
         aria-current={front || undefined}
       >

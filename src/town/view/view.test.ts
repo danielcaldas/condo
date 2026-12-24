@@ -226,12 +226,16 @@ describe('the town view', { timeout: 20_000 }, () => {
     frames(view, state, 5);
     // Once, to take the traffic off the streets.
     expect(last().draws).toBe(6);
-    view.highlightLots([...ids].reverse());
+    view.highlightLots([...ids]);
     frames(view, state);
     expect(last().draws).toBe(6);
-    view.highlightLots(ids.slice(1));
+    // Their numbers are different ones now.
+    view.highlightLots([...ids].reverse());
     frames(view, state);
     expect(last().draws).toBe(7);
+    view.highlightLots(ids.slice(1));
+    frames(view, state);
+    expect(last().draws).toBe(8);
   });
 
   it('glides to a tile, and jumps with reduced motion', async () => {
@@ -256,6 +260,105 @@ describe('the town view', { timeout: 20_000 }, () => {
     const jumped = last().draws;
     frames(view, state, 3);
     expect(last().draws).toBe(jumped);
+  });
+
+  /** What the first shop's panel and the tutorial leave free on a small screen. */
+  const free = { left: 420, top: 90, right: 1270, bottom: 520 };
+  const inFree = ({ clientX, clientY }: { clientX: number; clientY: number }): boolean =>
+    clientX > free.left && clientX < free.right && clientY - 76 > free.top && clientY < free.bottom;
+
+  it('frames the first shop lots of a town, with their pins, in the part that is free', async () => {
+    reduced = true;
+    for (const from of [2, 3, 4]) {
+      const view = await createTownView(host, options);
+      const state = makeState(from);
+      frames(view, state);
+      const lots = state.town.districts[0]!.lots.filter(({ kind }) => kind === 'shop').map(({ tile }) => tile);
+      view.frame(lots, free);
+      frames(view, state);
+      expect(lots.map((tile) => inFree(onScreen(tile))), `seed ${from}`).toEqual([true, true, true]);
+      view.destroy();
+    }
+  });
+
+  it('frames at once in a town it has not shown yet, and glides otherwise', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    const corners = [{ x: 22, y: 22 }, { x: 14, y: 22 }];
+    view.frame(corners, free);
+    frames(view, state);
+    expect(corners.every((tile) => inFree(onScreen(tile)))).toBe(true);
+    view.frame([{ x: 2, y: 2 }], free);
+    frames(view, state, 3);
+    expect(inFree(onScreen({ x: 2, y: 2 }))).toBe(false);
+    frames(view, state, 60);
+    expect(inFree(onScreen({ x: 2, y: 2 }))).toBe(true);
+    expect(last().world!.scale.x).toBe(0.45);
+  });
+
+  it('keeps the view after framing until the player is back within the usual limits, which then hold again', async () => {
+    reduced = true;
+    const view = await createTownView(host, options);
+    const state = makeState();
+    frames(view, state);
+    const south = { x: 23, y: 23 };
+    view.focusOn(south);
+    frames(view, state);
+    const usual = onScreen(south).clientY;
+    view.frame([south], free);
+    frames(view, state, 3);
+    const framed = onScreen(south).clientY;
+    expect(framed).toBeLessThan(usual - 50);
+    // Nothing pulls the map back while nobody touches it.
+    frames(view, state, 5);
+    expect(onScreen(south).clientY).toBe(framed);
+    view.focusOn({ x: 12, y: 12 });
+    frames(view, state, 2);
+    view.focusOn(south);
+    frames(view, state);
+    expect(onScreen(south).clientY).toBe(usual);
+  });
+
+  it('marks the first building over its roof while the shop is chosen, inside the free part', async () => {
+    reduced = true;
+    const view = await createTownView(host, options);
+    const state = { ...makeState(), phase: 'choosingShop' as const };
+    // In the north, and framed with the far south: then every pixel of height counts.
+    const { lots } = state.town.districts[0]!;
+    const north = lots.reduce((least, lot) => (lot.tile.x + lot.tile.y < least.tile.x + least.tile.y ? lot : least));
+    state.buildings[0]!.lotId = north.id;
+    view.frame([north.tile, { x: 23, y: 23 }], free);
+    frames(view, state, 2);
+    const signs = () => (last().world!.children.at(-1) as Container).children.filter((child) => !(child instanceof Sprite) && child.visible);
+    expect(signs()).toHaveLength(1);
+    const { position, scale } = last().world!;
+    const tip = { x: signs()[0]!.x * scale.x + position.x, y: signs()[0]!.y * scale.y + position.y };
+    const box = view.boxOf('home')!;
+    expect(tip.x).toBeCloseTo((box.left + box.right) / 2, 0);
+    expect(tip.y).toBeCloseTo(box.top, 0);
+    // The pin is 76 high.
+    expect(tip.y - 76).toBeGreaterThanOrEqual(free.top);
+    state.shops.push({ id: 's', lotId: state.town.districts[0]!.lots.find(({ kind }) => kind === 'shop')!.id });
+    frames(view, { ...state, phase: 'running' });
+    expect(signs()).toHaveLength(0);
+  });
+
+  it('knows where a building is drawn', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    expect(view.boxOf('home')).toBeNull();
+    frames(view, state);
+    expect(view.boxOf('nobody')).toBeNull();
+    const { tile } = state.town.districts[0]!.lots.find(({ id }) => id === state.buildings[0]!.lotId)!;
+    const box = view.boxOf('home')!;
+    const { clientX, clientY } = onScreen(tile);
+    expect((box.left + box.right) / 2).toBeCloseTo(clientX, 0);
+    expect(box.top).toBeLessThan(clientY - 40);
+    expect(box.bottom).toBeGreaterThan(clientY);
+    // Its walls and roof answer to the pointer inside the box, and nothing does outside.
+    click({ clientX, clientY: box.top + 10 });
+    click({ clientX: box.left - 5, clientY });
+    expect(picked).toEqual(['building home']);
   });
 
   it('draws every district that opens, and lets the camera go there and further out', async () => {
@@ -444,8 +547,8 @@ describe('the town view', { timeout: 20_000 }, () => {
     expect(world!.destroyed).toBe(true);
     expect(last().destroyed).toBe(1);
     expect(fake.released).toBe(1);
-    // The two images of the markers are the map's own; the art goes back in one piece.
-    expect([...textures].filter(({ destroyed }) => destroyed)).toHaveLength(2);
+    // The ring, the number and the house of the markers are the map's own; the art goes back in one piece.
+    expect([...textures].filter(({ destroyed }) => destroyed)).toHaveLength(3);
     expect(observers[0]!.connected).toBe(false);
     canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, button: 0, ...at }));
     canvas.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, button: 0, ...at }));

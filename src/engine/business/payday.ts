@@ -4,7 +4,7 @@
  */
 import { REPUTATION, SELLING, SHOPS, TASKS } from '../../config/balance.ts';
 import type { Ctx } from '../../contracts/api.ts';
-import type { Task } from '../../contracts/types.ts';
+import type { GameState, Task } from '../../contracts/types.ts';
 import { weeklyWageCents } from '../../rules/money.ts';
 import { stopActor } from '../helpers.ts';
 
@@ -27,18 +27,23 @@ function quitIfBroke({ state, emit }: Ctx): void {
   emit({ type: 'workersQuit', count });
 }
 
+/** What payday would settle now. The finances window shows the same sum ahead of Sunday. */
+export function weekSums(state: GameState) {
+  const fees = state.buildings.reduce((sum, building) => sum + building.weeklyFeeCents, 0);
+  const wages = state.workers.reduce((sum, worker) => sum + weeklyWageCents(worker), 0);
+  const rent = state.shops.length * SHOPS.weeklyRentCents;
+  // Commissions are in cash already.
+  const due = fees - wages - state.overtimeCents - rent;
+  return { fees, wages, rent, due, profitCents: due + state.weekCommissionCents };
+}
+
 /**
  * Settles the week that has ended, in whole weeks: whatever is held, employed or rented now counts,
  * however long it has been.
  */
 export function payday(ctx: Ctx): void {
   const { state } = ctx;
-  const fees = state.buildings.reduce((sum, building) => sum + building.weeklyFeeCents, 0);
-  const wages = state.workers.reduce((sum, worker) => sum + weeklyWageCents(worker), 0);
-  const rent = state.shops.length * SHOPS.weeklyRentCents;
-  // Commissions are in cash already.
-  const due = fees - wages - state.overtimeCents - rent;
-  const profitCents = due + state.weekCommissionCents;
+  const { due, profitCents } = weekSums(state);
 
   state.cashCents += due;
   state.weeklyProfitCents = [...state.weeklyProfitCents, profitCents].slice(-SELLING.averageWeeks);

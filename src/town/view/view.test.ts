@@ -183,6 +183,32 @@ describe('the town view', { timeout: 20_000 }, () => {
     expect(picked).toEqual(['building home']);
   });
 
+  it('draws every frame while somebody moves, and rests with a paused game', async () => {
+    reduced = true;
+    const view = await createTownView(host, options);
+    const state = makeState();
+    const { roads } = state.town.districts[0]!;
+    const { x, y } = state.player.pos;
+    const beside = roads.find((tile) => Math.abs(tile.x - x) + Math.abs(tile.y - y) === 1)!;
+    Object.assign(state, { paused: false, phase: 'running' });
+    frames(view, state, 5);
+    expect(last().draws).toBe(1);
+    const route = { path: [{ x, y }, beside], teleportAfter: null, distance: 1 };
+    state.player.movement = { route, elapsedTicks: 0, totalTicks: 20 };
+    for (let i = 0; i < 10; i += 1) {
+      state.tick += 1;
+      state.player.movement.elapsedTicks += 1;
+      frames(view, state, 5);
+    }
+    expect(last().draws).toBeGreaterThan(45);
+    state.paused = true;
+    frames(view, state, 20);
+    const { draws } = last();
+    frames(view, state, 20);
+    expect(last().draws).toBe(draws);
+    view.destroy();
+  });
+
   it('selects a building or a marked lot on a click, and nothing else', async () => {
     const view = await createTownView(host, options);
     const state = makeState();
@@ -232,13 +258,14 @@ describe('the town view', { timeout: 20_000 }, () => {
     expect(last().draws).toBe(5);
     reduced = true;
     frames(view, state, 5);
-    expect(last().draws).toBe(5);
+    // Once, to take the traffic off the streets.
+    expect(last().draws).toBe(6);
     view.highlightLots([...ids].reverse());
     frames(view, state);
-    expect(last().draws).toBe(5);
+    expect(last().draws).toBe(6);
     view.highlightLots(ids.slice(1));
     frames(view, state);
-    expect(last().draws).toBe(6);
+    expect(last().draws).toBe(7);
   });
 
   it('glides to a tile, and jumps with reduced motion', async () => {

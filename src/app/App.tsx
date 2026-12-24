@@ -1,5 +1,180 @@
-import { t } from '../copy';
+/**
+ * Puts the game together: the town behind, the windows in front, and between them which building is
+ * selected. `Playing` starts what runs with no component (loop, saves, road searches) and stops it.
+ */
+import {
+  Component, type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore,
+} from 'react';
+import type { GameState, Id } from '../contracts/types.ts';
+import type { CreateTownView } from '../contracts/view.ts';
+import { t } from '../copy/index.ts';
+import { Button, ClayRoot } from '../ui/clay/index.ts';
+import { GameUi } from '../ui/index.ts';
+import { type Autosave, type SaveTrouble, startAutosave } from './autosave.ts';
+import { startLoop } from './loop.ts';
+import { BrokenSave, Crashed, Notice, Opening } from './Messages.tsx';
+import type { Saves } from './saves.ts';
+import { createGameStore, newCompany } from './store.ts';
+import { holdTownMap, type MapStatus } from './townMap.ts';
+import { Tutorial } from './Tutorial.tsx';
+import { createRoadWarmer } from './warmRoads.ts';
+import './app.css';
 
-export function App() {
-  return <h1>{t('common.title')}</h1>;
+/** The game waits for the town to appear, but not for ever. */
+const LONGEST_WAIT_MS = 10_000;
+
+export interface AppProps {
+  saves: Saves;
+  /** A game to play instead of the saved one, which stays as it is: nothing of this one is saved. */
+  sample?: GameState | undefined;
+  /** For every new company. */
+  newSeed(): number;
+  createTownView: CreateTownView;
+}
+
+interface Start { state: GameState; isSaved: boolean }
+
+export function App({ saves, sample, newSeed, createTownView }: AppProps) {
+  const [loaded] = useState(() => (sample ? null : saves.load()));
+  const [start, setStart] = useState<Start | null>(() => {
+    if (loaded?.status === 'broken') return null;
+    if (loaded?.status === 'ok') return { state: loaded.state, isSaved: true };
+    return { state: sample ?? newCompany(newSeed()), isSaved: false };
+  });
+
+  const startAgain = () => setStart({ state: newCompany(newSeed()), isSaved: false });
+  const kept = sample ? null : saves;
+
+  if (!start) {
+    const problem = loaded?.status === 'broken' ? loaded.problem : 'corrupt';
+    return <BrokenSave problem={problem} onNewGame={startAgain} />;
+  }
+  return (
+    <CrashGuard onNewGame={() => { kept?.setAside(); startAgain(); }}>
+      <Playing {...{ start, newSeed, createTownView }} saves={kept} />
+    </CrashGuard>
+  );
+}
+
+/** After a crash everything stops, so that the last good save stays as it is. A new game starts from nothing. */
+class CrashGuard extends Component<{ children: ReactNode; onNewGame(): void }, { crashed: boolean }> {
+  override state = { crashed: false };
+  static getDerivedStateFromError() {
+    return { crashed: true };
+  }
+  override render() {
+    if (!this.state.crashed) return this.props.children;
+    return (
+      <Crashed
+        onNewGame={() => {
+          this.props.onNewGame();
+          this.setState({ crashed: false });
+        }}
+      />
+    );
+  }
+}
+
+function Playing({ saves, start, newSeed, createTownView }: Omit<AppProps, 'saves' | 'sample'> & {
+  saves: Saves | null; start: Start;
+}) {
+  const [store] = useState(() => createGameStore(start.state));
+  const [selected, setSelected] = useState<Id | null>(null);
+  const [mapStatus, setMapStatus] = useState<MapStatus>('loading');
+  const [map] = useState(() => holdTownMap(createTownView, {
+    onSelectBuilding: setSelected,
+    // Buying another shop costs money and is confirmed in its window. The first is free.
+    onSelectLot(lotId) {
+      if (store.getState().phase === 'choosingShop') store.send({ type: 'chooseFirstShop', lotId });
+    },
+  }, setMapStatus));
+  /** Until the town is there, or cannot be, or takes too long. The clock and the windows wait for it. */
+  const [opening, setOpening] = useState(true);
+  const [trouble, setTrouble] = useState<SaveTrouble | null>(null);
+  const [mapGivenUp, setMapGivenUp] = useState(false);
+  const autosave = useRef<Autosave>(null);
+  const host = useRef<HTMLDivElement>(null);
+
+  const crash = useSyncExternalStore(store.subscribe, store.getCrash);
+  if (crash) throw crash.error;
+
+  useEffect(() => {
+    if (!saves) return undefined;
+    const started = startAutosave(store, saves, start.isSaved, setTrouble);
+    autosave.current = started;
+    return started.stop;
+  }, [store, saves, start]);
+
+  useEffect(() => {
+    map.open(host.current!);
+    return map.close;
+  }, [map]);
+
+  if (opening && mapStatus !== 'loading') setOpening(false);
+  useEffect(() => {
+    const patience = setTimeout(() => setOpening(false), LONGEST_WAIT_MS);
+    return () => clearTimeout(patience);
+  }, []);
+
+  const tick = useEffectEvent(() => { if (!opening) store.tick(); });
+  useEffect(() => {
+    const warmRoads = createRoadWarmer();
+    return startLoop({
+      tick: () => tick(),
+      draw() {
+        warmRoads(store.getState());
+        map.render(store.getState());
+      },
+    });
+  }, [store, map]);
+
+  // Another company, after a sale or a game over, is in another town and uses the same ids again.
+  useEffect(() => {
+    let { town } = store.getState();
+    return store.subscribe(() => {
+      const now = store.getState().town;
+      if (now === town) return;
+      town = now;
+      setSelected(null);
+    });
+  }, [store]);
+
+  const onNewGame = useCallback(() => {
+    store.replace(newCompany(newSeed()));
+    autosave.current?.save();
+  }, [store, newSeed]);
+
+  return (
+    <>
+      <div ref={host} className="app-map" />
+      {opening ? <Opening /> : (
+        <>
+          <GameUi
+            store={store} focusOn={map.focusOn} highlightLots={map.highlightLots}
+            selectedBuildingId={selected} onSelectBuilding={setSelected} onNewGame={onNewGame}
+          />
+          <Tutorial store={store} focusOn={map.focusOn} />
+          <ClayRoot>
+            <div className="app-notices">
+              {mapStatus === 'loading' && <p className="app-loading" role="status">{t('app.loading')}</p>}
+              {mapStatus === 'failed' && !mapGivenUp && (
+                <Notice title={t('app.map.failed')} detail={t('app.map.detail')}>
+                  <Button small onClick={() => setMapGivenUp(true)}>{t('app.map.goOn')}</Button>
+                  <Button small tone="primary" onClick={() => map.open(host.current!)}>{t('app.map.retry')}</Button>
+                </Notice>
+              )}
+              {trouble && (
+                <Notice title={t(`app.${trouble}.title`)} detail={t(`app.${trouble}.detail`)}>
+                  <Button small onClick={() => setTrouble(null)}>{t('app.unsaved.close')}</Button>
+                  {trouble === 'otherTab' && (
+                    <Button small tone="primary" onClick={() => window.location.reload()}>{t('app.otherTab.reload')}</Button>
+                  )}
+                </Notice>
+              )}
+            </div>
+          </ClayRoot>
+        </>
+      )}
+    </>
+  );
 }

@@ -1,4 +1,4 @@
-// Sizes of the building pieces, shared by the art tool and the map. In tiles.
+// Sizes of the pieces, shared by the art tool and the map. In tiles.
 import type { Size } from '../../contracts/types.ts';
 
 export type Kind = Size;
@@ -22,3 +22,6 @@ export function bays(kind: Kind): number[] {
 
 /** The bay with the front door: the first of two, the middle of three. */
 export const doorBay = (kind: Kind): number => (KINDS[kind].bays === 2 ? 0 : 1);
+
+/** Height of the roof that carries the load of a company car. */
+export const ROOF_HEIGHT = { car: 0.188, van: 0.262 } as const;

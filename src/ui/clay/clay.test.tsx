@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -187,6 +187,13 @@ it('Tabs move with the arrow keys and wrap around', async () => {
   await user.keyboard('{ArrowLeft}');
   expect(screen.getByRole('tab', { name: 'Second', selected: true })).toHaveFocus();
   expect(screen.getByRole('tabpanel', { name: 'Second' })).toHaveTextContent('b');
+});
+
+it('Button takes a key held down as one press', () => {
+  show(<Button onClick={() => {}}>Go</Button>);
+  // The browser clicks once for each Enter that nobody prevented.
+  const pressed = (repeat: boolean, key = 'Enter') => fireEvent.keyDown(screen.getByRole('button'), { key, repeat });
+  expect([pressed(false), pressed(true), pressed(true, 'Tab')]).toEqual([true, false, true]);
 });
 
 it('Switch and Button do nothing while disabled', async () => {

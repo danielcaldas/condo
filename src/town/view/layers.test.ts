@@ -1,10 +1,10 @@
 import { Container, Rectangle, Sprite, Texture, TextureSource } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import { generateDistrict } from '../generator.ts';
-import { frames } from './parts.ts';
 import type { Box } from './camera.ts';
 import { project } from './iso.ts';
 import { createLayers } from './layers.ts';
+import { frames } from './parts.ts';
 import { buildScene, type Scene } from './scene.ts';
 import type { Art } from './sprites.ts';
 

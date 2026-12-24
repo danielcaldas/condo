@@ -25,6 +25,8 @@ export function Button({ children, onClick, tone = 'normal', small, icon, disabl
       aria-label={label}
       aria-describedby={describedBy}
       title={title}
+      // A key held down is one press, not many.
+      onKeyDown={(event) => { if (event.repeat && event.key === 'Enter') event.preventDefault(); }}
       onClick={() => { if (!disabled) onClick(); }}
     >
       {icon && <Icon name={icon} size={small ? 18 : 22} />}

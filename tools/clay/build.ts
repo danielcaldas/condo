@@ -1,6 +1,6 @@
 // Renders the clay atlas in headless Chrome.
 //   npm run art                              the town, written to src/town/view/atlas/clay.*
-//   npm run art -- --page trouble            another page of catalogue.ts, to its own files
+//   npm run art -- --page people             another page of catalogue.ts, to its own files
 //   npm run art -- --only tree,S-roof --out /tmp/sheet.webp [--samples 48] [--resolution 1]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

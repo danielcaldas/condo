@@ -8,6 +8,7 @@ import { t } from '../copy/index.ts';
 import { coreModule } from '../engine/core/index.ts';
 import { lotById } from '../engine/helpers.ts';
 import { makeSample } from '../testing/samples.ts';
+import { buildingName } from '../ui/format.ts';
 import { roadDistance } from '../town/roads.ts';
 import { App } from './App.tsx';
 import { BACKUP_KEY, createSaves, SAVE_KEY } from './saves.ts';
@@ -109,6 +110,7 @@ describe('a first visit', () => {
     await act(async () => game.map().options.onSelectLot(free.id));
     game.seconds(0.1);
     expect(game.state()).toMatchObject({ shops, cashCents });
+    expect(screen.queryByText(t('ui.reject.notNow'))).toBeNull();
   });
 });
 
@@ -280,7 +282,7 @@ describe('the map and the windows', () => {
     const game = setUp({ storage: withSave(makeSample('busy')) });
     await game.mapComes();
     act(() => game.map().options.onSelectBuilding(game.state().buildings[1]!.id));
-    expect(screen.getByRole('dialog')).toBeVisible();
+    expect(screen.getByRole('dialog', { name: buildingName(game.state().buildings[1]!) })).toBeVisible();
   });
 
   it('never load the map again, however much goes on', async () => {
@@ -290,6 +292,43 @@ describe('the map and the windows', () => {
     game.seconds(31);
     expect(game.asked).toHaveLength(1);
     expect(game.map().view.destroy).not.toHaveBeenCalled();
+  });
+
+  it('forget the old company when it is sold: nothing selected, and the map goes to the new home', async () => {
+    const game = setUp({ storage: withSave(makeSample('huge')) });
+    await game.mapComes();
+    // The new company will have a building with this id.
+    const { id } = newCompany(1).buildings[0]!;
+    game.state().buildings[0]!.id = id;
+    act(() => game.map().options.onSelectBuilding(id));
+    const { user } = game;
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: t('ui.computer') }));
+    await user.click(screen.getByRole('button', { name: t('ui.finances.title') }));
+    await user.click(screen.getByRole('button', { name: t('ui.finances.sell') }));
+    await user.click(within(screen.getByRole('alertdialog')).getAllByRole('button').at(-1)!);
+    game.seconds(0.1);
+    const state = game.state();
+    expect(state.phase).toBe('choosingShop');
+    expect(state.buildings[0]!.id).toBe(id);
+    expect(screen.queryByRole('dialog', { name: buildingName(state.buildings[0]!) })).toBeNull();
+    expect(game.map().view.focusOn).toHaveBeenLastCalledWith(lotById(state, state.buildings[0]!.lotId).tile);
+  });
+});
+
+describe('after a game over', () => {
+  it('starts a new company in the same page, with a new seed, and saves it', async () => {
+    const over: GameState = { ...newCompany(9), phase: 'gameOver', buildings: [], cashCents: -4_000, tick: 9_000 };
+    const game = setUp({ storage: withSave(over) });
+    await game.mapComes();
+    await game.user.click(screen.getByRole('button', { name: t('ui.ending.over.newGame') }));
+    expect(game.saved()).toEqual(newCompany(101));
+    game.seconds(0.1);
+    expect(game.state()).toEqual(newCompany(101));
+    expect(shopChoice()).toBeVisible();
+    await chooseFirst(game.user);
+    game.seconds(1);
+    expect(game.state().tick).toBeGreaterThan(9);
   });
 });
 

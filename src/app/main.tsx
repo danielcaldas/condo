@@ -13,8 +13,9 @@ const options = import.meta.env.DEV ? (await import('./dev.ts')).readOptions(loc
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]!;
 const newSeed = () => options?.seed ?? randomSeed();
 
-/** The map is on its way (tasks 5.2 and 5.5). Without it the game is played through the computer. */
-const createTownView: CreateTownView = () => Promise.reject(new Error('The town map is not here yet'));
+/** Loaded apart from the rest: without the map the game still works. */
+const createTownView: CreateTownView = async (...args) =>
+  (await import('../town/view/view.ts')).createTownView(...args);
 
 createRoot(host).render(
   <StrictMode>

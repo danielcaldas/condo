@@ -131,15 +131,13 @@ function Playing({ saves, start, newSeed, createTownView }: Omit<AppProps, 'save
     autosave.current?.save();
   }, [store, newSeed]);
 
-  // Together, because `onNewGame` becomes one of GameUiProps only with the end screens (task 6.6).
-  const ui = {
-    store, focusOn: map.focusOn, highlightLots: map.highlightLots, selectedBuildingId: selected,
-    onSelectBuilding: setSelected, onNewGame,
-  };
   return (
     <>
       <div ref={host} className="app-map" />
-      <GameUi {...ui} />
+      <GameUi
+        store={store} focusOn={map.focusOn} highlightLots={map.highlightLots}
+        selectedBuildingId={selected} onSelectBuilding={setSelected} onNewGame={onNewGame}
+      />
       <Tutorial store={store} focusOn={map.focusOn} />
       <ClayRoot>
         <div className="app-notices">

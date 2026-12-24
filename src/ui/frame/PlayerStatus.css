@@ -1,0 +1,9 @@
+.player-status {
+  position: absolute; z-index: 2; right: 18px; bottom: 14px; display: flex; align-items: center; gap: 12px; width: 400px; height: 102px; padding: 7px 16px 10px 14px;
+  border-radius: var(--round-l); background: var(--grain) var(--cream); box-shadow: var(--raised); pointer-events: auto; font-size: 14px; line-height: 1.2;
+}
+.player-status.idle { width: auto; height: 46px; font-size: 16px; }
+.player-task { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.player-task > :is(strong, span:not(.clay-progress)) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-task > strong { font-size: 17px; font-weight: 600; }
+.player-stop { display: grid; justify-items: center; gap: 8px; width: 112px; text-align: center; color: var(--ink-soft); }

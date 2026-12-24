@@ -1,0 +1,78 @@
+/** The straight road of the engine's fixture: shops at 0 and 30, a building at 12, the player at 0. */
+import { act, screen, within } from '@testing-library/react';
+import { expect, it } from 'vitest';
+import { t } from '../../copy/index.ts';
+import { buildingNames } from '../../copy/names.ts';
+import { game as straightRoad } from '../../engine/core/fixture.ts';
+import { renderUi } from '../testing/render.tsx';
+
+const status = () => screen.getByRole('region', { name: t('ui.player') });
+
+function setUp() {
+  const { state, task } = straightRoad();
+  state.tick = 3_000;
+  const leak = task('issue', 18, { place: 'mid', issue: 'leakingPipe' });
+  const building = state.buildings.find(({ id }) => id === leak.buildingId)!;
+  building.nameIndex = 0;
+  const ui = renderUi({ start: state });
+  const begin = () => {
+    ui.store.send({ type: 'startTask', taskId: leak.id });
+    ui.tick();
+  };
+  return { ...ui, state, task, leak, begin };
+}
+
+it('says when the player has nothing to do, and offers nothing', () => {
+  setUp();
+  expect(status().textContent).toBe(t('ui.player.idle'));
+  expect(within(status()).queryByRole('button')).toBeNull();
+});
+
+it('follows the player there and through the work', () => {
+  const { begin, tick } = setUp();
+  begin();
+  tick(14);
+  expect(status()).toHaveTextContent('Cano a pingar');
+  expect(status()).toHaveTextContent(buildingNames[0]!);
+  // 15 of the 30 ticks it takes to walk 12 tiles.
+  expect(status()).toHaveTextContent('A caminho, mais 2 s');
+  expect(within(status()).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
+  expect(status()).toHaveTextContent('Ficas a meio do caminho.');
+  tick(15 + 45);
+  expect(status()).toHaveTextContent('A trabalhar, mais 14 s');
+  expect(within(status()).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
+  expect(status()).toHaveTextContent('Perdes 4 s de trabalho.');
+  tick(135);
+  expect(status()).toHaveTextContent(t('ui.player.idle'));
+});
+
+it('says that paperwork is done at the shop', () => {
+  const { state, task, store, tick } = setUp();
+  const email = task('email', 4, { place: 'mid' });
+  store.send({ type: 'startTask', taskId: email.id });
+  tick();
+  expect(state.player.job?.phase).toBe('work');
+  expect(status()).toHaveTextContent(`Loja, por ${buildingNames[0]!}`);
+});
+
+it('stops the player by keyboard, and keeps the focus there', async () => {
+  const { begin, user, store, tick, state } = setUp();
+  begin();
+  act(() => within(status()).getByRole('button', { name: 'Largar: Cano a pingar' }).focus());
+  await user.keyboard('{Enter}');
+  expect(store.sent.at(-1)).toEqual({ type: 'abandonTask' });
+  tick();
+  expect(state.player.job).toBeNull();
+  expect(status()).toHaveTextContent(t('ui.player.idle'));
+  expect(status()).toHaveFocus();
+});
+
+it('is not there before the first shop, and cannot be used in a meeting', () => {
+  const { begin, change, leak } = setUp();
+  begin();
+  expect(status().closest('[inert]')).toBeNull();
+  change((state) => { state.meeting = { buildingId: leak.buildingId!, complaints: [], current: 0, score: 0 }; });
+  expect(status().closest('[inert]')).not.toBeNull();
+  change((state) => { state.meeting = null; state.phase = 'choosingShop'; });
+  expect(screen.queryByRole('region', { name: t('ui.player') })).toBeNull();
+});

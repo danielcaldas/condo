@@ -1,20 +1,123 @@
-import { within } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import { t } from '../../copy/index.ts';
+import { game as straightRoad } from '../../engine/core/fixture.ts';
+import type { GameState } from '../../contracts/types.ts';
 import { renderUi } from '../testing/render.tsx';
 
-it('sorts bills by deadline and starts the one that is picked', async () => {
-  const game = renderUi({ start: 'busy' });
-  game.change((state) => {
-    state.tasks = state.tasks.filter(({ kind }) => kind === 'bill').slice(0, 2);
-    Object.assign(state.tasks[0]!, { id: 'later', assignee: null, blockedBy: null, dueTick: state.tick + 900 });
-    Object.assign(state.tasks[1]!, { id: 'sooner', assignee: null, blockedBy: null, dueTick: state.tick - 1 });
+const TODAY = 3_000;
+
+/** Three to do, not listed in the order of their deadlines. The player is in the shop. */
+function setUp() {
+  const road = straightRoad();
+  road.state.tick = TODAY;
+  const late = { place: 'near', dueTick: TODAY + 900 } as const;
+  const second = road.task('email', 4, { place: 'mid', dueTick: TODAY + 500 });
+  const third = road.task('bill', 5, late);
+  const first = road.task('bill', 5, { place: 'far', dueTick: TODAY - 1 });
+  road.task('cleaning', 10, late);
+  return { ...road, first, second, third };
+}
+
+async function open(state: GameState) {
+  const ui = renderUi({ start: state });
+  const inbox = await ui.open('ui.inbox.title');
+  const ids = (list = 'Por tratar') => [...within(inbox).getByRole('list', { name: list }).querySelectorAll<HTMLElement>('[data-task]')]
+    .map(({ dataset }) => dataset.task);
+  const button = (id: string, which = 0) => inbox.querySelectorAll<HTMLElement>(`[data-task="${id}"] button`)[which]!;
+  return { ...ui, inbox, ids, button };
+}
+
+it('lists the bills and emails of every building, most urgent first, and starts the one that is picked', async () => {
+  const { state, first, second, third } = setUp();
+  const { ids, button, user, store, inbox } = await open(state);
+  expect(ids()).toEqual([first.id, second.id, third.id]);
+  expect(within(inbox).getAllByRole('listitem')[0]).toHaveTextContent('Em atraso');
+  await user.click(button(second.id));
+  expect(store.sent).toEqual([{ type: 'startTask', taskId: second.id }]);
+}, 20_000);
+
+it('shows bills or emails alone, with how many there are', async () => {
+  const { state, first, second, third } = setUp();
+  const { ids, user } = await open(state);
+  expect(screen.getByRole('tab', { name: 'Tudo3' })).toHaveAttribute('aria-selected', 'true');
+  await user.click(screen.getByRole('tab', { name: 'Contas2' }));
+  expect(ids()).toEqual([first.id, third.id]);
+  await user.click(screen.getByRole('tab', { name: 'Emails1' }));
+  expect(ids()).toEqual([second.id]);
+});
+
+it('says when there is nothing to do', async () => {
+  const { state } = setUp();
+  state.tasks = [];
+  expect((await open(state)).inbox).toHaveTextContent('Nada por ler');
+});
+
+describe('one after another', () => {
+  it('needs only the Enter key: the focus waits on the task and then goes to the next', async () => {
+    const { state, first, second, third } = setUp();
+    const { button, user, store, tick, ids } = await open(state);
+    button(first.id).focus();
+    for (const [task, ticks] of [[first, 100], [second, 40]] as const) {
+      expect(button(task.id)).toHaveFocus();
+      await user.keyboard('{Enter}');
+      tick(ticks - 1);
+      // Nothing is lost by pressing again too soon.
+      expect(button(task.id)).toHaveFocus();
+      await user.keyboard('{Enter}');
+      tick(2);
+      expect(ids()).not.toContain(task.id);
+    }
+    expect(button(third.id)).toHaveFocus();
+    expect(store.sent).toEqual([first, second].map(({ id }) => ({ type: 'startTask', taskId: id })));
+    await user.keyboard('{Enter}');
+    tick(60);
+    expect(screen.getByRole('dialog')).toHaveFocus();
   });
-  const inbox = await game.open('ui.inbox.title');
-  const [first] = within(inbox).getAllByRole('listitem');
-  expect(first).toHaveTextContent(t('ui.due.late'));
-  await game.user.click(within(first!).getByRole('button'));
-  expect(game.store.sent).toEqual([{ type: 'startTask', taskId: 'sooner' }]);
-  await game.user.click(within(inbox).getByRole('tab', { name: /Emails/ }));
-  expect(inbox).toHaveTextContent(t('ui.inbox.empty'));
+
+  it('puts what a worker has below, and the focus on the next one to do', async () => {
+    const { state, worker, first, second, third } = setUp();
+    worker(0);
+    const { ids, button, user, store, tick, inbox } = await open(state);
+    await user.click(button(first.id, 1));
+    await user.keyboard('{Enter}');
+    expect(store.sent).toEqual([{ type: 'assignWorker', workerId: state.workers[0]!.id, taskId: first.id }]);
+    tick();
+    expect(ids()).toEqual([second.id, third.id]);
+    expect(ids(t('ui.inbox.handed', { count: 1 }))).toEqual([first.id]);
+    // Still on "send someone", to hand out the next.
+    expect(button(second.id, 1)).toHaveFocus();
+    expect(inbox).toBeVisible();
+  });
+
+  it('goes on below the row that went away, not back to the top', async () => {
+    const { state, first, second, third } = setUp();
+    const { button, change } = await open(state);
+    button(second.id).focus();
+    change(() => { state.tasks = state.tasks.filter((task) => task !== second); });
+    expect(button(third.id)).toHaveFocus();
+    change(() => { state.tasks = state.tasks.filter((task) => task !== third); });
+    expect(button(first.id)).toHaveFocus();
+  });
+
+  it('keeps the row the player is on where it was', async () => {
+    const { state, first, second, third } = setUp();
+    const { ids, button, user, tick } = await open(state);
+    await user.click(button(second.id));
+    tick();
+    expect(ids()).toEqual([first.id, second.id, third.id]);
+    expect(button(second.id)).toHaveTextContent(t('ui.start.mine'));
+  });
+});
+
+it('shows 30 at a time', async () => {
+  const { state, task } = setUp();
+  for (let i = 0; i < 40; i += 1) task('email', 4, { dueTick: TODAY + 600 + i });
+  const { ids, user, inbox } = await open(state);
+  expect(ids()).toHaveLength(30);
+  expect(inbox).toHaveTextContent('E mais 13');
+  await user.click(screen.getByRole('button', { name: 'Mostrar mais 13' }));
+  expect(ids()).toHaveLength(43);
+  expect(screen.queryByRole('button', { name: /^Mostrar mais/ })).toBeNull();
+  expect(inbox).toHaveFocus();
 });

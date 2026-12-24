@@ -15,7 +15,8 @@ export const weekdayLetter = (day: number): string => narrowDay.format(dateOf(da
 export const buildingName = (building: Pick<Building, 'nameIndex'>): string =>
   nameAt(buildingNames, building.nameIndex);
 
-export function taskName(task: Pick<Task, 'kind' | 'issue'>): string {
+export function taskName(task: Pick<Task, 'kind' | 'issue'> & Partial<Pick<Task, 'utility'>>): string {
+  if (task.kind === 'bill' && task.utility) return t(`ui.task.bill.${task.utility}`);
   const key: CopyKey = task.issue ? `ui.issue.${task.issue}` : `ui.task.${task.kind}`;
   return t(key);
 }

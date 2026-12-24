@@ -1,4 +1,5 @@
-// Tasks: the commands that hand them out, each tick of travel and work, and the tasks that appear.
+// Tasks: the commands that hand them out, each tick of travel and work, the tasks that appear and
+// what free workers do by themselves.
 //
 // Within a tick each person finishes their whole tick before the next one starts: the player first,
 // then the workers in list order. A completion that removes someone else's task can therefore differ
@@ -7,6 +8,7 @@ import type { Command, CommandResult, Ctx, EngineModule, RejectReason } from '..
 import type { Id, Task, Worker } from '../../contracts/types.ts';
 import { isOnDuty } from '../../rules/work.ts';
 import { stopActor } from '../helpers.ts';
+import { assignAndReturn } from './assign.ts';
 import { advanceActor, startJob } from './jobs.ts';
 import { dailyTasks, emailArrivals } from './routine.ts';
 
@@ -65,4 +67,5 @@ export const coreModule: EngineModule = {
     emailArrivals(ctx);
   },
   dayStart: dailyTasks,
+  lateTick: assignAndReturn,
 };

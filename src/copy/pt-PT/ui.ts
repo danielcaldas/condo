@@ -134,6 +134,7 @@ const player = {
   'ui.player.proposalSent': 'Proposta enviada, resposta amanhã',
   'ui.player.travelling': 'A caminho, mais {seconds} s',
   'ui.player.working': 'A trabalhar, mais {seconds} s',
+  'ui.player.client': 'Na loja, cliente: {client}',
   'ui.player.shop': 'Na loja, para {building}',
   'ui.player.stop': 'Largar',
   'ui.player.stopTask': 'Largar: {task}',

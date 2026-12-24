@@ -116,3 +116,12 @@ it('is not there before the first shop, and cannot be used in a meeting', () => 
   change((state) => { state.meeting = null; state.phase = 'choosingShop'; });
   expect(screen.queryByRole('region', { name: t('ui.player') })).toBeNull();
 });
+
+it('says for whom a proposal is', () => {
+  const { state, task, store, tick } = setUp();
+  const lines = { management: 0, cleaning: 0, maintenance: 0, others: 0 };
+  state.proposals = [{ id: 'p', clientNameIndex: 1, lotId: 'mid', size: 'S', features: [], suggested: lines, lines, status: 'open', expiresTick: 9_000, answerTick: null }];
+  store.send({ type: 'startTask', taskId: task('proposal', 10, { proposalId: 'p' }).id });
+  tick();
+  expect(status()).toHaveTextContent('Na loja, cliente: Rui Fonte');
+});

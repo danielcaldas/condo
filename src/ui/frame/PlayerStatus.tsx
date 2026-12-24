@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { TIME } from '../../config/balance.ts';
 import type { GameEvent } from '../../contracts/api.ts';
 import type { GameState, TaskKind } from '../../contracts/types.ts';
-import { t } from '../../copy/index.ts';
-import { theBuilding } from '../../copy/names.ts';
+import { nameAt, t } from '../../copy/index.ts';
+import { peopleNames, theBuilding } from '../../copy/names.ts';
 import { Badge, Icon, ProgressBar, useKeptFocus } from '../clay/index.ts';
 import { buildingName, midSentence, taskName } from '../format.ts';
 import { CommandButton, useGameAccess, useGameValue } from '../game.tsx';
@@ -11,15 +11,17 @@ import './PlayerStatus.css';
 
 interface Status { task: string; where: string; travelling: boolean; progress: number; left: number; done: number }
 
-function doingOf({ player, tasks, buildings }: GameState): Status | null {
+function doingOf({ player, tasks, buildings, proposals }: GameState): Status | null {
   const { job } = player;
   const task = job && tasks.find(({ id }) => id === job.taskId);
   if (!task) return null;
   const building = buildings.find(({ id }) => id === task.buildingId);
   const name = building ? buildingName(building) : '';
+  const proposal = proposals.find(({ id }) => id === task.proposalId);
   return {
     task: taskName(task),
-    where: task.place === 'site' || !name ? name : t('ui.player.shop', { building: theBuilding(name) }),
+    where: proposal ? t('ui.player.client', { client: nameAt(peopleNames, proposal.clientNameIndex) })
+      : task.place === 'site' || !name ? name : t('ui.player.shop', { building: theBuilding(name) }),
     travelling: job.phase === 'travel',
     progress: Math.floor(100 * job.elapsedTicks / job.totalTicks),
     left: Math.ceil((job.totalTicks - job.elapsedTicks) / TIME.ticksPerSecond),

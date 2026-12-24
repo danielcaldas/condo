@@ -49,10 +49,10 @@ function Actions(row: TaskRowProps & { doing: string | undefined }) {
 
 /**
  * Plain props only, so that a row renders again only when what it shows has changed. A row that is
- * `gone` only keeps its place: the task is done, but the pointer is on the list. What it said is hidden
+ * `gone` only keeps its place and says why: the task is no more, but the pointer is on the list. What it said is hidden
  * and not removed, so that it stays exactly as high.
  */
-export const TaskRow = memo(({ gone = false, ...row }: TaskRowProps & { gone?: boolean }) => {
+export const TaskRow = memo(({ gone = null, ...row }: TaskRowProps & { gone?: string | null }) => {
   const { building, startName, who } = row;
   const doing = who === null ? undefined : t(row.phase === 'travel' ? 'ui.task.travelling' : 'ui.task.working', { who });
   // Next to a building's name there is only room for what matters now.
@@ -65,10 +65,10 @@ export const TaskRow = memo(({ gone = false, ...row }: TaskRowProps & { gone?: b
           <span className={`task-badges${row.urgent ? ' urgent' : ''}${gone ? ' gone' : ''}`}>
             {row.severe && <Badge tone="bad">{t('ui.task.severe')}</Badge>}
             {row.promised && <Badge tone="warning">{t('ui.task.promised')}</Badge>}
-            {row.lateToo && row.tone !== 'bad' && <Badge tone="bad">{t('ui.due.late')}</Badge>}
+            {row.lateToo && row.tone !== 'bad' && <Badge tone="bad">{row.lateToo}</Badge>}
             <Badge tone={row.tone}>{row.due}</Badge>
             {row.commission && <Badge tone="good">{row.commission}</Badge>}
-            {gone && <span className="task-gone"><Badge tone="good">{t('ui.task.gone')}</Badge></span>}
+            {gone && <span className="task-gone"><Badge tone={gone === t('ui.task.gone') ? 'good' : 'neutral'}>{gone}</Badge></span>}
           </span>
           {row.waiting && <strong className="task-line">{t('ui.task.waiting', { task: startName })}</strong>}
           {row.missed && <span className="task-line">{row.missed}</span>}

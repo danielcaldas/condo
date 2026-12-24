@@ -56,11 +56,14 @@ it('lists first what cannot wait: the meeting, then severe, promised or behind a
   const pipe = task('issue', 18, { ...mid, issue: 'leakingPipe', dueTick: TODAY - 900 });
   state.promises.push({ buildingId: building.id, taskId: pipe.id, dueTick: TODAY + 450 });
   const meeting = task('meeting', 0, { ...mid, dueTick: TODAY + 550 });
+  // Equal but for being older.
+  const older = task('email', 4, { ...mid, dueTick: TODAY + 400 });
+  older.createdTick = TODAY - 500;
   task('email', 4, { place: 'near' });
   building.anger = 100;
   const { lists, window } = show();
   expect(lists()).toEqual([
-    ['Por tratar', [meeting, outage, power, fire, pipe, water, service, glass, email].map(({ id }) => id)],
+    ['Por tratar', [meeting, outage, power, fire, pipe, water, service, glass, older, email].map(({ id }) => id)],
   ]);
   const first = within(window).getAllByRole('listitem')[0]!;
   expect(first).toHaveTextContent('Prazo: 55 s');
@@ -126,6 +129,34 @@ it('names the three tasks that angered the owners most, added up, and whether th
   expect(causes()).toEqual([]);
 });
 
+it('counts down to a promise about a bill, cut or not', () => {
+  const { state, task, show, building } = setUp();
+  const bill = task('bill', 5, { place: 'mid', utility: 'power', dueTick: TODAY - 310 });
+  state.promises.push({ buildingId: building.id, taskId: bill.id, dueTick: TODAY + 450 });
+  const { window, change } = show();
+  const row = () => within(window).getAllByRole('listitem').find((item) => item.textContent!.startsWith('Pagar conta da luz'))!;
+  for (const cut of ['Corte em 59 s', 'Luz cortada']) {
+    expect(row()).toHaveTextContent('Prometido');
+    expect(row()).toHaveTextContent('Prazo: 45 s');
+    expect(row()).toHaveTextContent(cut);
+    task('issue', 35, { place: 'mid', issue: 'powerFailure', dueTick: TODAY + 300, blockedBy: bill.id });
+    change(() => {});
+  }
+});
+
+it('does not call a broken promise solved', async () => {
+  const { state, task, show, building } = setUp();
+  const visit = task('inspection', 10, { place: 'mid', dueTick: TODAY + 5 });
+  state.promises.push({ buildingId: building.id, taskId: visit.id, dueTick: TODAY + 5 });
+  const { window, user, tick } = show();
+  await user.hover(within(window).getByRole('listitem'));
+  tick(10);
+  expect(state.tasks).not.toContain(visit);
+  const [row] = within(window).getAllByRole('listitem');
+  expect(row).toHaveTextContent('Promessa falhada');
+  expect(row).not.toHaveTextContent('Resolvido');
+});
+
 it('warns of the cut that a late power or water bill leads to', () => {
   const { task, show } = setUp();
   // Cut 3 days after the deadline, which was 1 day and 1 second ago.
@@ -135,6 +166,9 @@ it('warns of the cut that a late power or water bill leads to', () => {
   expect(row()).toHaveTextContent('Corte em 59 s');
   change(() => { bill.dueTick = TODAY + 1; });
   expect(row()).not.toHaveTextContent('Corte');
+  // From the very tick it is late: 3 days of 30 seconds.
+  change(() => { bill.dueTick = TODAY; });
+  expect(row()).toHaveTextContent('Corte em 90 s');
   change(() => { bill.dueTick = TODAY - 900; });
   expect(row()).toHaveTextContent('Em atraso');
   change(() => { bill.utility = null; bill.dueTick = TODAY - 310; });

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { t } from '../../copy/index.ts';
 import { buildingNames } from '../../copy/names.ts';
@@ -110,6 +110,40 @@ describe('trouble', () => {
     expect(namesOf(list)).toEqual(named(3, 1, 2));
   });
 
+  it('is still yours when it only left the chosen tab, and can be opened', async () => {
+    const game = renderUi({ start: 'busy' });
+    const state = game.store.getState();
+    const late = state.buildings[0]!;
+    late.nameIndex = 0;
+    const like = state.tasks[0]!;
+    game.change(() => {
+      state.tasks = [{ ...like, id: 'x', kind: 'email', issue: null, utility: null, blockedBy: null, assignee: null, buildingId: late.id, dueTick: state.tick }];
+    });
+    const list = await game.open('ui.buildings.title');
+    await game.user.click(screen.getByRole('tab', { name: 'Com atrasos1' }));
+    await game.user.hover(within(list).getByRole('button', { name: buildingNames[0]! }));
+    game.change(() => { state.tasks = []; });
+    expect(rowsOf(list)[0]).toHaveTextContent('Em ordem');
+    await game.user.click(within(list).getByRole('button', { name: buildingNames[0]! }));
+    expect(screen.getByRole('dialog', { name: buildingNames[0]! })).toBeVisible();
+  }, 20_000);
+
+  it('leaves the keyboard on the next building when the row with the focus goes away', async () => {
+    const { state, named } = setUp();
+    state.buildings.forEach((building, i) => { building.anger = 40 - i; });
+    const game = renderUi({ start: state });
+    const list = await game.open('ui.buildings.title');
+    const button = (i: number) => within(list).getByRole('button', { name: named(i)[0]! });
+    act(() => button(1).focus());
+    game.change(() => { state.buildings = state.buildings.filter(({ nameIndex }) => nameIndex !== 1); });
+    expect(button(2)).toHaveFocus();
+    act(() => button(3).focus());
+    game.change(() => { state.buildings = state.buildings.filter(({ nameIndex }) => nameIndex !== 3); });
+    expect(button(2)).toHaveFocus();
+    game.change(() => { state.buildings = []; });
+    expect(list).toHaveFocus();
+  });
+
   it('can be listed alone once there are too many buildings to see at once', async () => {
     const game = renderUi({ start: 'busy' });
     const state = game.store.getState();
@@ -136,6 +170,8 @@ describe('trouble', () => {
     expect(namesOf(list)).toEqual([buildingNames[1]]);
     game.change(() => { state.tasks = []; });
     expect(list).toHaveTextContent(t('ui.buildings.none'));
+    game.change(() => { state.buildings = state.buildings.slice(0, 7); });
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
     // Down to what fits without looking for it, the tabs would only be in the way.
     game.change(() => { state.buildings = state.buildings.slice(0, 6); });
     expect(screen.queryByRole('tab')).toBeNull();

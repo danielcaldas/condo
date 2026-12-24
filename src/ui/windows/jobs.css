@@ -17,6 +17,8 @@
 .jobs-window .deal { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
 .jobs-window .wage { display: grid; line-height: 1.15; }
 .jobs-window .wage > small { font-size: 13px; color: var(--ink-soft); }
+.jobs-window .left { font-size: 15px; font-weight: 550; color: var(--ink-soft); }
+.jobs-window .deal { min-height: 42px; }
 .jobs-window .deal .clay-button { width: 136px; min-height: 42px; padding-inline: 6px; }
 
 /* The one who was hired smiles, and wears it on the card. */

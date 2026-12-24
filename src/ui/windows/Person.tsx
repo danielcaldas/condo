@@ -14,10 +14,10 @@ import { accuracyOf, isOnDuty, relapseChance, workTicks } from '../../rules/work
 import { formatNumber } from '../clay/number.ts';
 import { Badge, Button, ConfirmDialog, Stars, Switch } from '../clay/index.ts';
 import { buildingName, taskName } from '../format.ts';
-import { canAct, useGame, useGameAccess } from '../game.tsx';
+import { canAct, useGame, useGameAccess, useGameValue } from '../game.tsx';
 import { Portrait } from '../pictures/index.ts';
 import { PriceButton } from './PriceButton.tsx';
-import { percent, traitParams } from './Skills.tsx';
+import { percent, traitName, traitParams } from './Skills.tsx';
 
 export type Duty = 'busy' | 'free' | 'absent' | 'off';
 export interface Doing { duty: Duty; task: string; place: string }
@@ -141,9 +141,10 @@ function Weekend({ worker, possible, tick }: Part & { tick: number }) {
   );
 }
 
-/** Speed as its factor, accuracy as the real chance, trait included. */
+/** Speed as its factor, accuracy as the real chance, both with the trait. */
 function worth(worker: Worker, stat: 'speed' | 'accuracy', level: number): string {
-  return stat === 'speed' ? formatNumber(UPGRADES.speed[level as UpgradeLevel].multiplier, 2)
+  const bonus = worker.trait ? TRAITS[worker.trait].speedBonus : 0;
+  return stat === 'speed' ? formatNumber(UPGRADES.speed[level as UpgradeLevel].multiplier * (1 + bonus), 2)
     : percent(accuracyOf({ ...worker, accuracyLevel: level }));
 }
 
@@ -191,6 +192,7 @@ function Specialties({ worker, name }: Part) {
   const { send } = useGameAccess();
   const [asking, setAsking] = useState<Specialty | null>(null);
   const stars = SPECIALIZATION.minMaintenanceStars;
+  const missing = useGameValue((state) => Math.max(0, SPECIALIZATION.costCents - state.cashCents));
   const qualified = worker.stars.maintenance >= stars;
 
   function closed(specialty: Specialty): string | undefined {
@@ -217,6 +219,7 @@ function Specialties({ worker, name }: Part) {
           title={t('ui.workers.specialtyAsk', { name, specialty: t(`ui.workers.specialty.${asking}`) })}
           confirm={t('ui.workers.specialtyConfirm')} onCancel={() => setAsking(null)}
           onConfirm={() => {
+            if (missing > 0) return;
             send({ type: 'specialize', workerId: worker.id, specialty: asking });
             setAsking(null);
           }}
@@ -228,6 +231,7 @@ function Specialties({ worker, name }: Part) {
                 ...SPECIALIST, issues: issuesOf(asking).map((issue) => t(`ui.issue.${issue}`)).join(', '),
               })}
             </p>
+            {missing > 0 && <p role="alert"><strong>{t('ui.workers.missing', { amount: formatMoney(missing) })}.</strong></p>}
           </div>
         </ConfirmDialog>
       )}
@@ -307,7 +311,7 @@ export function Person({ id }: { id: Id }) {
           <strong>{t('ui.workers.wage', { amount: formatMoney(weeklyWageCents(worker)) })}</strong>
           {worker.trait && (
             <p className="note">
-              <Badge>{t(`ui.workers.trait.${worker.trait}`)}</Badge>{' '}
+              <Badge>{traitName(worker.trait, worker.nameIndex)}</Badge>{' '}
               {t(`ui.workers.traitEffect.${worker.trait}`, traitParams(worker.trait))}
             </p>
           )}

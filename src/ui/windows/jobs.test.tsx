@@ -1,11 +1,16 @@
-import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candidate } from '../../contracts/types.ts';
 import { ui } from '../../copy/pt-PT/ui.ts';
 import { type CopyKey, type CopyParams, t } from '../../copy/index.ts';
 import { peopleNames } from '../../copy/names.ts';
 import { makeWorker } from '../../testing/make.ts';
 import { renderUi } from '../testing/render.tsx';
+
+// Only the clock that tells a double click from two decisions; `later` moves it.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['performance'] }); });
+afterEach(() => { vi.useRealTimers(); });
+const later = (ms: number) => vi.advanceTimersByTime(ms);
 
 const text = (key: CopyKey, params?: CopyParams) => t(key, params).replace(/\s+/g, ' ');
 
@@ -53,7 +58,7 @@ it('compares stars, trait, wage and what hiring costs now', async () => {
   expect(window).toHaveTextContent(t('ui.jobs.cost'));
   const [dear, cheap] = within(window).getAllByRole('listitem');
   expect(dear).toHaveTextContent(peopleNames[4]!);
-  expect(dear).toHaveTextContent(`${t('ui.workers.trait.careful')}: ${t('ui.workers.traitShort.careful', { percent: '5%' })}`);
+  expect(dear).toHaveTextContent(`Cuidadosa: ${t('ui.workers.traitShort.careful', { percent: '5%' })}`);
   expect(within(dear!).getAllByRole('img').map((stars) => stars.getAttribute('aria-label')))
     .toEqual([0, 3, 1].map((value) => t('ui.stars', { value, max: 3 })));
   // 60 + 4 x 30 euros a week, and 100 in cash.
@@ -92,6 +97,7 @@ it('keeps every row in place after hiring, and leads to the new person by keyboa
   expect(row.getByRole('button')).toHaveTextContent(t('ui.jobs.details'));
   expect(within(window).getAllByRole('listitem')[2]).toHaveTextContent(t('ui.jobs.hired'));
   expect(row.getByRole('button')).toHaveFocus();
+  later(501);
   await game.user.keyboard('{Enter}');
   const workers = screen.getByRole('dialog', { name: t('ui.workers.title') });
   expect(within(workers).getByRole('heading', { name: before[2]! })).toBeVisible();
@@ -157,12 +163,47 @@ describe('what candidates say', () => {
   });
 });
 
-it('hires once for a double click', async () => {
+it('hires once for a double click, and does not open the details that take the place of the button', async () => {
   const game = renderUi({ start: 'busy' });
   game.change((state) => { state.cashCents = 1_000_000; });
   const window = await game.open('ui.jobs.title');
-  await game.user.dblClick(within(window).getAllByRole('button', { name: /^Contratar/ })[0]!);
+  const card = within(within(window).getAllByRole('listitem')[0]!);
+  await game.user.click(card.getByRole('button'));
+  game.tick(3);
+  await game.user.click(card.getByRole('button', { name: new RegExp(`^${t('ui.jobs.details')}`) }));
   expect(game.store.sent).toHaveLength(1);
+  expect(screen.queryByRole('dialog', { name: t('ui.workers.title') })).toBeNull();
+  // Two different people are two decisions, however fast.
+  await game.user.click(within(within(window).getAllByRole('listitem')[1]!).getByRole('button'));
+  expect(game.store.sent).toHaveLength(2);
+});
+
+it('keeps the card of someone who has already left, so that no other moves', async () => {
+  const game = renderUi({ start: 'busy' });
+  game.change((state) => { state.cashCents = 1_000_000; state.workers = []; });
+  const window = await game.open('ui.jobs.title');
+  const names = () => within(window).getAllByRole('listitem').map((row) => row.querySelector('strong')!.textContent);
+  const before = names();
+  await game.user.click(within(within(window).getAllByRole('listitem')[1]!).getByRole('button'));
+  game.tick();
+  game.change((state) => { state.workers = []; });
+  expect(names()).toEqual(before);
+  const card = within(window).getAllByRole('listitem')[1]!;
+  expect(card).toHaveTextContent(t('ui.jobs.left'));
+  expect(card).not.toHaveTextContent(t('ui.jobs.hired'));
+  expect(within(card).queryByRole('button')).toBeNull();
+});
+
+it('leaves the focus in another window alone when someone is hired', async () => {
+  const game = renderUi({ start: 'busy' });
+  game.change((state) => { state.cashCents = 1_000_000; });
+  const window = await game.open('ui.jobs.title');
+  await game.user.click(within(within(window).getAllByRole('listitem')[0]!).getByRole('button'));
+  const inbox = await game.open('ui.inbox.title');
+  act(() => inbox.focus());
+  game.tick();
+  expect(window).toHaveTextContent(t('ui.jobs.hired'));
+  expect(inbox).toHaveFocus();
 });
 
 it('leads to the new person, not to an older one with the same name', async () => {
@@ -175,6 +216,7 @@ it('leads to the new person, not to an older one with the same name', async () =
   const card = within(await game.open('ui.jobs.title')).getByRole('listitem');
   await game.user.click(within(card).getByRole('button'));
   game.tick();
+  later(501);
   await game.user.click(within(card).getByRole('button'));
   // 60 + 30 euros a week; the older one earns 150.
   expect(screen.getByRole('dialog', { name: t('ui.workers.title') })).toHaveTextContent(text('ui.workers.wage', { amount: '90,00 €' }));

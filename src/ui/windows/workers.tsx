@@ -30,7 +30,7 @@ const Row = memo(({ id, nameIndex, trait, duty, task, place, idle, onOpen, offic
         <span>{whatAndWhere({ duty, task, place })}</span>
       </>
     )}
-    end={<><Skills office={office} cleaning={cleaning} maintenance={maintenance} />{trait && <TraitLine trait={trait} />}</>}
+    end={<><Skills office={office} cleaning={cleaning} maintenance={maintenance} />{trait && <TraitLine trait={trait} nameIndex={nameIndex} />}</>}
   />
 ));
 
@@ -99,7 +99,11 @@ function Team({ last }: { last: RefObject<Id | null> }) {
           />
         ))}
       </List>
-      {rows.length === 0 && <p className="clay-note">{t('ui.workers.nobody')}</p>}
+      {rows.length === 0 && (
+        <p className="clay-note">
+          {t('ui.workers.nobody')}{department !== 'all' && <> {t('ui.workers.nobodyElsewhere')}</>}
+        </p>
+      )}
     </>
   );
   return (

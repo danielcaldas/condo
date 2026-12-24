@@ -31,12 +31,15 @@ const HAIRS = ['#3b2b28', '#3b2b28', '#5d3c2b', '#5d3c2b', '#8b5a37', '#8b5a37',
 const GREYS = ['#cfc8bf', '#efe8dc', '#9a918a'] as const;
 const CLOTHES = ['#b9573a', '#4f77a3', '#3d8a85', '#76944a', '#d99e3a', '#8e6ba5', '#c97f6d'] as const;
 
+const kindOf = (nameIndex: number): string => PEOPLE[nameIndex % peopleNames.length]!;
+/** For the words that change with it. */
+export const isWoman = (nameIndex: number): boolean => kindOf(nameIndex).toLowerCase() === 'f';
+
 export function lookOf(nameIndex: number): Look {
   // The word before the index was chosen for a good mix among the 40 names. Changing it changes every face.
   const random = randomForText(`mug-${nameIndex}`);
-  const kind = PEOPLE[nameIndex % peopleNames.length]!;
-  const old = kind < 'a';
-  const woman = kind.toLowerCase() === 'f';
+  const old = kindOf(nameIndex) < 'a';
+  const woman = isWoman(nameIndex);
   const clothes = pick(random, CLOTHES);
   const roll = random();
   const headwear = woman ? (roll < (old ? 0.5 : 0.12) ? 'headscarf' : null)

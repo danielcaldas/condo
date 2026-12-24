@@ -5,6 +5,7 @@ import type { Department, Trait } from '../../contracts/types.ts';
 import { t } from '../../copy/index.ts';
 import { DEPARTMENTS } from '../../engine/business/departments.ts';
 import { Stars } from '../clay/index.ts';
+import { isWoman } from '../pictures/index.ts';
 import './Skills.css';
 
 export const percent = (share: number): string => `${Math.round(share * 100)}%`;
@@ -30,8 +31,12 @@ export const Skills = memo((stars: Record<Department, number>) => (
   </span>
 ));
 
-export const TraitLine = memo(({ trait }: { trait: Trait }) => (
+/** The trait as people would say it of him or of her. */
+export const traitName = (trait: Trait, nameIndex: number): string =>
+  t(`ui.workers.trait.${trait}.${isWoman(nameIndex) ? 'f' : 'm'}`);
+
+export const TraitLine = memo(({ trait, nameIndex }: { trait: Trait; nameIndex: number }) => (
   <span className="trait-line">
-    <strong>{t(`ui.workers.trait.${trait}`)}</strong>: {t(`ui.workers.traitShort.${trait}`, traitParams(trait))}
+    <strong>{traitName(trait, nameIndex)}</strong>: {t(`ui.workers.traitShort.${trait}`, traitParams(trait))}
   </span>
 ));

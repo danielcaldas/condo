@@ -12,6 +12,7 @@ import { Portrait } from '../pictures/index.ts';
 import { PriceButton } from './PriceButton.tsx';
 import { TraitLine } from './Skills.tsx';
 import type { WindowDef } from './types.ts';
+import { useOneClick } from './useOneClick.ts';
 import './jobs.css';
 
 /** What someone talks about: first their trait, then how little they know, then what they do best. */
@@ -36,10 +37,11 @@ function introductions(people: readonly Candidate[]): string[] {
   return said;
 }
 
-const Card = memo(({ id, workerId, nameIndex, trait, says, wage, office, cleaning, maintenance }: {
-  id: Id; workerId: Id | undefined; nameIndex: number; says: string; trait: Trait | null; wage: number;
+const Card = memo(({ id, workerId, nameIndex, trait, says, gone, wage, office, cleaning, maintenance }: {
+  id: Id; workerId: Id | undefined; nameIndex: number; says: string; gone: boolean; trait: Trait | null; wage: number;
 } & Record<Department, number>) => {
   const { send, selectWorker, openWindow } = useGameAccess();
+  const once = useOneClick();
   const card = useRef<HTMLLIElement>(null);
   const name = nameAt(peopleNames, nameIndex);
   const cost = wage * HIRING.hiringCostWeeks;
@@ -51,10 +53,10 @@ const Card = memo(({ id, workerId, nameIndex, trait, says, wage, office, cleanin
     if (hired && document.activeElement === document.body) card.current?.querySelector('button')?.focus();
   }, [hired]);
 
-  function openDetails() {
+  const openDetails = () => once(() => {
     selectWorker(workerId!);
     openWindow('workers');
-  }
+  });
 
   return (
     <li className={hired ? 'candidate hired' : 'candidate'} ref={card}>
@@ -67,18 +69,20 @@ const Card = memo(({ id, workerId, nameIndex, trait, says, wage, office, cleanin
       </div>
       <div className="words">
         <q>{hired ? t(`ui.jobs.says.hired.${nameIndex % LINES as Line}`) : says}</q>
-        {trait && <TraitLine trait={trait} />}
+        {trait && <TraitLine trait={trait} nameIndex={nameIndex} />}
       </div>
       <div className="deal">
         <span className="wage"><Money cents={wage} /><small>{t('ui.jobs.perWeek')}</small></span>
-        {hired ? (
+        {gone && <span className="left">{t('ui.jobs.left')}</span>}
+        {hired && (
           <Button small label={`${t('ui.jobs.details')}: ${name}. ${t('ui.jobs.hired')}`} onClick={openDetails}>
             {t('ui.jobs.details')}
           </Button>
-        ) : (
+        )}
+        {!hired && !gone && (
           <PriceButton
             text={t('ui.jobs.hire')} about={name} cents={cost} price={t('ui.jobs.now', { amount: formatMoney(cost) })}
-            onClick={() => send({ type: 'hire', candidateId: id })}
+            onClick={() => once(() => send({ type: 'hire', candidateId: id }))}
           />
         )}
       </div>
@@ -95,7 +99,7 @@ function daysToRefresh(tick: number): number {
 
 function Content() {
   const { candidates, workers, tick } = useGame();
-  // Whoever is hired keeps their card until new people come, so that no other card moves under the pointer.
+  // Whoever is hired keeps their card until new people come, even if they leave again, so that no other card moves under the pointer.
   const [shown, setShown] = useState<readonly Candidate[]>(candidates);
   if (candidates.some((candidate) => !shown.includes(candidate))) setShown(candidates);
 
@@ -103,18 +107,17 @@ function Content() {
   const says = useMemo(() => introductions(shown), [shown]);
   const rows = shown
     .map((candidate, i) => ({ candidate, says: says[i]!, open: candidates.includes(candidate) }))
-    .map(({ candidate, open, ...rest }) => ({ ...rest, candidate, open, workerId: open ? undefined : hiredId(candidate) }))
-    .filter(({ open, workerId }) => open || workerId);
+    .map(({ candidate, open, ...rest }) => ({ ...rest, candidate, open, workerId: open ? undefined : hiredId(candidate) }));
   const days = daysToRefresh(tick);
   const refresh = days === 1 ? t('ui.jobs.tomorrow') : t('ui.jobs.days', { days });
-  if (!rows.length) return <EmptyState icon="jobs" title={t('ui.jobs.empty')}>{refresh}</EmptyState>;
+  if (!rows.some(({ open, workerId }) => open || workerId)) return <EmptyState icon="jobs" title={t('ui.jobs.empty')}>{refresh}</EmptyState>;
   return (
     <>
       <p className="jobs-note">{refresh} {t('ui.jobs.cost')}</p>
       <List label={t('ui.jobs.title')}>
-        {rows.map(({ candidate: { id, nameIndex, trait, stars }, says: line, workerId }) => (
+        {rows.map(({ candidate: { id, nameIndex, trait, stars }, says: line, open, workerId }) => (
           <Card
-            key={id} id={id} workerId={workerId} nameIndex={nameIndex} trait={trait} says={line}
+            key={id} id={id} workerId={workerId} nameIndex={nameIndex} trait={trait} says={line} gone={!open && !workerId}
             wage={weeklyWageCents({ stars })} {...stars}
           />
         ))}

@@ -1,5 +1,5 @@
 import { act, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameState, Worker } from '../../contracts/types.ts';
 import { type CopyKey, type CopyParams, t } from '../../copy/index.ts';
 import { buildingNames, peopleNames } from '../../copy/names.ts';
@@ -13,6 +13,11 @@ const SATURDAY = 5 * 300 + 50;
 const SUNDAY = 6 * 300 + 50;
 const job = (taskId: string, phase: 'travel' | 'work') => ({ taskId, phase, elapsedTicks: 1, totalTicks: 900, attempt: 1 as const });
 const walk = { route: { path: [{ x: 0, y: 0 }, { x: 1, y: 0 }], teleportAfter: null, distance: 1 }, elapsedTicks: 0, totalTicks: 900 };
+
+// Only the clock that tells a double click from two decisions; `later` moves it.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['performance'] }); });
+afterEach(() => { vi.useRealTimers(); });
+const later = (ms: number) => vi.advanceTimersByTime(ms);
 
 /** The early game with this team, enough money, and nothing that needs anybody. */
 async function withTeam(team: Partial<Worker>[], edit: (state: GameState) => void = () => {}) {
@@ -52,7 +57,7 @@ describe('the team', () => {
     const row = within(team).getByRole('listitem');
     expect(row).toHaveTextContent(peopleNames[1]!);
     expect(row).toHaveTextContent(t('ui.workers.absent'));
-    expect(row).toHaveTextContent(t('ui.workers.trait.quick'));
+    expect(row).toHaveTextContent('Despachado');
     expect(row).toHaveTextContent(t('ui.workers.traitShort.quick', { percent: '10%' }));
     expect(within(row).getAllByRole('img').map((stars) => stars.getAttribute('aria-label')))
       .toEqual([3, 0, 1].map((value) => t('ui.stars', { value, max: 3 })));
@@ -118,7 +123,11 @@ describe('the team', () => {
     expect(names()).toEqual(people(0, 1, 4));
     await user.click(only('off', 0));
     expect(rows()).toEqual([]);
+    expect(team).toHaveTextContent(`${t('ui.workers.nobody')} ${t('ui.workers.nobodyElsewhere')}`);
+    await user.click(tab('ui.workers.everyone', 0));
     expect(team).toHaveTextContent(t('ui.workers.nobody'));
+    expect(team).not.toHaveTextContent(t('ui.workers.nobodyElsewhere'));
+    await user.click(tab('ui.department.cleaning', 0));
 
     change((state) => {
       state.tick = SATURDAY;
@@ -207,7 +216,30 @@ describe('one person', () => {
     ['relentless', '0%'], ['quick', '10%'], ['careful', '5%'],
   ] as const)('explains %s', async (trait, percent) => {
     const { window: team } = await withPerson({ trait });
-    expect(team).toHaveTextContent(`${t(`ui.workers.trait.${trait}`)} ${t(`ui.workers.traitEffect.${trait}`, { percent })}`);
+    expect(team).toHaveTextContent(`${t(`ui.workers.trait.${trait}.f`)} ${t(`ui.workers.traitEffect.${trait}`, { percent })}`);
+  });
+
+  it.each([['quick', 'Despachado', 'Despachada'], ['careful', 'Cuidadoso', 'Cuidadosa']] as const)(
+    'calls a man and a woman who are %s by the right word, in the list and in the details', async (trait, his, hers) => {
+      // Rui, Marta, and Ana again after the 40 names are used up.
+      const { window: team, rows, user } = await withTeam([1, 2, 40].map((nameIndex) => ({ trait, nameIndex })));
+      const words = [his, hers, hers];
+      expect(rows().map((row) => row.querySelector('.trait-line strong')!.textContent)).toEqual(words);
+      for (const [i, word] of words.entries()) {
+        await user.click(within(rows()[i]!).getByRole('button'));
+        expect(team.querySelector('.person-head .note .clay-badge')).toHaveTextContent(new RegExp(`^${word}$`));
+        await user.click(within(team).getByRole('button', { name: t('ui.workers.back') }));
+      }
+    },
+  );
+
+  it('is shown on the map where they have got to, not where they set out', async () => {
+    const path = [4, 5, 6, 7, 8].map((x) => ({ x, y: 9 }));
+    const { user, focusOn, button } = await withPerson({
+      pos: path[0]!, movement: { route: { path, teleportAfter: null, distance: 4 }, elapsedTicks: 30, totalTicks: 40 },
+    });
+    await user.click(button(t('ui.workers.show')));
+    expect(focusOn).toHaveBeenCalledWith({ x: 7, y: 9 });
   });
 
   it('can only be looked at while the clock is stopped, and says so', async () => {
@@ -286,7 +318,9 @@ describe('the weekend', () => {
   });
 
   it('is an ordinary day for the relentless', async () => {
-    const { section, toggle } = await withPerson({ trait: 'relentless', weekend: { sat: true, sun: true } });
+    const { section, toggle } = await withPerson({ trait: 'relentless', specialty: 'water', weekend: { sat: true, sun: true } });
+    // Nothing is lost, so the specialty is not either.
+    expect(section('ui.workers.weekend')).not.toHaveTextContent(t('ui.workers.weekendSpecialist'));
     // 180 / 5 euros.
     expect(toggle(text('ui.workers.sat', { amount: '36,00 €' }))).toBeChecked();
     expect(section('ui.workers.weekend')).toHaveTextContent(t('ui.workers.weekendFull'));
@@ -340,13 +374,29 @@ describe('upgrades', () => {
     expect(button(upgradeButton('speed'))).toHaveTextContent('486,00 €');
   });
 
-  it('are bought once by a double click', async () => {
+  it('are bought once by a double click, however many ticks fall between the clicks', async () => {
     const { button, user, store, tick } = await withPerson({});
-    await user.dblClick(button(upgradeButton('speed')));
+    const speed = button(upgradeButton('speed'));
+    await user.click(speed);
+    tick(4);
+    expect(speed).toHaveTextContent('270,00 €');
+    later(400);
+    await user.click(speed);
     expect(store.sent).toHaveLength(1);
+    // Someone who has read the new price is not held back, nor by the click that did not count.
+    later(101);
+    await user.click(speed);
     tick();
-    await user.click(button(upgradeButton('speed')));
-    expect(store.sent).toHaveLength(2);
+    expect(store.getState().workers[0]!.speedLevel).toBe(3);
+    // The other one is another decision.
+    await user.click(button(upgradeButton('accuracy')));
+    expect(store.sent).toHaveLength(3);
+  });
+
+  it('count the trait of the quick', async () => {
+    const { section } = await withPerson({ trait: 'quick', speedLevel: 2 });
+    // 1.25 and 1.5, a tenth more.
+    expect(section('ui.workers.upgrades')).toHaveTextContent(t('ui.workers.speedNext', { now: '1,38', next: '1,65' }));
   });
 
   it('say how much money is missing', async () => {
@@ -423,6 +473,18 @@ describe('specialties', () => {
     expect(button(name('water'))).toHaveTextContent(t('ui.workers.specialtyOther'));
     await user.click(button(name('water')));
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('are not bought when the money goes while the question is open', async () => {
+    const { button, user, store, change } = await withPerson(skilled, (state) => { state.cashCents = 60_000; });
+    await user.click(button(name('water')));
+    const dialog = screen.getByRole('alertdialog');
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+    change((state) => { state.cashCents = 59_000; });
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(text('ui.workers.missing', { amount: '10,00 €' }));
+    await user.click(within(dialog).getByRole('button', { name: t('ui.workers.specialtyConfirm') }));
+    expect(store.sent).toEqual([]);
+    expect(dialog).toBeInTheDocument();
   });
 
   it('cost 600 euros', async () => {

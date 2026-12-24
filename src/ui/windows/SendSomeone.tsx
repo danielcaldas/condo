@@ -120,7 +120,7 @@ export function SendSomeone({ taskId, onClose }: { taskId: Id; onClose(): void }
         <EmptyState icon="workers" title={t('ui.send.nobody')}>{t('ui.send.nobodyDetail')}</EmptyState>
       )}
       {task && state.workers.length > 0 && <Workers state={state} task={task} onSend={onSend} />}
-      <div className="clay-actions"><Button onClick={onClose}>{t('ui.cancel')}</Button></div>
+      <div className="clay-actions"><Button onClick={onClose}>{t(task ? 'ui.cancel' : 'ui.close')}</Button></div>
     </Dialog>
   );
 }

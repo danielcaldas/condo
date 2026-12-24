@@ -163,7 +163,7 @@ describe('sending', () => {
     const { dialog, change, user } = await open();
     change((state) => { state.tasks = []; });
     expect(dialog).toHaveTextContent(t('ui.send.gone'));
-    expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toHaveFocus();
+    expect(within(dialog).getByRole('button', { name: 'Fechar' })).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(dialog).not.toBeInTheDocument();
     // The row is gone as well, so the window takes the focus.

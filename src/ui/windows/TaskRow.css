@@ -5,7 +5,7 @@ strong.task-line { font-weight: 600; color: var(--ink); }
 .task-late { font-weight: 600; color: var(--danger); }
 .task-doing .clay-progress { flex: 1; }
 .task-actions { display: grid; justify-items: stretch; gap: 10px; width: 126px; }
-.task-actions .clay-button { padding-inline: 6px; }
+.clay-root .task-actions .clay-button { padding-inline: 6px; }
 .task-button { display: grid; align-content: center; min-height: 34px; line-height: 1.1; }
 .task-button small { font-size: 13px; font-weight: 500; }
 .task-button small:empty { display: none; }
@@ -19,4 +19,4 @@ strong.task-line { font-weight: 600; color: var(--ink); }
 .send-dialog .send-list { min-height: 0; margin: 4px -8px 0; padding: 4px 8px 8px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c39f6e transparent; }
 .send-dialog .clay-actions { margin-top: 14px; }
 .send-dialog .clay-row-end { width: 122px; }
-.send-dialog .clay-row-end .clay-button { width: 100%; padding-inline: 6px; }
+.clay-root .send-dialog .clay-row-end .clay-button { width: 100%; padding-inline: 6px; }

@@ -65,6 +65,18 @@ describe('markers', () => {
     expect(markers.any).toBe(false);
   });
 
+  it('number the pins in the order given, and again when it changes', () => {
+    const { markers, pins } = make();
+    const imageAt = ({ tile }: Lot) => spritesIn(pins().find(({ x, y }) => x === project(tile.x + 0.5, tile.y + 0.5).x && y === middle({ tile } as Lot).y) as Container)[0]!.texture;
+    markers.mark([a, b]);
+    const [one, two] = [imageAt(a), imageAt(b)];
+    expect(one).not.toBe(two);
+    markers.mark([b, a]);
+    expect([imageAt(b), imageAt(a)]).toEqual([one, two]);
+    markers.mark([c]);
+    expect(imageAt(c)).toBe(one);
+  });
+
   it('move with a lot that is elsewhere in a new town', () => {
     const { markers, rings, traces, pins } = make();
     markers.mark([a]);

@@ -1,5 +1,5 @@
-// The signs on lots the player may pick: a ring lying on it and a pin with a plus above it. Shape and
-// position tell them apart from the town, not colour alone.
+// The signs on lots the player may pick: a ring lying on it and a numbered pin above it. Shape and
+// position tell them apart from the town, not colour alone. The numbers are those of the lists in the windows.
 import { Container, Sprite, Texture } from 'pixi.js';
 import type { Id, Lot } from '../../contracts/types.ts';
 import { depthAt } from './depth.ts';
@@ -18,7 +18,7 @@ const CREAM = '#fff6e3';
 const TEAL = '#2b7c80';
 
 export interface Markers {
-  /** Marks exactly these lots. Ones already marked are left alone, so nothing starts over. */
+  /** Marks exactly these lots, numbered from 1. Ones already marked are left alone, so nothing starts over. */
   mark(lots: readonly Lot[]): void;
   /** Whether anything is marked, and therefore moving when motion is allowed. */
   readonly any: boolean;
@@ -29,11 +29,15 @@ export interface Markers {
 
 export function createMarkers({ stand, signs }: Pick<TownLayers, 'stand' | 'signs'>): Markers {
   const ringTexture = Texture.from(drawRing());
-  const pinTexture = Texture.from(drawPin());
-  for (const { source } of [ringTexture, pinTexture]) {
-    source.autoGenerateMipmaps = true;
-    source.updateMipmaps();
-  }
+  const smooth = (texture: Texture): Texture => {
+    texture.source.autoGenerateMipmaps = true;
+    texture.source.updateMipmaps();
+    return texture;
+  };
+  smooth(ringTexture);
+  /** By number, drawn when first needed. */
+  const pinTextures: Texture[] = [];
+  const pinTexture = (number: number): Texture => pinTextures[number] ??= smooth(Texture.from(drawPin(number)));
   const shown = new Map<Id, { ring: Sprite; spot: Standing; trace: Sprite; pin: Container; head: Sprite }>();
   const remove = (id: Id): void => {
     const marker = shown.get(id);
@@ -49,7 +53,7 @@ export function createMarkers({ stand, signs }: Pick<TownLayers, 'stand' | 'sign
     mark(lots) {
       const wanted = new Set(lots.map(({ id }) => id));
       for (const id of [...shown.keys()]) if (!wanted.has(id)) remove(id);
-      for (const { id, tile } of lots) {
+      for (const [i, { id, tile }] of lots.entries()) {
         const at = project(tile.x + 0.5, tile.y + 0.5);
         // Just above the empty plot, and behind whatever is in front of it.
         const depth = depthAt(tile.x + 0.5, tile.y + 0.5) + 0.001;
@@ -57,13 +61,14 @@ export function createMarkers({ stand, signs }: Pick<TownLayers, 'stand' | 'sign
         if (marker) {
           for (const part of [marker.trace, marker.pin]) part.position.copyFrom(at);
           marker.pin.zIndex = at.y;
+          marker.head.texture = pinTexture(i + 1);
           marker.spot.move(at.x, at.y, depth);
           continue;
         }
         const ring = new Sprite({ texture: ringTexture, anchor: 0.5 });
         // Shows through a tower in front, which would otherwise look marked itself.
         const trace = new Sprite({ texture: ringTexture, anchor: 0.5, alpha: 0.45, ...at, zIndex: -1e9 });
-        const head = new Sprite({ texture: pinTexture, anchor: { x: 0.5, y: 1 }, scale: 1 / PIN_DETAIL });
+        const head = new Sprite({ texture: pinTexture(i + 1), anchor: { x: 0.5, y: 1 }, scale: 1 / PIN_DETAIL });
         // Pins nearer the player cover the ones behind.
         const pin = new Container({ ...at, zIndex: at.y, children: [head] });
         const spot = stand(ring);
@@ -89,7 +94,7 @@ export function createMarkers({ stand, signs }: Pick<TownLayers, 'stand' | 'sign
     destroy() {
       for (const id of [...shown.keys()]) remove(id);
       ringTexture.destroy(true);
-      pinTexture.destroy(true);
+      for (const texture of pinTextures) texture?.destroy(true);
     },
   };
 }
@@ -122,8 +127,8 @@ function drawRing(): HTMLCanvasElement {
   return made;
 }
 
-/** A round clay pin with a plus, its tip in the middle of the bottom edge. */
-function drawPin(): HTMLCanvasElement {
+/** A round clay pin with a number, its tip in the middle of the bottom edge. */
+function drawPin(number: number): HTMLCanvasElement {
   const [made, context] = canvas(PIN_WIDTH * PIN_DETAIL, PIN_BOX * PIN_DETAIL);
   context.scale(PIN_DETAIL, PIN_DETAIL);
   const [x, y, radius] = [PIN_WIDTH / 2, PIN_BOX - PIN.height, PIN.radius];
@@ -148,14 +153,10 @@ function drawPin(): HTMLCanvasElement {
   context.fillStyle = clay;
   drop(radius - 1, PIN_BOX - 13);
   context.fill();
-  context.lineCap = 'round';
-  context.lineWidth = 6;
-  context.strokeStyle = CREAM;
-  context.beginPath();
-  context.moveTo(x - 8.5, y);
-  context.lineTo(x + 8.5, y);
-  context.moveTo(x, y - 8.5);
-  context.lineTo(x, y + 8.5);
-  context.stroke();
+  context.fillStyle = CREAM;
+  context.font = '700 25px Fredoka, "Arial Rounded MT Bold", sans-serif';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillText(String(number), x, y + 2);
   return made;
 }

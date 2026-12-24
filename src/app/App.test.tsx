@@ -29,7 +29,7 @@ function setUp({ sample, storage = fakeStorage(), strict = false, blocked = fals
   const createTownView: CreateTownView = (_, options) => new Promise((resolve, reject) => {
     asked.push({
       give() {
-        const view = { render: vi.fn<TownView['render']>(), highlightLots: vi.fn<TownView['highlightLots']>(), focusOn: vi.fn<TownView['focusOn']>(), destroy: vi.fn<TownView['destroy']>() };
+        const view = { render: vi.fn<TownView['render']>(), highlightLots: vi.fn<TownView['highlightLots']>(), focusOn: vi.fn<TownView['focusOn']>(), frame: vi.fn<TownView['frame']>(), boxOf: vi.fn<TownView['boxOf']>(() => null), destroy: vi.fn<TownView['destroy']>() };
         views.push({ view, options });
         resolve(view);
       },

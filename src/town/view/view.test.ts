@@ -197,12 +197,16 @@ describe('the town view', { timeout: 20_000 }, () => {
     reduced = true;
     frames(view, state, 5);
     expect(last().draws).toBe(5);
-    view.highlightLots([...ids].reverse());
+    view.highlightLots([...ids]);
     frames(view, state);
     expect(last().draws).toBe(5);
-    view.highlightLots(ids.slice(1));
+    // Their numbers are different ones now.
+    view.highlightLots([...ids].reverse());
     frames(view, state);
     expect(last().draws).toBe(6);
+    view.highlightLots(ids.slice(1));
+    frames(view, state);
+    expect(last().draws).toBe(7);
   });
 
   it('glides to a tile, and jumps with reduced motion', async () => {
@@ -227,6 +231,81 @@ describe('the town view', { timeout: 20_000 }, () => {
     const jumped = last().draws;
     frames(view, state, 3);
     expect(last().draws).toBe(jumped);
+  });
+
+  /** What the first shop's panel and the tutorial leave free on a small screen. */
+  const free = { left: 420, top: 90, right: 1270, bottom: 520 };
+  const inFree = ({ clientX, clientY }: { clientX: number; clientY: number }): boolean =>
+    clientX > free.left && clientX < free.right && clientY - 76 > free.top && clientY < free.bottom;
+
+  it('frames the first shop lots of a town, with their pins, in the part that is free', async () => {
+    reduced = true;
+    for (const from of [2, 3, 4]) {
+      const view = await createTownView(host, options);
+      const state = makeState(from);
+      frames(view, state);
+      const lots = state.town.districts[0]!.lots.filter(({ kind }) => kind === 'shop').map(({ tile }) => tile);
+      view.frame(lots, free);
+      frames(view, state);
+      expect(lots.map((tile) => inFree(onScreen(tile))), `seed ${from}`).toEqual([true, true, true]);
+      view.destroy();
+    }
+  });
+
+  it('frames at once in a town it has not shown yet, and glides otherwise', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    const corners = [{ x: 22, y: 22 }, { x: 14, y: 22 }];
+    view.frame(corners, free);
+    frames(view, state);
+    expect(corners.every((tile) => inFree(onScreen(tile)))).toBe(true);
+    view.frame([{ x: 2, y: 2 }], free);
+    frames(view, state, 3);
+    expect(inFree(onScreen({ x: 2, y: 2 }))).toBe(false);
+    frames(view, state, 60);
+    expect(inFree(onScreen({ x: 2, y: 2 }))).toBe(true);
+    expect(last().world!.scale.x).toBe(0.45);
+  });
+
+  it('keeps the view after framing until the player is back within the usual limits, which then hold again', async () => {
+    reduced = true;
+    const view = await createTownView(host, options);
+    const state = makeState();
+    frames(view, state);
+    const south = { x: 23, y: 23 };
+    view.focusOn(south);
+    frames(view, state);
+    const usual = onScreen(south).clientY;
+    view.frame([south], free);
+    frames(view, state, 3);
+    const framed = onScreen(south).clientY;
+    expect(framed).toBeLessThan(usual - 50);
+    // Nothing pulls the map back while nobody touches it.
+    frames(view, state, 5);
+    expect(onScreen(south).clientY).toBe(framed);
+    view.focusOn({ x: 12, y: 12 });
+    frames(view, state, 2);
+    view.focusOn(south);
+    frames(view, state);
+    expect(onScreen(south).clientY).toBe(usual);
+  });
+
+  it('knows where a building is drawn', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    expect(view.boxOf('home')).toBeNull();
+    frames(view, state);
+    expect(view.boxOf('nobody')).toBeNull();
+    const { tile } = state.town.districts[0]!.lots.find(({ id }) => id === state.buildings[0]!.lotId)!;
+    const box = view.boxOf('home')!;
+    const { clientX, clientY } = onScreen(tile);
+    expect((box.left + box.right) / 2).toBeCloseTo(clientX, 0);
+    expect(box.top).toBeLessThan(clientY - 40);
+    expect(box.bottom).toBeGreaterThan(clientY);
+    // Its walls and roof answer to the pointer inside the box, and nothing does outside.
+    click({ clientX, clientY: box.top + 10 });
+    click({ clientX: box.left - 5, clientY });
+    expect(picked).toEqual(['building home']);
   });
 
   it('draws every district that opens, and lets the camera go there and further out', async () => {

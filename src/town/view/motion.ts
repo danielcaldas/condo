@@ -39,6 +39,8 @@ export interface Motion {
   steer(x: number, y: number): void;
   /** Goes to a world point, close enough to see the street. */
   focus(target: Point): void;
+  /** Goes to exactly this camera, as far as the limits allow. */
+  show(camera: Camera): void;
   /** Advances by seconds. Returns whether the camera moved since the last step, for whatever reason. */
   step(seconds: number): boolean;
 }
@@ -67,6 +69,17 @@ export function createMotion(start: Camera, firstLimits: Limits): Motion {
     camera = limits.settle(zoomAround(camera, limits.view, around, zoom));
   };
   const allowed = (zoom: number): number => Math.min(Math.max(zoom, limits.minZoom), limits.maxZoom);
+
+  const show = (wanted: Camera): void => {
+    stop();
+    const to = limits.settle(wanted);
+    if (still) {
+      camera = to;
+      return;
+    }
+    const distance = Math.hypot(to.x - camera.x, to.y - camera.y) * camera.zoom;
+    glide = { from: camera, to, elapsed: 0, seconds: Math.min(0.35 + distance / 3000, 0.9) };
+  };
 
   const coast = (seconds: number): void => {
     const steered = steering.x !== 0 || steering.y !== 0;
@@ -143,16 +156,10 @@ export function createMotion(start: Camera, firstLimits: Limits): Motion {
       steering = { x, y };
     },
     focus(target) {
-      stop();
       // From far away the camera also comes closer: the whole town fills the view, so moving alone shows nothing.
-      const to = limits.settle({ ...target, zoom: allowed(Math.max(camera.zoom, STREET_ZOOM)) });
-      if (still) {
-        camera = to;
-        return;
-      }
-      const distance = Math.hypot(to.x - camera.x, to.y - camera.y) * camera.zoom;
-      glide = { from: camera, to, elapsed: 0, seconds: Math.min(0.35 + distance / 3000, 0.9) };
+      show({ ...target, zoom: allowed(Math.max(camera.zoom, STREET_ZOOM)) });
     },
+    show,
     step(seconds) {
       if (glide && still) {
         camera = limits.settle(glide.to);

@@ -21,20 +21,20 @@ function twoDraws(rng: number, wanted: (first: number, second: number) => boolea
 }
 
 describe('a trip and a task, by hand', () => {
-  it('walks 7 tiles in 18 ticks, cleans for 100 ticks and completes on the 118th', () => {
+  it('walks 7 tiles in 14 ticks, cleans for 100 ticks and completes on the 114th', () => {
     const log: Task[] = [];
     const { state, task, start, run } = game([recorder(log)]);
     const cleaning = task('cleaning', 10);
 
     start(cleaning);
     expect(state.player.job)
-      .toEqual({ taskId: cleaning.id, phase: 'travel', elapsedTicks: 1, totalTicks: 18, attempt: 1 });
-    expect(state.player.movement).toMatchObject({ elapsedTicks: 1, totalTicks: 18 });
+      .toEqual({ taskId: cleaning.id, phase: 'travel', elapsedTicks: 1, totalTicks: 14, attempt: 1 });
+    expect(state.player.movement).toMatchObject({ elapsedTicks: 1, totalTicks: 14 });
     expect(taskOf(state, cleaning.id)!.assignee).toBe('player');
 
-    run(16);
-    expect(state.player.job).toMatchObject({ phase: 'travel', elapsedTicks: 17 });
-    expect(state.player.movement).toMatchObject({ elapsedTicks: 17 });
+    run(12);
+    expect(state.player.job).toMatchObject({ phase: 'travel', elapsedTicks: 13 });
+    expect(state.player.movement).toMatchObject({ elapsedTicks: 13 });
 
     run(1);
     expect(state.player.movement).toBeNull();
@@ -48,13 +48,13 @@ describe('a trip and a task, by hand', () => {
       type: 'taskCompleted', taskId: cleaning.id, kind: 'cleaning', buildingId: cleaning.buildingId,
       actorId: 'player',
     }]);
-    expect(state.tick).toBe(118);
+    expect(state.tick).toBe(114);
     expect(state.tasks).toEqual([]);
     expect(state.player).toMatchObject({ pos: at(7), job: null, movement: null });
     expect(log).toHaveLength(1);
   });
 
-  it.each([[1, 14], [2, 12]])('travels faster with vehicle level %i', (level, ticks) => {
+  it.each([[1, 11], [2, 9]])('travels faster with vehicle level %i', (level, ticks) => {
     const { state, task, start } = game();
     state.vehicleLevel = level;
     start(task('cleaning', 10));
@@ -65,12 +65,12 @@ describe('a trip and a task, by hand', () => {
     const { state, task, worker, assign, run } = game();
     const ana = worker(2);
     assign(ana, task('cleaning', 10, { place: 'far' }));
-    // 2 tiles to shop-a and 3 from shop-b: 5 tiles in 13 ticks.
+    // 2 tiles to shop-a and 3 from shop-b: 5 tiles in 10 ticks.
     expect(ana.movement!.route).toEqual({
       path: [2, 1, 0, 30, 31, 32, 33].map(at), teleportAfter: 2, distance: 5,
     });
-    expect(ana.movement).toMatchObject({ totalTicks: 13 });
-    run(11);
+    expect(ana.movement).toMatchObject({ totalTicks: 10 });
+    run(8);
     expect(ana.job!.phase).toBe('travel');
     run(1);
     expect(ana).toMatchObject({ pos: at(33), movement: null, job: { phase: 'work', totalTicks: 100 } });
@@ -84,7 +84,7 @@ describe('where the work is', () => {
     state.player.pos = at(20);
     start(task('bill', 5, { buildingId: null }));
     expect(state.player.movement!.route).toMatchObject({ distance: 10, teleportAfter: null });
-    run(24);
+    run(19);
     expect(state.player).toMatchObject({ pos: at(30), job: { phase: 'work' } });
   });
 
@@ -98,8 +98,8 @@ describe('where the work is', () => {
   it('picks the shop from the tile actually reached', () => {
     const { state, task, start, run } = game();
     start(task('cleaning', 10, { place: 'end' }));
-    run(54);
-    // 55 of 90 ticks over 36 tiles: x = 22, 8 tiles from shop-b and 22 from shop-a.
+    run(43);
+    // 44 of 72 ticks over 36 tiles: x = 22, 8 tiles from shop-b and 22 from shop-a.
     start(task('bill', 5));
     expect(state.player.movement!.route).toMatchObject({ distance: 8 });
     expect(state.player.movement!.route.path[0]).toEqual(at(22));
@@ -143,13 +143,13 @@ describe('work time', () => {
     expect(completed(run(1))).toEqual([[cleaning.id, ana.id]]);
   });
 
-  // The player arrives at the end of the 18th tick, when the time is 18.
-  it.each([[18, 100], [19, 50]])('takes a bill due at tick %i into account on arrival', (dueTick, ticks) => {
+  // The player arrives at the end of the 14th tick, when the time is 14.
+  it.each([[14, 100], [15, 50]])('takes a bill due at tick %i into account on arrival', (dueTick, ticks) => {
     const { state, task, start, run } = game();
     state.shops = [{ id: 'first', lotId: 'shop-a' }];
     state.player.pos = at(7);
     start(task('bill', 5, { dueTick }));
-    run(17);
+    run(13);
     expect(state.player.job).toMatchObject({ phase: 'work', totalTicks: ticks });
   });
 
@@ -162,10 +162,10 @@ describe('work time', () => {
 
   it('halves the speed of work that starts as Saturday begins', () => {
     const { state, task, worker, assign, run } = game();
-    state.tick = 5 * 300 - 18;
+    state.tick = 5 * 300 - 14;
     const ana = worker(0);
     assign(ana, task('cleaning', 10));
-    run(17);
+    run(13);
     expect(state.tick).toBe(1500);
     expect(ana.job).toMatchObject({ phase: 'work', totalTicks: 200 });
   });
@@ -278,7 +278,7 @@ describe('meetings', () => {
     const meeting = task('meeting', 0);
     const before = state.rng;
     start(meeting);
-    expect(completed(run(16))).toEqual([]);
+    expect(completed(run(12))).toEqual([]);
     expect(completed(run(1))).toEqual([[meeting.id, 'player']]);
     expect(state.player).toMatchObject({ pos: at(7), job: null, movement: null });
     expect(state.meeting).not.toBeNull();
@@ -301,14 +301,14 @@ describe('changing tasks', () => {
     const first = task('cleaning', 10);
     const second = task('cleaning', 10, { place: 'mid' });
     start(first);
-    run(67);
+    run(63);
     expect(state.player.job).toMatchObject({ phase: 'work', elapsedTicks: 50 });
 
     start(second);
     expect(taskOf(state, first.id)!.assignee).toBeNull();
-    // From x = 7 to x = 12: 5 tiles, 12.5 ticks rounded up.
+    // From x = 7 to x = 12: 5 tiles, 10 ticks.
     expect(state.player.job)
-      .toEqual({ taskId: second.id, phase: 'travel', elapsedTicks: 1, totalTicks: 13, attempt: 1 });
+      .toEqual({ taskId: second.id, phase: 'travel', elapsedTicks: 1, totalTicks: 10, attempt: 1 });
 
     start(first);
     run(30);
@@ -320,8 +320,8 @@ describe('changing tasks', () => {
   it('continues from the road tile reached on the way', () => {
     const { state, task, start, run } = game();
     start(task('cleaning', 10));
-    run(8);
-    // 9 of 18 ticks over 7 tiles: 3.5 tiles.
+    run(6);
+    // 7 of 14 ticks over 7 tiles: 3.5 tiles.
     const next = task('cleaning', 10, { place: 'mid' });
     start(next);
     expect(state.player.movement!.route).toMatchObject({ distance: 9 });
@@ -496,8 +496,8 @@ describe('workers finish what they began', () => {
     const cleaning = task('cleaning', 10);
     assign(ana, cleaning);
     change(ana, state);
-    // 18 ticks of travel, then work at half speed if it starts on Saturday.
-    expect(completed(run(216))).toEqual([]);
+    // 14 ticks of travel, then work at half speed if it starts on Saturday.
+    expect(completed(run(212))).toEqual([]);
     expect(completed(run(1))).toEqual([[cleaning.id, ana.id]]);
   });
 });
@@ -515,8 +515,8 @@ describe('a task that disappears under someone', () => {
     const events = run(4);
     expect(completed(events)).toEqual([[bill.id, ana.id]]);
     expect(state.tasks).toEqual([]);
-    // 5 of 18 ticks over 7 tiles: 1.9 tiles.
-    expect(state.player).toMatchObject({ job: null, movement: null, pos: at(1) });
+    // 5 of 14 ticks over 7 tiles: 2.5 tiles.
+    expect(state.player).toMatchObject({ job: null, movement: null, pos: at(2) });
   });
 
   it('frees a worker on the way when the player completes the blocker, earlier in the tick', () => {
@@ -525,13 +525,13 @@ describe('a task that disappears under someone', () => {
     const bill = task('bill', 5);
     const outage = task('issue', 8, { place: 'end' });
     start(bill);
-    run(44);
+    run(45);
     assign(ana, outage);
     outage.blockedBy = bill.id;
-    const events = run(4);
+    const events = run(3);
     expect(completed(events)).toEqual([[bill.id, 'player']]);
     expect(state.tasks).toEqual([]);
-    // 4 of 15 ticks over 6 tiles: 1.6 tiles, the first one after the teleport.
+    // 3 of 12 ticks over 6 tiles: 1.5 tiles, the first one after the teleport.
     expect(ana).toMatchObject({ job: null, movement: null, pos: at(31) });
   });
 });

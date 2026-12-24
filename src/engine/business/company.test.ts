@@ -103,7 +103,7 @@ function wholeStory(seed: number) {
 }
 
 describe('a whole company, with core, trouble and business', () => {
-  it.each([1, 3])('grows, hires, opens a district, is sold and starts again (seed %i)', (seed) => {
+  it.each([2, 3])('grows, hires, opens a district, is sold and starts again (seed %i)', (seed) => {
     const { state, events, promised, grown, sale, sold, marketplace } = wholeStory(seed);
     const count = (type: GameEvent['type']) => events.filter((event) => event.type === type).length;
 

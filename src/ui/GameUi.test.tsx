@@ -349,19 +349,19 @@ describe('first shop', () => {
     return state;
   }
 
-  it('says how long the walks take, at 4 tiles a second', () => {
+  it('says how long the walks take, at 5 tiles a second', () => {
     renderUi({ start: straightTown() });
     const times = (lot: string) => button(lot).textContent!.match(/\d+,\d/g);
-    expect(times('Terreno 1')).toEqual(['1,0', '2,0']);
-    expect(times('Terreno 2')).toEqual(['1,0', '1,0']);
-    expect(times('Terreno 3')).toEqual(['4,0', '3,0']);
+    expect(times('Terreno 1')).toEqual(['0,8', '1,6']);
+    expect(times('Terreno 2')).toEqual(['0,8', '0,8']);
+    expect(times('Terreno 3')).toEqual(['3,2', '2,4']);
   });
 
   it('offers the lots of the new town when another game starts in the same store', () => {
     const game = renderUi({ start: 'new' });
     act(() => game.store.load(straightTown()));
     expect(game.highlightLots.mock.lastCall).toEqual([['a', 'b', 'c']]);
-    expect(button('Terreno 3')).toHaveTextContent('4,0');
+    expect(button('Terreno 3')).toHaveTextContent('3,2');
   });
 
   it('highlights the lots again when the map arrives late', () => {

@@ -66,10 +66,10 @@ describe('what staff takes over', () => {
 });
 
 describe('one building more', () => {
-  it('fits in the own week beside one small building, and not beside two', () => {
-    // About 80 s each, of 210.
-    expect(copesWithOneMore(company(1, 0))).toBe(true);
-    expect(copesWithOneMore(company(2, 0))).toBe(false);
+  it('fits in the own week beside two small buildings, and not beside three', () => {
+    // 36 s of work, 10 of pauses and 22 of walks each: three need 204 s of the 210.
+    expect(copesWithOneMore(company(2, 0))).toBe(true);
+    expect(copesWithOneMore(company(3, 0))).toBe(false);
   });
 
   it('is what money is spent for: growth and spending never wait for each other', () => {

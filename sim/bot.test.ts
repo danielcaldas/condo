@@ -133,7 +133,7 @@ describe('the human pause', () => {
     state.buildings = state.buildings.slice(0, 1);
     const building = state.buildings[0]!;
     building.anger = 0;
-    state.tasks = Array.from({ length: 5 }, (_, i) => makeTask({ kind: 'cleaning', id: `task-${9000 + i}`, buildingId: building.id, dueTick: 2 * DAY }));
+    state.tasks = Array.from({ length: 5 }, (_, i) => makeTask({ kind: 'cleaning', id: `task-${9000 + i}`, buildingId: building.id, dueTick: 2 * DAY, baseSeconds: 10 }));
     state.player.job = null;
     state.player.movement = null;
     const engine = realEngine();
@@ -277,7 +277,7 @@ describe('growth', () => {
   });
 
   it('stops at the last building it would still cope with, sent offers counted', () => {
-    // Around 80 s each beside the shop, of 210: a third small building is one too many.
+    // 36 s of work, 10 of pauses and 15 of walks each: three need 183 s of the 210, four 244.
     const small = (count: number, offers = 0) => morning((state) => {
       const [building] = state.buildings;
       const homes = state.town.districts[0]!.lots.filter(({ kind }) => kind === 'building');
@@ -288,9 +288,9 @@ describe('growth', () => {
         lines: { management: 1, cleaning: 0, maintenance: 0, others: 0 }, answerTick: DAY,
       }));
     }).length > 0;
-    expect(small(1)).toBe(true);
-    expect(small(2)).toBe(false);
-    expect(small(1, 1)).toBe(false);
+    expect(small(2)).toBe(true);
+    expect(small(3)).toBe(false);
+    expect(small(2, 1)).toBe(false);
   });
 
   it('asks for what nobody pays when office workers would answer them anyway', () => {

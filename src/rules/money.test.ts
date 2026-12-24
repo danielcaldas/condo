@@ -84,39 +84,39 @@ const euros = (management: number, cleaning: number, maintenance: number, others
 
 describe('suggestedLines', () => {
   it.each([
-    ['S', S, 115],
-    ['M', M, 230],
-    ['L', L, 445],
-  ] as const)('suggests the fee of the spec for size %s at 12 tiles', (size, features, fee) => {
+    ['S', S, 85],
+    ['M', M, 265],
+    ['L', L, 550],
+  ] as const)('suggests the fee of the formula for size %s at 12 tiles', (size, features, fee) => {
     expect(totalOf(suggestedLines(size, features, null, 12))).toBe(fee * 100);
   });
 
   it('splits the fee by the parts of the formula, the remainder going to management', () => {
-    // S: management 18s, cleaning 20s, maintenance 10.753s, travel 9s
-    expect(suggestedLines('S', S, null, 12)).toEqual(euros(38, 39, 21, 17));
-    // M: management 31s, cleaning 40s, maintenance 22.155s, travel 11.4s
-    expect(suggestedLines('M', M, null, 12)).toEqual(euros(70, 87, 48, 25));
-    // L: management 52s, cleaning 80s, maintenance 39.454s, travel 15s
-    expect(suggestedLines('L', L, null, 12)).toEqual(euros(126, 190, 94, 35));
+    // S: management 14s, cleaning 14s, maintenance 7.527s, travel 6.48s
+    expect(suggestedLines('S', S, null, 12)).toEqual(euros(29, 28, 15, 13));
+    // M: management 31s, cleaning 40s, maintenance 36.925s, travel 12s
+    expect(suggestedLines('M', M, null, 12)).toEqual(euros(70, 88, 81, 26));
+    // L: management 52s, cleaning 80s, maintenance 78.909s, travel 19.2s
+    expect(suggestedLines('L', L, null, 12)).toEqual(euros(126, 191, 188, 45));
   });
 
   it('has nothing for travel next to a shop', () => {
-    expect(suggestedLines('S', S, null, 0)).toEqual(euros(37, 41, 22, 0));
+    expect(suggestedLines('S', S, null, 0)).toEqual(euros(29, 27, 14, 0));
   });
 
   it('asks more for a building far from a shop', () => {
-    expect(suggestedLines('S', S, null, 40)).toEqual(euros(39, 40, 21, 60));
+    expect(suggestedLines('S', S, null, 40)).toEqual(euros(29, 28, 15, 43));
   });
 
   it('uses the issues of the district', () => {
-    expect(suggestedLines('S', S, 'oldQuarter', 12)).toEqual(euros(37, 39, 22, 17));
-    expect(totalOf(suggestedLines('L', L, 'highRises', 12))).toBe(45_500);
+    expect(suggestedLines('S', S, 'oldQuarter', 12)).toEqual(euros(30, 27, 16, 12));
+    expect(totalOf(suggestedLines('L', L, 'highRises', 12))).toBe(57_000);
   });
 
   it.each([
-    ['S', S, 0, 100], ['S', S, 40, 160],
-    ['M', M, 0, 205], ['M', M, 40, 290],
-    ['L', L, 0, 410], ['L', L, 40, 530],
+    ['S', S, 0, 70], ['S', S, 40, 115],
+    ['M', M, 0, 235], ['M', M, 40, 325],
+    ['L', L, 0, 505], ['L', L, 40, 660],
   ] as const)('adds up to the fee for size %s, case %#', (size, features, distance, fee) => {
     expect(totalOf(suggestedLines(size, features, null, distance))).toBe(fee * 100);
   });

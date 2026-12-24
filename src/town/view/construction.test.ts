@@ -58,6 +58,18 @@ describe('construction', () => {
     expect(land.work(around(5))).toBe(false);
   });
 
+  it('finishes a row before it starts on the next, from the middle outwards', () => {
+    const { land, standing } = yard();
+    // A row is where x + y is the same. The view is on row 0.
+    const at = (x: number, y: number): [string, ScenePart] => {
+      const [key, made] = part(`${x},${y}`, 0);
+      return [key, { ...made, tile: { x, y } }];
+    };
+    land.plan(new Map([at(20, -18), at(30, -29), at(-20, 21), at(40, -39), at(-30, 28), at(-20, 22)]));
+    while (land.work(around(0)));
+    expect(standing).toEqual(['-20,21', '30,-29', '40,-39', '-30,28', '20,-18', '-20,22']);
+  });
+
   it('builds what the camera comes to before its turn', () => {
     const { land, standing } = yard();
     land.plan(new Map(Array.from({ length: 30 }, (_, i) => part(`${i * 10}`, i * 10))));

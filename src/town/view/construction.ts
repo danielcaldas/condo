@@ -1,9 +1,10 @@
 // Puts the land of the town on the map a little at a time. A late game has 26 districts with some
 // 20,000 things in them: built at once, the first picture would take seconds. So what is in view is
 // built right away, always whole, and the rest in the spare time of this and the following frames,
-// nearest first.
+// nearest first. It goes row by row, as the layers do: a row that gets something new is prepared again
+// for drawing, all of it, so each should get its things in one go.
 import type { Box } from './camera.ts';
-import { project } from './iso.ts';
+import { project, TILE_HEIGHT } from './iso.ts';
 import type { Placed, TownLayers } from './layers.ts';
 import { comparePlans, type ScenePart, type SceneParts } from './scene.ts';
 
@@ -19,7 +20,8 @@ export interface Construction {
   work(view: Box): boolean;
 }
 
-interface Site { key: string; part: ScenePart; x: number; y: number }
+/** `row` counts from the far corner of the town, `x` and `y` are world pixels. */
+interface Site { key: string; part: ScenePart; row: number; x: number; y: number }
 
 export function createConstruction({ add, remove }: Pick<TownLayers, 'add' | 'remove'>): Construction {
   const built = new Map<string, { signature: string; placed: Placed }>();
@@ -39,7 +41,7 @@ export function createConstruction({ add, remove }: Pick<TownLayers, 'add' | 're
       }
       waiting = fresh.map((key) => {
         const part = wanted.get(key)!;
-        return { key, part, ...project(part.tile.x, part.tile.y) };
+        return { key, part, row: part.tile.x + part.tile.y, ...project(part.tile.x, part.tile.y) };
       });
       ordered = false;
     },
@@ -55,9 +57,10 @@ export function createConstruction({ add, remove }: Pick<TownLayers, 'add' | 're
       waiting = later;
       if (!ordered) {
         ordered = true;
-        const middle = { x: (left + right) / 2, y: (top + bottom) / 2 };
-        const away = new Map(waiting.map((site) => [site, Math.hypot(site.x - middle.x, 2 * (site.y - middle.y))]));
-        waiting.sort((a, b) => away.get(b)! - away.get(a)!);
+        const middle = (left + right) / 2;
+        const row = Math.round((top + bottom) / TILE_HEIGHT);
+        waiting.sort((a, b) =>
+          Math.abs(b.row - row) - Math.abs(a.row - row) || b.row - a.row || Math.abs(b.x - middle) - Math.abs(a.x - middle));
       }
       while (waiting.length > 0 && performance.now() - started < SPARE) build(waiting.pop()!);
       return true;

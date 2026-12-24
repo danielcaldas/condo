@@ -1,3 +1,10 @@
 /* Stars by department, in the windows of workers and of the job market. */
-.skills { display: flex; gap: 16px; width: 100%; font-size: 14px; }
-.skills > span { display: grid; justify-items: start; }
+.skills { display: grid; grid-template-columns: 62px 56px 74px; gap: 8px; font-size: 13px; color: var(--ink-soft); }
+.skills > span { display: grid; justify-items: center; }
+.skills-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.trait-line { font-size: 14px; color: var(--ink-soft); }
+.trait-line strong { font-weight: 600; color: var(--ink); }
+.price-button { display: grid; line-height: 1.15; }
+.price-button small { font-size: 13px; font-weight: 500; }
+/* Dialogs are drawn outside the window. */
+.person-question { display: grid; gap: 9px; }

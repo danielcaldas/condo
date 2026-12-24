@@ -1,1 +1,11 @@
 /* Only for this window: start every rule with .jobs-window. */
+.jobs-window .window-body { padding-block: 20px 14px; }
+.jobs-window .jobs-note { padding-left: 4px; font-size: 15px; color: var(--ink-soft); }
+.jobs-window .skills-head { justify-content: end; margin-right: 246px; padding-bottom: 3px; }
+.jobs-window .clay-list { gap: 6px; }
+.jobs-window .clay-row { padding: 4px 12px 6px; }
+.jobs-window .clay-row-end { display: flex; align-items: center; gap: 14px; padding: 0; }
+.jobs-window .wage { display: grid; width: 78px; text-align: right; line-height: 1.15; }
+.jobs-window .wage > small { font-size: 13px; color: var(--ink-soft); }
+.jobs-window .hire { width: 128px; padding-bottom: 4px; }
+.jobs-window .hire .clay-button { width: 100%; padding-inline: 6px; }

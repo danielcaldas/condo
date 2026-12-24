@@ -5,7 +5,7 @@ import type { Ctx } from '../../contracts/api.ts';
 import type { GameState, Id, Task, Tile, Worker } from '../../contracts/types.ts';
 import { isOnDuty, workTicks } from '../../rules/work.ts';
 import { roadDistance, roadPath } from '../../town/roads.ts';
-import { stopActor } from '../helpers.ts';
+import { tileOf } from '../helpers.ts';
 import { startJob } from './jobs.ts';
 import { accessOf, nearestShopAccess, shopAccesses, travelTicks } from './routes.ts';
 
@@ -24,14 +24,6 @@ const isTie = (a: Task, b: Task): boolean => a.dueTick === b.dueTick && isSevere
 
 const covers = (worker: Worker, task: Task): boolean =>
   task.department !== null && worker.departments.includes(task.department);
-
-/** The road tile the worker is on. A walk in progress is left alone. */
-function tileOf(state: GameState, worker: Worker): Tile {
-  if (!worker.movement) return worker.pos;
-  const stopped = { ...worker };
-  stopActor(state, stopped);
-  return stopped.pos;
-}
 
 /**
  * Road tiles from a tile to tasks, by the route routeTo would give a worker. What it looks up about
@@ -139,7 +131,7 @@ function assignTasks(ctx: Ctx): void {
   const measure = routeMeasure(state);
   const measured = new Map<string, DistanceTo>();
   const distanceOf = (worker: Worker): DistanceTo => {
-    const tile = tileOf(state, worker);
+    const tile = tileOf(worker);
     const at = `${tile.x},${tile.y}`;
     let distanceTo = measured.get(at);
     if (!distanceTo) measured.set(at, distanceTo = measure(tile));

@@ -1,7 +1,9 @@
 // What must hold in any GameState, sample or real. Throws one error listing everything that is wrong.
-// Anger logs may name finished tasks, so their task ids are not checked.
+// The rules are those that hold after any complete engine tick: something due on this very tick may
+// still be there. Anger logs may name finished tasks, so their task ids are not checked.
 import {
-  ANGER, HIRING, MEETING, REPUTATION, SPECIALIZATION, TASKS, UPGRADES, VEHICLES, ISSUES,
+  ANGER, HIRING, ISSUES, MEETING, PROPOSALS, REPUTATION, SELLING, SIZE_FEATURES, SPECIALIZATION, TASKS, TRAITS,
+  UPGRADES, VEHICLES,
 } from '../config/balance.ts';
 import type {
   Actor, Candidate, Feature, GameState, Lot, Size, Task, Tile, DistrictType,
@@ -23,7 +25,11 @@ function findUnsaveable(value: unknown, path: string, report: Report): void {
     return;
   }
   if (Array.isArray(value)) {
-    value.forEach((entry, i) => findUnsaveable(entry, `${path}[${i}]`, report));
+    // forEach and friends skip holes, which JSON turns into null.
+    for (let i = 0; i < value.length; i += 1) {
+      if (i in value) findUnsaveable(value[i], `${path}[${i}]`, report);
+      else report(`${path}[${i}] is a hole, which JSON cannot hold`);
+    }
     return;
   }
   if (typeof value !== 'object') {
@@ -38,6 +44,62 @@ function findUnsaveable(value: unknown, path: string, report: Report): void {
   for (const [name, entry] of Object.entries(value)) findUnsaveable(entry, `${path}.${name}`, report);
 }
 
+/** The lists and objects the other checks walk through. */
+function findMissing(state: GameState, report: Report): void {
+  const list = (value: unknown, path: string): value is unknown[] => {
+    if (!Array.isArray(value)) report(`${path} is missing or not a list`);
+    return Array.isArray(value);
+  };
+  const object = (value: unknown, path: string): value is object => {
+    const ok = typeof value === 'object' && value !== null;
+    if (!ok) report(`${path} is missing`);
+    return ok;
+  };
+  const each = <T>(value: T[], path: string, check: (entry: T, path: string) => void) => {
+    if (list(value, path)) value.forEach((entry, i) => check(entry, `${path}[${i}]`));
+  };
+  const actor = ({ movement }: Actor, path: string) => {
+    if (movement && object(movement.route, `${path}.movement.route`)) {
+      list(movement.route.path, `${path}.movement.route.path`);
+    }
+  };
+
+  if (object(state.town, 'state.town')) {
+    each(state.town.districts, 'state.town.districts', (district, path) => {
+      list(district.roads, `${path}.roads`);
+      list(district.lots, `${path}.lots`);
+    });
+  }
+  each(state.buildings, 'state.buildings', (building, path) => {
+    list(building.features, `${path}.features`);
+    list(building.angerLog, `${path}.angerLog`);
+  });
+  each(state.workers, 'state.workers', (worker, path) => {
+    list(worker.departments, `${path}.departments`);
+    actor(worker, path);
+  });
+  each(state.proposals, 'state.proposals', (proposal, path) => void list(proposal.features, `${path}.features`));
+  for (const name of ['shops', 'tasks', 'candidates', 'weeklyProfitCents', 'relapses', 'promises'] as const) {
+    list(state[name], `state.${name}`);
+  }
+  if (object(state.player, 'state.player')) actor(state.player, 'state.player');
+  if (state.meeting) list(state.meeting.complaints, 'state.meeting.complaints');
+}
+
+/** Names the tables do not have, which the other checks could not look up. */
+function findUnknown(state: GameState, report: Report): void {
+  for (const { id, kind, issue } of state.tasks) {
+    if (!Object.hasOwn(TASKS, kind)) report(`${id}: unknown kind "${kind}"`);
+    if (issue !== null && !Object.hasOwn(ISSUES, issue)) report(`${id}: unknown issue "${issue}"`);
+  }
+  for (const { id, size } of [...state.buildings, ...state.proposals]) {
+    if (!Object.hasOwn(SIZE_FEATURES, size)) report(`${id}: unknown size "${size}"`);
+  }
+  for (const { issue } of state.relapses) {
+    if (!Object.hasOwn(ISSUES, issue)) report(`relapse: unknown issue "${issue}"`);
+  }
+}
+
 export function checkState(state: GameState): void {
   const problems: string[] = [];
   const report: Report = (problem) => void problems.push(problem);
@@ -45,8 +107,11 @@ export function checkState(state: GameState): void {
     if (problems.length) throw new Error(`Broken game state:\n- ${problems.join('\n- ')}`);
   };
 
-  findUnsaveable(state, 'state', report);
-  fail();
+  // Each of these stops at once: what follows relies on it.
+  for (const find of [(s: GameState) => findUnsaveable(s, 'state', report), findMissing, findUnknown]) {
+    find(state, report);
+    fail();
+  }
 
   const lots = new Map<string, Lot & { district: DistrictType }>();
   const roads = new Set<string>();
@@ -70,6 +135,7 @@ export function checkState(state: GameState): void {
   checkActor(state.player, 'player');
   for (const worker of state.workers) checkActor(worker, worker.id);
   checkLinks();
+  checkMeetings();
   checkValues();
   fail();
 
@@ -148,6 +214,7 @@ export function checkState(state: GameState): void {
       else if (!blocker) report(`${id}: blockedBy "${task.blockedBy}", which is not a task`);
       else if (blocker.buildingId !== task.buildingId) report(`${id}: blockedBy a task of another building`);
       if (task.assignee !== null) report(`${id}: is blocked but assigned to ${task.assignee}`);
+      if (blocker && blocker !== task) checkBlocker(task, blocker);
     }
     if (task.assignee !== null) {
       const actor = actors.get(task.assignee);
@@ -158,6 +225,32 @@ export function checkState(state: GameState): void {
     if (!whole(task.createdTick, 0, state.tick)) report(`${id}: createdTick ${task.createdTick} is not in 0..${state.tick}`);
     if (!whole(task.dueTick, task.createdTick)) report(`${id}: dueTick ${task.dueTick} is before createdTick`);
     if (!(task.baseSeconds >= 0)) report(`${id}: baseSeconds ${task.baseSeconds}`);
+  }
+
+  function checkBlocker(task: Task, blocker: Task): void {
+    const { id, issue } = task;
+    if (issue !== 'powerFailure' && issue !== 'waterFailure') {
+      report(`${id}: only an outage can be blocked`);
+      return;
+    }
+    const utility = issue === 'powerFailure' ? 'power' : 'water';
+    const unpaid = blocker.kind === 'bill' && blocker.utility === utility;
+    const powerCut = issue === 'waterFailure' && blocker.issue === 'powerFailure'
+      && buildings.get(task.buildingId!)?.features.includes('pump');
+    if (!unpaid && !powerCut) report(`${id}: ${blocker.id} cannot block a ${issue}`);
+
+    const seen = new Set<string>();
+    for (let next: Task | undefined = blocker; next && !seen.has(next.id); next = tasks.get(next.blockedBy!)) {
+      if (next === task) report(`${id}: is in a cycle of blocked tasks`);
+      seen.add(next.id);
+    }
+  }
+
+  /** The tiles where this task can be worked on: its building, or any shop. */
+  function placesOf(task: Task): Set<string> {
+    if (task.place === 'shop') return shopTiles;
+    const lot = lots.get(buildings.get(task.buildingId!)?.lotId ?? '');
+    return new Set(lot ? [key(lot.access)] : []);
   }
 
   function checkTasks(): void {
@@ -183,9 +276,14 @@ export function checkState(state: GameState): void {
       if (actor.id === state.player.id) report(`${who}: the player cannot teleport`);
       if (!whole(teleportAfter, 0, path.length - 2)) {
         report(`${who}: teleportAfter ${teleportAfter} is outside the path`);
-      } else if (!shopTiles.has(key(path[teleportAfter]!)) || !shopTiles.has(key(path[teleportAfter + 1]!))) {
-        report(`${who}: the teleport is not between shops`);
+      } else {
+        if (!shopTiles.has(key(path[teleportAfter]!))) report(`${who}: the teleport does not leave from a shop`);
+        if (!shopTiles.has(key(path[teleportAfter + 1]!))) report(`${who}: the teleport does not arrive at a shop`);
       }
+    }
+    if (key(actor.pos) !== key(path[0]!)) report(`${who}: is not at the start of the route`);
+    if (!actor.job && !shopTiles.has(key(path.at(-1)!))) {
+      report(`${who}: walks back on a route that does not end at a shop`);
     }
     path.forEach((tile, i) => {
       if (!roads.has(key(tile))) report(`${who}: route tile ${key(tile)} is not a road`);
@@ -207,24 +305,56 @@ export function checkState(state: GameState): void {
     if (job.attempt !== 1 && job.attempt !== 2) report(`${who}: attempt ${job.attempt}`);
     if (job.phase === 'travel' && !actor.movement) report(`${who}: travelling without a route`);
     if (job.phase === 'work' && actor.movement) report(`${who}: working while moving`);
+    const { movement } = actor;
+    if (job.phase === 'travel' && movement
+      && (job.elapsedTicks !== movement.elapsedTicks || job.totalTicks !== movement.totalTicks)) {
+      report(`${who}: the travel job counts ${job.elapsedTicks} of ${job.totalTicks} ticks, not as its movement`);
+    }
     const task = tasks.get(job.taskId);
-    if (!task) report(`${who}: job: no task "${job.taskId}"`);
-    else if (task.assignee !== actor.id) report(`${who}: works on ${task.id}, whose assignee is ${task.assignee}`);
+    if (!task) {
+      report(`${who}: job: no task "${job.taskId}"`);
+      return;
+    }
+    if (task.assignee !== actor.id) report(`${who}: works on ${task.id}, whose assignee is ${task.assignee}`);
+    if (job.phase === 'work' && !placesOf(task).has(key(actor.pos))) {
+      report(`${who}: at ${key(actor.pos)}, which is not where ${task.id} is done`);
+    }
+    const end = movement?.route.path.at(-1);
+    if (job.phase === 'travel' && end && !placesOf(task).has(key(end))) {
+      report(`${who}: the route does not end at the place of ${task.id}`);
+    }
+  }
+
+  /** A due tick that has passed. Something due now may not have been dealt with yet. */
+  function checkDue(who: string, name: string, tick: number, late: string): void {
+    if (!whole(tick, 0)) report(`${who}: ${name} ${tick} is not a whole tick`);
+    else if (state.tick > tick) report(`${who}: ${late} at tick ${tick}`);
   }
 
   function checkLinks(): void {
     const needBuilding = (who: string, id: string) => {
       if (!buildings.has(id)) report(`${who}: no building "${id}"`);
     };
+    const promisedTasks = new Set<string>();
     for (const promise of state.promises) {
       needBuilding('promise', promise.buildingId);
+      checkDue('promise', 'dueTick', promise.dueTick, 'is past due,');
+      if (promisedTasks.has(promise.taskId)) report(`promise: ${promise.taskId} is promised twice`);
+      promisedTasks.add(promise.taskId);
       const task = tasks.get(promise.taskId);
       if (!task) report(`promise: no task "${promise.taskId}"`);
       else if (task.buildingId !== promise.buildingId) {
         report(`promise: ${task.id} belongs to ${task.buildingId}, not ${promise.buildingId}`);
       }
     }
-    for (const relapse of state.relapses) needBuilding('relapse', relapse.buildingId);
+    for (const { buildingId, issue, dueTick } of state.relapses) {
+      needBuilding('relapse', buildingId);
+      checkDue('relapse', 'dueTick', dueTick, 'is past due,');
+      const needs = ISSUES[issue].needs;
+      if (needs && buildings.get(buildingId)?.features.includes(needs) === false) {
+        report(`relapse: ${buildingId} cannot have a ${issue}`);
+      }
+    }
 
     for (const proposal of state.proposals) {
       const count = state.tasks.filter((task) => task.proposalId === proposal.id).length;
@@ -233,7 +363,11 @@ export function checkState(state: GameState): void {
       if ((proposal.status === 'sent') !== (proposal.answerTick !== null)) {
         report(`${proposal.id}: is ${proposal.status} with answerTick ${proposal.answerTick}`);
       }
+      if (proposal.status === 'open') checkDue(proposal.id, 'expiresTick', proposal.expiresTick, 'expired');
+      else if (proposal.answerTick !== null) checkDue(proposal.id, 'answerTick', proposal.answerTick, 'the answer was due');
     }
+    const requests = state.proposals.filter((proposal) => proposal.status === 'open').length;
+    if (requests > PROPOSALS.maxOpen) report(`${requests} open proposals, more than ${PROPOSALS.maxOpen}`);
 
     const { meeting } = state;
     if (!meeting) return;
@@ -246,6 +380,21 @@ export function checkState(state: GameState): void {
       const open = tasks.get(taskId)?.buildingId === meeting.buildingId;
       if (!resolved && !open) report(`meeting: unresolved complaint about "${taskId}", not an open task there`);
       if (resolved && open) report(`meeting: ${taskId} is marked resolved but is still open`);
+    }
+  }
+
+  /** Anger is at its limit exactly while a meeting is called or open. */
+  function checkMeetings(): void {
+    const called = new Set<string>();
+    for (const task of state.tasks.filter((t) => t.kind === 'meeting')) {
+      if (called.has(task.buildingId!)) report(`${task.buildingId}: has two meeting tasks`);
+      called.add(task.buildingId!);
+      if (state.tick > task.dueTick) report(`${task.id}: the meeting is past its deadline`);
+    }
+    if (state.meeting) called.add(state.meeting.buildingId);
+    for (const { id, anger } of state.buildings) {
+      if (anger === ANGER.meetingAt && !called.has(id)) report(`${id}: anger ${anger} but no meeting`);
+      if (anger < ANGER.meetingAt && called.has(id)) report(`${id}: has a meeting but anger ${anger}`);
     }
   }
 
@@ -271,9 +420,12 @@ export function checkState(state: GameState): void {
     range('autoPricePercent', state.autoPricePercent, 0);
     range('overtimeCents', state.overtimeCents, 0);
     range('weekCommissionCents', state.weekCommissionCents, 0);
-    if (state.weeklyProfitCents.length > 4 || !state.weeklyProfitCents.every(Number.isInteger)) {
-      report(`weeklyProfitCents [${state.weeklyProfitCents.join()}] is not at most 4 whole amounts`);
+    const profits = state.weeklyProfitCents;
+    if (profits.length > SELLING.averageWeeks || !profits.every(Number.isInteger)) {
+      report(`weeklyProfitCents [${profits.join()}] is not at most ${SELLING.averageWeeks} whole amounts`);
     }
+    if (state.cashCents < 0 && state.workers.length) report('there are workers despite negative cash');
+    if (state.candidates.length > HIRING.candidates) report(`${state.candidates.length} candidates`);
     if (state.phase === 'running' && state.shops.length === 0) report('the game is running with no shop');
 
     for (const building of state.buildings) {
@@ -282,11 +434,15 @@ export function checkState(state: GameState): void {
       range(`${building.id}: nameIndex`, building.nameIndex, 0);
       for (const { day, amount } of building.angerLog) {
         if (!whole(day, 0, today) || !(amount > 0)) report(`${building.id}: angerLog day ${day}, amount ${amount}`);
+        if (today - day > ANGER.logDays) report(`${building.id}: a log entry older than ${ANGER.logDays} days`);
       }
     }
     for (const candidate of state.candidates) checkStars(candidate.id, candidate);
     for (const worker of state.workers) {
       checkStars(worker.id, worker);
+      if (worker.absentToday && worker.trait && TRAITS[worker.trait].neverAbsent) {
+        report(`${worker.id}: is ${worker.trait} and never absent`);
+      }
       range(`${worker.id}: speedLevel`, worker.speedLevel, 1, UPGRADES.maxLevel);
       range(`${worker.id}: accuracyLevel`, worker.accuracyLevel, 1, UPGRADES.maxLevel);
       if (new Set(worker.departments).size !== worker.departments.length) report(`${worker.id}: repeated department`);

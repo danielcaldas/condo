@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { GameState, Task } from '../contracts/types.ts';
+import type {
+  Building, District, GameState, Meeting, Route, Task, Worker,
+} from '../contracts/types.ts';
 import { checkState } from './check.ts';
 import { makeMeeting, makeSample } from './samples.ts';
 
@@ -14,6 +16,14 @@ const route = (s: GameState) => s.player.movement!.route;
 const pumped = (s: GameState) => s.buildings.find((b) => b.features.includes('pump'))!;
 const sent = (s: GameState) => s.proposals.find((p) => p.status === 'sent')!;
 const open = (s: GameState) => s.proposals.find((p) => p.status === 'open')!;
+const byId = (s: GameState, id: string | null) => task(s, (t) => t.id === id);
+const cut = (s: GameState) => task(s, (t) => t.blockedBy && byId(s, t.blockedBy).kind === 'bill');
+const water = (s: GameState) => task(s, (t) => t.issue === 'waterFailure' && t.blockedBy);
+const meetingTask = (s: GameState) => task(s, (t) => t.kind === 'meeting');
+const worksAt = (s: GameState, place: Task['place']) =>
+  s.workers.find((w) => w.job?.phase === 'work' && byId(s, w.job.taskId).place === place)!;
+const elsewhere = (s: GameState) => s.town.districts[0]!.roads.find((r) => r.x === 0 && r.y === 0)!;
+const hop = (s: GameState) => jumper(s).movement!.route;
 const loose = (s: GameState) => s as unknown as Record<string, unknown>;
 
 type Case = [rule: string, message: RegExp, breakIt: (s: GameState) => void];
@@ -75,10 +85,6 @@ const cases: Case[] = [
   ['route distance', /distance/, (s) => { route(s).distance += 1; }],
   ['player teleporting', /player cannot teleport/, (s) => { s.player.movement = structuredClone(jumper(s).movement); }],
   ['teleport outside the path', /teleportAfter/, (s) => { jumper(s).movement!.route.teleportAfter = 999; }],
-  ['teleport not between shops', /between shops/, (s) => {
-    const r = jumper(s).movement!.route;
-    r.teleportAfter = r.teleportAfter! - 1;
-  }],
   ['movement past its end', /elapsedTicks/, (s) => { s.player.movement!.elapsedTicks = s.player.movement!.totalTicks + 1; }],
   ['job past its end', /elapsedTicks/, (s) => { busyWorker(s).job!.elapsedTicks = 1e6; }],
   ['travel job standing still', /travelling without a route/, (s) => { s.player.movement = null; }],
@@ -125,6 +131,120 @@ const cases: Case[] = [
   ['commission', /weekCommissionCents/, (s) => { s.weekCommissionCents = 0.5; }],
   ['name index', /nameIndex/, (s) => { s.buildings[0]!.nameIndex = -1; }],
   ['repeated department', /repeated department/, (s) => { s.workers[0]!.departments = ['office', 'office']; }],
+  // Where people are and go.
+  ['working at the wrong building', /is not where/, (s) => { worksAt(s, 'site').pos = { ...elsewhere(s) }; }],
+  ['office work away from a shop', /is not where/, (s) => { worksAt(s, 'shop').pos = { ...elsewhere(s) }; }],
+  ['route to the wrong place', /does not end at/, (s) => {
+    const r = route(s);
+    r.path.pop();
+    r.distance -= 1;
+  }],
+  ['walk back that misses the shops', /does not end at a shop/, (s) => {
+    const r = s.workers.find((w) => w.movement && !w.job)!.movement!.route;
+    r.path.pop();
+    r.distance -= 1;
+  }],
+  ['traveller who moved off the start', /not at the start/, (s) => { s.player.pos = { ...route(s).path[1]! }; }],
+  ['travel job ahead of its movement', /job counts/, (s) => { s.player.job!.elapsedTicks -= 1; }],
+  ['travel job of another length', /job counts/, (s) => { s.player.job!.totalTicks += 1; }],
+  // Blocked tasks.
+  ['cycle of blockers', /cycle/, (s) => { byId(s, water(s).blockedBy).blockedBy = water(s).id; }],
+  ['blocked email', /only an outage can be blocked/, (s) => { free(s).blockedBy = cut(s).blockedBy; }],
+  ['outage blocked by an email', /cannot block/, (s) => {
+    byId(s, cut(s).blockedBy).kind = 'email';
+  }],
+  ['outage blocked by a service bill', /cannot block/, (s) => { byId(s, cut(s).blockedBy).utility = null; }],
+  ['power cut blocked by the water bill', /cannot block/, (s) => { byId(s, cut(s).blockedBy).utility = 'water'; }],
+  ['power failure blocking a power failure', /cannot block/, (s) => { water(s).issue = 'powerFailure'; }],
+  // Meetings.
+  ['two meetings for a building', /two meeting tasks/, (s) => {
+    s.tasks.push({ ...meetingTask(s), id: 'task-9000' });
+    s.nextId = 9001;
+  }],
+  ['missed meeting', /past its deadline/, (s) => { meetingTask(s).dueTick = s.tick - 1; }],
+  ['anger 100 without a meeting', /anger 100 but no meeting/, (s) => { s.tasks = s.tasks.filter((t) => t.kind !== 'meeting'); }],
+  ['meeting below anger 100', /meeting but anger 99/, (s) => {
+    s.buildings.find((b) => b.id === meetingTask(s).buildingId)!.anger = 99;
+  }],
+  // Things that should already be gone.
+  ['four open requests', /4 open proposals/, (s) => {
+    for (let i = 0; i < 3; i += 1) s.proposals.push({ ...open(s), id: `proposal-900${i}` });
+  }],
+  ['expired request', /expired/, (s) => { open(s).expiresTick = s.tick - 1; }],
+  ['unanswered proposal', /answer was due/, (s) => { sent(s).answerTick = s.tick - 1; }],
+  ['promise past due', /promise.*past due/, (s) => { s.promises[0]!.dueTick = s.tick - 1; }],
+  ['relapse past due', /relapse.*past due/, (s) => { s.relapses[0]!.dueTick = s.tick - 1; }],
+  ['duplicate promise', /promised twice/, (s) => { s.promises.push({ ...s.promises[0]! }); }],
+  ['impossible relapse', /relapse.*cannot have/, (s) => {
+    s.relapses[0] = { ...s.relapses[0]!, buildingId: s.buildings[0]!.id, issue: 'pumpFailure' };
+  }],
+  // People, money and history.
+  ['absent relentless worker', /relentless/, (s) => { s.workers.find((w) => w.trait === 'relentless')!.absentToday = true; }],
+  ['workers despite negative cash', /negative cash/, (s) => { s.cashCents = -1; }],
+  ['seven candidates', /7 candidates/, (s) => { s.candidates.push({ ...s.candidates[0]!, id: 'candidate-9000' }); s.nextId = 9001; }],
+  ['old log entry', /older than 28 days/, (s) => {
+    const entry = s.buildings.find((b) => b.angerLog.length)!.angerLog[0]!;
+    entry.day = Math.floor(s.tick / 300) - 29;
+  }],
+  ['hole in a list', /state\.tasks\[0\] is a hole/, (s) => { delete s.tasks[0]; }],
+  ['unknown task kind', /unknown kind "chore"/, (s) => { free(s).kind = 'chore' as never; }],
+  ['unknown issue', /unknown issue "flood"/, (s) => { task(s, (t) => t.issue).issue = 'flood' as never; }],
+  ['unknown size', /unknown size "XL"/, (s) => { s.buildings[0]!.size = 'XL' as never; }],
+  ['unknown relapse issue', /relapse: unknown issue "flood"/, (s) => { s.relapses[0]!.issue = 'flood' as never; }],
+  ...['shops', 'buildings', 'tasks', 'workers', 'candidates', 'proposals', 'weeklyProfitCents', 'relapses',
+    'promises', 'player', 'town'].map((name): Case =>
+    [`no ${name}`, new RegExp(`state\\.${name}\\S* is missing`), (s) => { delete loose(s)[name]; }]),
+  ['no roads', /roads is missing/, (s) => { delete (s.town.districts[0] as Partial<District>).roads; }],
+  ['no anger log', /angerLog is missing/, (s) => { delete (s.buildings[0] as Partial<Building>).angerLog; }],
+  ['no features', /features is missing/, (s) => { delete (s.buildings[0] as Partial<Building>).features; }],
+  ['no departments', /departments is missing/, (s) => { delete (s.workers[0] as Partial<Worker>).departments; }],
+  ['no path', /path is missing/, (s) => { delete (route(s) as Partial<Route>).path; }],
+  // Each id list, and the limit of nextId.
+  ...([
+    ['shop', (s: GameState) => s.shops[0]!], ['building', (s: GameState) => s.buildings[0]!],
+    ['task', (s: GameState) => s.tasks[0]!], ['worker', (s: GameState) => s.workers[0]!],
+    ['candidate', (s: GameState) => s.candidates[0]!], ['proposal', (s: GameState) => s.proposals[0]!],
+  ] as const).flatMap(([name, pick]): Case[] => [
+    [`${name} with the player's id`, /duplicate id "player"/, (s) => { pick(s).id = 'player'; }],
+    [`${name} with a lot id`, /duplicate id "lot-0-0"/, (s) => { pick(s).id = 'lot-0-0'; }],
+    [`${name} id equal to nextId`, /is not below nextId/, (s) => { pick(s).id = `${name}-${s.nextId}`; }],
+  ]),
+  // Fractions, and both sides of each range.
+  ['fractional tick', /tick is /, (s) => { s.tick += 0.5; }],
+  ['fractional created tick', /createdTick/, (s) => { free(s).createdTick += 0.5; }],
+  ['negative created tick', /createdTick -1/, (s) => { free(s).createdTick = -1; }],
+  ['fractional due tick', /dueTick/, (s) => { free(s).dueTick += 0.5; }],
+  ['fractional expiry', /expiresTick/, (s) => { open(s).expiresTick += 0.5; }],
+  ['fractional promise tick', /promise.*dueTick/, (s) => { s.promises[0]!.dueTick += 0.5; }],
+  ['fractional relapse tick', /relapse.*dueTick/, (s) => { s.relapses[0]!.dueTick += 0.5; }],
+  ['fractional fee', /weeklyFeeCents/, (s) => { s.buildings[0]!.weeklyFeeCents += 0.5; }],
+  ['fractional profit', /weeklyProfitCents/, (s) => { s.weeklyProfitCents[0] = 0.5; }],
+  ['fractional overtime', /overtimeCents/, (s) => { s.overtimeCents = 0.5; }],
+  ['negative commission', /weekCommissionCents/, (s) => { s.weekCommissionCents = -1; }],
+  ['fractional line', /lines/, (s) => { open(s).lines.others += 0.5; }],
+  ['fractional suggestion', /lines/, (s) => { open(s).suggested.others += 0.5; }],
+  ['reputation too high', /reputation is 101/, (s) => { s.reputation = 101; }],
+  ['negative anger', /anger is -1/, (s) => { s.buildings[0]!.anger = -1; }],
+  ['negative vehicle level', /vehicleLevel/, (s) => { s.vehicleLevel = -1; }],
+  ['negative stars', /stars/, (s) => { s.workers[0]!.stars = { office: -1, cleaning: 2, maintenance: 2 }; }],
+  ['four stars in one', /stars 4\/0\/0/, (s) => { s.workers[0]!.stars = { office: 4, cleaning: 0, maintenance: 0 }; }],
+  ['six stars in all', /stars/, (s) => { s.workers[0]!.stars = { office: 2, cleaning: 2, maintenance: 2 }; }],
+  ['speed too low', /speedLevel/, (s) => { s.workers[0]!.speedLevel = 0; }],
+  ['accuracy too high', /accuracyLevel/, (s) => { s.workers[0]!.accuracyLevel = 6; }],
+  ['negative teleport', /teleportAfter/, (s) => { hop(s).teleportAfter = -1; }],
+  ['negative elapsed', /elapsedTicks/, (s) => { s.player.movement!.elapsedTicks = -1; }],
+  ['attempt zero', /attempt 0/, (s) => { busyWorker(s).job!.attempt = 0 as never; }],
+  ['log amount zero', /angerLog/, (s) => { s.buildings.find((b) => b.angerLog.length)!.angerLog[0]!.amount = 0; }],
+  ['fractional name', /nameIndex/, (s) => { s.buildings[0]!.nameIndex = 0.5; }],
+  ['duplicated feature', /features/, (s) => { pumped(s).features.push('pump'); }],
+  // Each end of a teleport, and two tasks for one request.
+  ['teleport from the road', /does not leave from a shop/, (s) => { hop(s).teleportAfter! -= 1; }],
+  ['teleport to the road', /does not arrive at a shop/, (s) => { hop(s).teleportAfter! += 1; }],
+  ['two tasks for a request', /open but has 2 task/, (s) => {
+    s.tasks.push({ ...task(s, (t) => t.kind === 'proposal'), id: 'task-9000' });
+    s.nextId = 9001;
+  }],
+  ['issue without its type', /a issue has issue type null/, (s) => { task(s, (t) => t.issue === 'deadLight').issue = null; }],
 ];
 
 const meetingCases: Case[] = [
@@ -134,6 +254,18 @@ const meetingCases: Case[] = [
   ['same owner twice', /owner/, (s) => { s.meeting!.complaints[1]!.owner = s.meeting!.complaints[0]!.owner; }],
   ['current complaint', /current/, (s) => { s.meeting!.current = 3; }],
   ['no complaints', /0 complaints/, (s) => { s.meeting!.complaints = []; }],
+  ['four complaints', /4 complaints/, (s) => {
+    s.meeting!.complaints.push({ ...s.meeting!.complaints[0]!, owner: 'cardoso' });
+  }],
+  ['complaint about another building', /unresolved/, (s) => {
+    const other = task(s, (t) => t.buildingId !== s.meeting!.buildingId && t.buildingId);
+    s.meeting!.complaints.find((c) => !c.resolved)!.taskId = other.id;
+  }],
+  ['negative current complaint', /current complaint -1/, (s) => { s.meeting!.current = -1; }],
+  ['open meeting below anger 100', /meeting but anger 99/, (s) => {
+    s.buildings.find((b) => b.id === s.meeting!.buildingId)!.anger = 99;
+  }],
+  ['no complaint list', /complaints is missing/, (s) => { delete (s.meeting as Partial<Meeting>).complaints; }],
 ];
 
 describe('checkState', () => {
@@ -147,6 +279,34 @@ describe('checkState', () => {
     const state = structuredClone(meeting);
     breakIt(state);
     expect(() => checkState(state)).toThrow(message);
+  });
+
+  /** States a real game can be in, which must pass. */
+  const allowed: [rule: string, make: (s: GameState) => void][] = [
+    ['an absent worker finishing a task', (s) => {
+      s.workers.find((w) => w.job && w.trait !== 'relentless')!.absentToday = true;
+    }],
+    ['a water failure that was there before the power cut', (s) => { water(s).blockedBy = null; }],
+    ['things due on this very tick', (s) => {
+      open(s).expiresTick = s.tick;
+      sent(s).answerTick = s.tick;
+      s.promises[0]!.dueTick = s.tick;
+      s.relapses[0]!.dueTick = s.tick;
+      meetingTask(s).dueTick = s.tick;
+    }],
+    ['a log entry 28 days old', (s) => {
+      s.buildings.find((b) => b.angerLog.length)!.angerLog[0]!.day = Math.floor(s.tick / 300) - 28;
+    }],
+    ['negative cash once everyone has quit', (s) => {
+      s.cashCents = -1;
+      for (const t of s.tasks) if (t.assignee !== 'player') t.assignee = null;
+      s.workers = [];
+    }],
+  ];
+  it.each(allowed)('allows %s', (_, change) => {
+    const state = structuredClone(busy);
+    change(state);
+    expect(() => checkState(state)).not.toThrow();
   });
 
   it('lists every problem at once', () => {

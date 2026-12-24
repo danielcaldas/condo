@@ -92,7 +92,7 @@ it('says that paperwork is done at the shop', () => {
   store.send({ type: 'startTask', taskId: email.id });
   tick();
   expect(state.player.job?.phase).toBe('work');
-  expect(status()).toHaveTextContent(`Na loja, para ${buildingNames[0]!}`);
+  expect(status()).toHaveTextContent(`Na loja, para o ${buildingNames[0]!}`);
 });
 
 it('stops the player by keyboard, and keeps the focus there', async () => {

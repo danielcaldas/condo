@@ -286,6 +286,7 @@ const jobs = {
   'ui.jobs.weekendPay': '+{amount} sáb. e dom.',
   'ui.jobs.cost': 'Contratar custa a primeira semana, paga já.',
   'ui.jobs.profit': 'Lucro previsto para esta semana: {amount}.',
+  'ui.jobs.waiting': 'Trabalho à espera de alguém: escritório {office}, limpeza {cleaning}, manutenção {maintenance}.',
   'ui.jobs.weekend': 'É fim de semana: quem folga só começa na segunda-feira.',
   'ui.jobs.tomorrow': 'Amanhã há caras novas.',
   'ui.jobs.days': 'Há caras novas na segunda-feira, daqui a {days} dias.',

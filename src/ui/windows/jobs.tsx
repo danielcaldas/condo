@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { HIRING, TIME, TRAITS, WEEKENDS } from '../../config/balance.ts';
-import type { Candidate, Department, Id, Trait } from '../../contracts/types.ts';
+import type { Candidate, Department, GameState, Id, Trait } from '../../contracts/types.ts';
 import { formatMoney, nameAt, t } from '../../copy/index.ts';
 import { peopleNames } from '../../copy/names.ts';
 import { DEPARTMENTS } from '../../engine/business/departments.ts';
@@ -103,6 +103,13 @@ function daysToRefresh(tick: number): number {
   return left > 0 ? left : left + TIME.daysPerWeek;
 }
 
+/** The tasks nobody has yet, by department: what the next one hired should know how to do. */
+function waitingWork({ tasks }: GameState) {
+  const waiting = { office: 0, cleaning: 0, maintenance: 0 };
+  for (const { department, assignee, blockedBy } of tasks) if (department && !assignee && !blockedBy) waiting[department] += 1;
+  return waiting;
+}
+
 function Content() {
   const state = useGame();
   const { candidates, workers, tick } = state;
@@ -123,6 +130,7 @@ function Content() {
       <p className="jobs-note">{refresh} {t('ui.jobs.cost')}</p>
       <p className="jobs-note">
         <strong>{t('ui.jobs.profit', { amount: formatMoney(weekAhead(state).profit) })}</strong>
+        {` ${t('ui.jobs.waiting', waitingWork(state))}`}
         {isWeekend(dayOf(tick)) && ` ${t('ui.jobs.weekend')}`}
       </p>
       <List label={t('ui.jobs.title')}>

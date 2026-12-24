@@ -1,10 +1,10 @@
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Candidate } from '../../contracts/types.ts';
+import type { Candidate, Task } from '../../contracts/types.ts';
 import { ui } from '../../copy/pt-PT/ui.ts';
 import { type CopyKey, type CopyParams, t } from '../../copy/index.ts';
 import { peopleNames } from '../../copy/names.ts';
-import { makeWorker } from '../../testing/make.ts';
+import { makeTask, makeWorker } from '../../testing/make.ts';
 import { renderUi } from '../testing/render.tsx';
 
 // Only the clock that tells a double click from two decisions; `later` moves it.
@@ -247,6 +247,18 @@ describe('what the player needs to know to choose', () => {
     });
     // Two fees of 115 less 50 of rent.
     expect(await game.open('ui.jobs.title')).toHaveTextContent(text('ui.jobs.profit', { amount: '180,00 \u20ac' }));
+  });
+
+  it('is where the work piles up, not counting what somebody has or what waits for something else', async () => {
+    const game = renderUi({ start: 'busy' });
+    game.change((state) => {
+      const one = (id: string, more: Partial<Task>) => makeTask({ id, kind: 'issue', department: 'maintenance', ...more });
+      state.tasks = [
+        one('a', {}), one('b', {}), one('c', { blockedBy: 'a' }), one('d', { assignee: 'somebody' }),
+        one('e', { kind: 'email', department: 'office' }), one('f', { kind: 'meeting', department: null }),
+      ];
+    });
+    expect(await game.open('ui.jobs.title')).toHaveTextContent(t('ui.jobs.waiting', { office: 1, cleaning: 0, maintenance: 2 }));
   });
 
   it.each([[4, false], [5, true], [6, true], [7, false]])('is that most people are off at the weekend: day %i', async (day, shown) => {

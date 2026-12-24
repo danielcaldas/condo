@@ -177,5 +177,5 @@ function Content() {
 
 export const shops: WindowDef = {
   id: 'shops', title: 'ui.shops.title', icon: 'shops', roof: 'terracotta',
-  width: 440, height: 600, start: { x: 0.8, y: 0.1 }, Content,
+  width: 440, height: 600, start: { x: 1, y: 0.1 }, Content,
 };

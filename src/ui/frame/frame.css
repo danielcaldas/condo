@@ -49,10 +49,13 @@
 .programs { padding: 8px 10px 9px; border-radius: var(--round-l); background: var(--grain) var(--cream); box-shadow: var(--raised); pointer-events: auto; animation: clay-settle .2s ease-out; }
 .programs ul { display: flex; gap: 2px; }
 .programs li { position: relative; }
-.clay-root .program { display: grid; justify-items: center; align-content: start; gap: 2px; width: 92px; height: 78px; padding: 6px 2px; border-radius: var(--round-m); font-size: 14px; font-weight: 550; line-height: 1.05; }
+.clay-root .program { display: grid; justify-items: center; align-content: start; gap: 1px; width: 85px; height: 80px; padding: 5px 1px 4px; border-radius: var(--round-m); font-size: 14px; font-weight: 550; line-height: 1.05; }
 .clay-root .program:hover { background: var(--cream-light); }
 .clay-root .program.open { background: var(--cream-deep); box-shadow: var(--hollow); }
-.program-count { position: absolute; top: 0; right: 12px; min-width: 24px; padding: 1px 7px 2px; border-radius: 99px; font-size: 14px; font-weight: 650; text-align: center; color: var(--on-colour); background: var(--danger); box-shadow: 0 2px 3px rgb(60 32 18 / .4), inset 1px 1px 2px rgb(255 255 255 / .4); pointer-events: none; }
+.program > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-height: max-content; }
+/* The window in front: a peg under its program */
+.programs li.front::after { content: ''; position: absolute; left: 50%; bottom: -4px; width: 40px; height: 7px; translate: -50%; border-radius: 5px; background: var(--terracotta); box-shadow: var(--light), 0 1px 2px rgb(60 32 18 / .4); pointer-events: none; }
+.program-count { position: absolute; top: 0; right: 4px; min-width: 24px; padding: 1px 7px 2px; border-radius: 99px; font-size: 14px; font-weight: 650; text-align: center; color: var(--on-colour); background: var(--danger); box-shadow: 0 2px 3px rgb(60 32 18 / .4), inset 1px 1px 2px rgb(255 255 255 / .4); pointer-events: none; }
 
 /* Window: a cream wall under a clay roof with a row of tile ends */
 .windows { position: absolute; inset: 0; z-index: 1; isolation: isolate; }

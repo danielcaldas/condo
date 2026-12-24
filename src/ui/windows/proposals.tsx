@@ -373,6 +373,6 @@ function Content() {
 
 export const proposals: WindowDef = {
   id: 'proposals', title: 'ui.proposals.title', icon: 'proposals', roof: 'plum',
-  width: 560, height: 600, start: { x: 0.4, y: 0 }, Content,
+  width: 560, height: 600, start: { x: 0, y: 0 }, Content,
   count: (state) => state.proposals.reduce((sum, { status }) => sum + Number(status === 'open'), 0),
 };

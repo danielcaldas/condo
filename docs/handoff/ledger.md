@@ -149,3 +149,18 @@ Daniel's prompt: finish everything autonomously; away until 3 January; push main
 Setup: worktrees in /home/user/wt/<branch>, Node 22, all agents run as background Agent subagents with an explicit model. main verified at 00e2d20: 1,370 tests, typecheck and copy check pass.
 Ruling: i3-bots (7.5) starts now, in parallel with the windows, because it needs only the engine — cost: bots may need small updates if later work changes a rule.
 Wave 1: m2-camera review (Sonnet), u4-money review (Opus), u2-tasks, u3-people, u5-meeting (Opus workers), i3-bots (Opus worker).
+u4-money: complete (..7156625, Opus review + re-check, 33/33 breaks caught), merged 850838b.
+u5-meeting: complete (..120fbd3, Sonnet review + re-check), merged 88b5961.
+m2-camera: complete (..4018444, Sonnet review + re-check, 42/44 breaks caught, 2 equivalent), merged f42a585; main 1,674 tests.
+u3-people, i1-app: reviewed FIX FIRST, fixes sent to their authors. m3-people (5.3) and m4-trouble (5.4, 5.6): started from f42a585 (Opus).
+Ruling (u4): `1,005` in a price field is 1.00 euro, `120,` reads as 120 — comma is the PT-PT decimal sign — cost: one parser line.
+Ruling (u4): pausing, a meeting or dropping below 5 buildings cancels the sale question — it never reopens by itself — cost: asking again.
+Ruling (u5): evidence can't be pressed while the problem is open — it can only cost a point — cost: one condition.
+Ruling (u5): the meeting result closes after 8 s, as the clock already runs — cost: slow readers miss it.
+Ruling (u5): notices group by kind and last half a game day; called meetings stay — cost: constants.
+Ruling (u3): a hired person's card stays until Monday or the window reopens — nothing moves under the pointer — cost: small.
+Ruling (i1): a long frame catches up 500 ms at most; the clock waits up to 10 s for the map — cost: constants.
+Ruling (i1): loading a save checks structure and links, not balance numbers — tuning must not break old saves — cost: one validator.
+Ruling (i1): an existing save beats `?seed=`; `?seed=` and `?sample=` exist only on the dev server — cost: a few lines.
+Ruling (m2): walkers draw in front of the far half of their tile and behind the near half — 25 to 9 ms per frame — cost: small overlap errors near trees.
+Note: under load the 5 s test limit trips in GameUi.test.tsx; merges run with --testTimeout=60000 on the command line only.

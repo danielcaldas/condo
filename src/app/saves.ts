@@ -17,6 +17,8 @@ export interface Saves {
   load(): Loaded;
   /** False when the game could not be kept. */
   write(state: GameState): boolean;
+  /** Copies the save to the backup key, for a new game to take its place. */
+  setAside(): void;
 }
 
 export type SaveStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -58,26 +60,36 @@ export function createSaves(storage: SaveStorage | null): Saves {
   /** The save also stays where it is until a new game takes its place: another version may open it. */
   function keepBackup(text: string): void {
     if (set(BACKUP_KEY, text)) return;
-    // No room for two, so it moves.
-    storage!.removeItem(SAVE_KEY);
-    if (set(BACKUP_KEY, text)) return;
-    set(SAVE_KEY, text);
+    // No room for two, so it moves. Not when nothing at all can be written: it could not come back.
+    if (set(SAVE_KEY, text)) {
+      storage!.removeItem(SAVE_KEY);
+      if (set(BACKUP_KEY, text)) return;
+      set(SAVE_KEY, text);
+    }
     locked = true;
+  }
+
+  function get(): string | null {
+    try {
+      return storage?.getItem(SAVE_KEY) ?? null;
+    } catch {
+      // Blocked, like having no storage: writing will fail as well and say so.
+      return null;
+    }
   }
 
   return {
     load() {
-      let text: string | null = null;
-      try {
-        text = storage?.getItem(SAVE_KEY) ?? null;
-      } catch {
-        // Blocked, like having no storage: writing will fail as well and say so.
-      }
+      const text = get();
       if (text === null) return { status: 'none' };
       const loaded = read(text);
       if (loaded.status === 'broken') keepBackup(text);
       return loaded;
     },
     write: (state) => storage !== null && !locked && set(SAVE_KEY, JSON.stringify(state)),
+    setAside() {
+      const text = get();
+      if (text !== null) keepBackup(text);
+    },
   };
 }

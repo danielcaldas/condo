@@ -4,7 +4,7 @@
  * later, in the middle of a game.
  *
  * It does not check rules. A save must survive a change of balance, so nothing here may depend on an
- * amount, a time or a limit. `src/testing/check.ts` is the strict one, for tests.
+ * amount, a time or a limit. The one exception is a number that is looked up in a table, such as a level. `src/testing/check.ts` is the strict one, for tests.
  */
 import {
   DISTRICTS, ISSUES, MEETING, SIZE_FEATURES, STARS, TASKS, TRAITS, UPGRADES, VEHICLES,

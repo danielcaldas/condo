@@ -85,8 +85,8 @@ describe('a first visit', () => {
   it('starts a company with a seed of the app and saves it at once', async () => {
     const { saved, mapComes, state } = setUp();
     expect(saved()).toEqual(newCompany(101));
-    expect(shopChoice()).toBeVisible();
     await mapComes();
+    expect(shopChoice()).toBeVisible();
     expect(state()).toEqual(newCompany(101));
   });
 
@@ -94,7 +94,7 @@ describe('a first visit', () => {
     const game = setUp();
     await game.mapComes();
     const lots = newCompany(101).town.districts[0]!.lots.filter(({ kind }) => kind === 'shop').map(({ id }) => id);
-    expect(game.map().view.highlightLots.mock.calls).toEqual([[lots]]);
+    expect(game.map().view.highlightLots.mock.calls).toEqual([[[]], [lots]]);
     await act(async () => game.map().options.onSelectLot(lots[1]!));
     game.seconds(0.1);
     expect(game.state().shops.map(({ lotId }) => lotId)).toEqual([lots[1]]);
@@ -181,6 +181,7 @@ describe('a save that cannot be used', () => {
     await game.user.click(screen.getByRole('button', { name: t('app.broken.newGame') }));
     expect(game.saved()).toEqual(newCompany(101));
     expect(game.storage.all.get(BACKUP_KEY)).toBe(text);
+    await game.mapComes();
     expect(shopChoice()).toBeVisible();
   });
 });
@@ -188,10 +189,10 @@ describe('a save that cannot be used', () => {
 describe('when nothing can be saved', () => {
   it('says so once, and the game goes on', async () => {
     const { user, mapComes, state, seconds } = setUp({ blocked: true });
+    await mapComes();
     const notice = screen.getByRole('alert');
     expect(notice).toHaveTextContent(t('app.unsaved.title'));
     await user.click(within(notice).getByRole('button', { name: t('app.unsaved.close') }));
-    await mapComes();
     await chooseFirst(user);
     seconds(31);
     act(() => setHidden(true));
@@ -227,13 +228,15 @@ describe('a sample', () => {
 });
 
 describe('the clock and the map', () => {
-  it('wait for each other: no time goes by before the town is there', async () => {
+  it('wait for each other: until the town is there nothing goes by, and there is nothing to click', async () => {
     const early = makeSample('early');
     const game = setUp({ storage: withSave(early) });
-    expect(screen.getByText(t('app.loading'))).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent(t('app.loading'));
+    expect(screen.queryAllByRole('button')).toEqual([]);
     game.seconds(4);
     await game.mapComes();
     expect(screen.queryByText(t('app.loading'))).toBeNull();
+    expect(screen.getByRole('button', { name: t('ui.computer') })).toBeVisible();
     expect(game.state().tick).toBe(early.tick);
     game.seconds(1);
     expect(game.state().tick).toBe(early.tick + 10);
@@ -246,8 +249,11 @@ describe('the clock and the map', () => {
     const { seconds } = setUp({ storage: withSave(early) });
     act(() => vi.advanceTimersByTime(9_900));
     seconds(3);
-    expect(dayBar()).toHaveAttribute('aria-valuenow', '0');
+    expect(screen.queryAllByRole('button')).toEqual([]);
     act(() => vi.advanceTimersByTime(200));
+    expect(dayBar()).toHaveAttribute('aria-valuenow', '0');
+    // It may still come.
+    expect(screen.getByText(t('app.loading'))).toBeVisible();
     seconds(3);
     expect(dayBar()).toHaveAttribute('aria-valuenow', '3');
   });
@@ -294,7 +300,7 @@ describe('the map and the windows', () => {
     expect(game.map().view.destroy).not.toHaveBeenCalled();
   });
 
-  it('forget the old company when it is sold: nothing selected, and the map goes to the new home', async () => {
+  it('forget the old company when it is sold: nothing stays selected', async () => {
     const game = setUp({ storage: withSave(makeSample('huge')) });
     await game.mapComes();
     // The new company will have a building with this id.
@@ -312,7 +318,6 @@ describe('the map and the windows', () => {
     expect(state.phase).toBe('choosingShop');
     expect(state.buildings[0]!.id).toBe(id);
     expect(screen.queryByRole('dialog', { name: buildingName(state.buildings[0]!) })).toBeNull();
-    expect(game.map().view.focusOn).toHaveBeenLastCalledWith(lotById(state, state.buildings[0]!.lotId).tile);
   });
 });
 
@@ -346,6 +351,75 @@ describe('a crash', () => {
     expect(game.saved()).toEqual(early);
     expect(game.map().view.destroy).toHaveBeenCalledTimes(1);
     expect(game.frames.waiting()).toBe(0);
+  });
+});
+
+describe('a crash that comes back', () => {
+  const crashed = async () => {
+    const early = makeSample('early');
+    const game = setUp({ storage: withSave(early) });
+    await game.mapComes();
+    const bug = vi.spyOn(coreModule, 'tick').mockImplementation(() => { throw new Error('bug'); });
+    game.seconds(0.1);
+    await game.user.click(screen.getByRole('button', { name: t('app.crash.newGame') }));
+    bug.mockRestore();
+    return { ...game, early };
+  };
+
+  it('can be left for a new game, with the save set aside', async () => {
+    const { user, early, storage, saved, mapComes, state, seconds } = await crashed();
+    const question = screen.getByRole('alertdialog', { name: t('app.crash.question') });
+    // Nothing yet.
+    expect(saved()).toEqual(early);
+    await user.click(within(question).getByRole('button', { name: t('app.crash.confirm') }));
+    expect(JSON.parse(storage.all.get(BACKUP_KEY)!)).toEqual(early);
+    expect(saved()).toEqual(newCompany(101));
+    await mapComes();
+    await chooseFirst(user);
+    seconds(2);
+    expect(state()).toMatchObject({ seed: 101, phase: 'running' });
+    expect(state().tick).toBeGreaterThan(18);
+  });
+
+  it('is not left by mistake', async () => {
+    const { user, early, storage, saved } = await crashed();
+    await user.click(screen.getByRole('button', { name: t('ui.cancel') }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('main', { name: t('app.crash.title') })).toBeVisible();
+    expect(saved()).toEqual(early);
+    expect(storage.all.has(BACKUP_KEY)).toBe(false);
+  });
+
+  it('leaves the save of the player alone when it was in a sample', async () => {
+    const storage = withSave(makeSample('early'));
+    const before = [...storage.all];
+    const game = setUp({ storage, sample: makeSample('busy') });
+    await game.mapComes();
+    const bug = vi.spyOn(coreModule, 'tick').mockImplementation(() => { throw new Error('bug'); });
+    game.seconds(0.1);
+    bug.mockRestore();
+    await game.user.click(screen.getByRole('button', { name: t('app.crash.newGame') }));
+    await game.user.click(screen.getByRole('button', { name: t('app.crash.confirm') }));
+    await game.mapComes();
+    expect(shopChoice()).toBeVisible();
+    expect([...storage.all]).toEqual(before);
+  });
+});
+
+describe('two tabs', () => {
+  it('the one that hears of the other stops saving, says so and offers to reload', async () => {
+    const game = setUp({ storage: withSave(makeSample('early')) });
+    await game.mapComes();
+    game.storage.all.set(SAVE_KEY, 'from the other tab');
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: SAVE_KEY, newValue: 'from the other tab' })));
+    const notice = screen.getByRole('alert');
+    expect(notice).toHaveTextContent(t('app.otherTab.title'));
+    expect(within(notice).getByRole('button', { name: t('app.otherTab.reload') })).toBeVisible();
+    game.seconds(31);
+    act(() => setHidden(true));
+    expect(game.storage.all.get(SAVE_KEY)).toBe('from the other tab');
+    await game.user.click(within(notice).getByRole('button', { name: t('app.unsaved.close') }));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

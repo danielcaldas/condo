@@ -108,6 +108,38 @@ describe('a save that cannot be used', () => {
   });
 });
 
+describe('storage that can be read and emptied but not written', () => {
+  it('keeps the only copy of a save that cannot be used', () => {
+    const storage = fakeStorage(0);
+    storage.all.set(SAVE_KEY, '{"version":2}');
+    const saves = createSaves(storage);
+    expect(saves.load()).toEqual({ status: 'broken', problem: 'version' });
+    expect([...storage.all]).toEqual([[SAVE_KEY, '{"version":2}']]);
+    // Room again, and still no copy anywhere else.
+    storage.room = Infinity;
+    expect(saves.write(newCompany(2))).toBe(false);
+    expect([...storage.all]).toEqual([[SAVE_KEY, '{"version":2}']]);
+  });
+});
+
+describe('setting a save aside', () => {
+  it('copies it to the backup key, so that a new game can take its place', () => {
+    const storage = fakeStorage();
+    const saves = createSaves(storage);
+    saves.setAside();
+    expect([...storage.all]).toEqual([]);
+    saves.write(newCompany(1));
+    saves.setAside();
+    expect(storage.all.get(BACKUP_KEY)).toBe(JSON.stringify(newCompany(1)));
+    expect(saves.write(newCompany(2))).toBe(true);
+    expect(storage.all.get(BACKUP_KEY)).toBe(JSON.stringify(newCompany(1)));
+  });
+
+  it('does nothing where there is no storage', () => {
+    expect(() => createSaves(null).setAside()).not.toThrow();
+  });
+});
+
 describe('storage that does not work', () => {
   const state: GameState = newCompany(1);
 

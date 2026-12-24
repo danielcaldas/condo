@@ -65,6 +65,17 @@ describe('the town map', () => {
     expect(view.focusOn.mock.calls).toEqual([[{ x: 5, y: 6 }]]);
   });
 
+  it('does not go back to an old place when it is opened again', async () => {
+    const map = open();
+    map.focusOn({ x: 5, y: 6 });
+    await asked[0]!.give(fakeView());
+    map.focusOn({ x: 7, y: 8 });
+    map.open(host);
+    const second = fakeView();
+    await asked[1]!.give(second);
+    expect(second.focusOn).not.toHaveBeenCalled();
+  });
+
   it('can fail, and be asked for again', async () => {
     const map = open();
     await asked[0]!.refuse();

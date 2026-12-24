@@ -44,6 +44,7 @@ export function holdTownMap(
       view = made;
       made.highlightLots(highlighted);
       if (focus) made.focusOn(focus);
+      focus = null;
       onStatus('ready');
     } catch (error) {
       if (mine === attempt) fail(error);
@@ -71,8 +72,8 @@ export function holdTownMap(
       view?.highlightLots(ids);
     },
     focusOn(tile) {
-      focus = tile;
-      view?.focusOn(tile);
+      if (view) view.focusOn(tile);
+      else focus = tile;
     },
   };
 }

@@ -2,17 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameState } from '../contracts/types.ts';
 import { coreModule } from '../engine/core/index.ts';
 import { makeSample } from '../testing/samples.ts';
-import { type Autosave, startAutosave } from './autosave.ts';
+import { type Autosave, type SaveTrouble, startAutosave } from './autosave.ts';
+import { SAVE_KEY } from './saves.ts';
 import { createGameStore, newCompany } from './store.ts';
 import { setHidden } from './testing.ts';
 
 let works: boolean;
 let written: GameState[];
-let failed: ReturnType<typeof vi.fn<() => void>>;
+let trouble: ReturnType<typeof vi.fn<(trouble: SaveTrouble) => void>>;
 let running: Autosave | null;
 
 const saves = {
   load: () => ({ status: 'none' }) as const,
+  setAside() {},
   write(state: GameState) {
     written.push(structuredClone(state));
     return works;
@@ -20,7 +22,7 @@ const saves = {
 };
 function begin(state = makeSample('early'), isSaved = true) {
   const store = createGameStore(state);
-  running = startAutosave(store, saves, isSaved, failed);
+  running = startAutosave(store, saves, isSaved, trouble);
   return store;
 }
 const toNextDay = ({ getState, tick }: ReturnType<typeof createGameStore>) => {
@@ -30,7 +32,7 @@ const toNextDay = ({ getState, tick }: ReturnType<typeof createGameStore>) => {
 beforeEach(() => {
   works = true;
   written = [];
-  failed = vi.fn();
+  trouble = vi.fn();
 });
 afterEach(() => {
   running?.stop();
@@ -92,15 +94,38 @@ describe('saving by itself', () => {
     expect(written).toHaveLength(1);
   });
 
-  it('says that a save failed, and tries again later', () => {
+  it('says once that saving fails, and keeps trying', () => {
     works = false;
     const store = begin(newCompany(4), false);
-    expect(failed).toHaveBeenCalledTimes(1);
-    works = true;
+    expect(trouble.mock.calls).toEqual([['unsaved']]);
     store.replace(makeSample('early'));
     toNextDay(store);
-    expect(written).toHaveLength(2);
-    expect(failed).toHaveBeenCalledTimes(1);
+    works = true;
+    toNextDay(store);
+    expect(written).toHaveLength(3);
+    expect(trouble).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives way to another tab that saves its game, and says so once', () => {
+    const store = begin();
+    const elsewhere = (key: string | null, newValue: string | null) =>
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue }));
+    // Not a save: another key, or everything cleared.
+    elsewhere('other', 'x');
+    elsewhere(SAVE_KEY, null);
+    elsewhere(null, null);
+    toNextDay(store);
+    expect(written).toHaveLength(1);
+    expect(trouble).not.toHaveBeenCalled();
+
+    elsewhere(SAVE_KEY, '{}');
+    elsewhere(SAVE_KEY, '{}');
+    expect(trouble.mock.calls).toEqual([['otherTab']]);
+    toNextDay(store);
+    setHidden(true);
+    window.dispatchEvent(new Event('pagehide'));
+    running!.save();
+    expect(written).toHaveLength(1);
   });
 
   it('never saves a game that crashed', () => {
@@ -118,6 +143,8 @@ describe('saving by itself', () => {
     toNextDay(store);
     setHidden(true);
     window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new StorageEvent('storage', { key: SAVE_KEY, newValue: '{}' }));
     expect(written).toEqual([]);
+    expect(trouble).not.toHaveBeenCalled();
   });
 });

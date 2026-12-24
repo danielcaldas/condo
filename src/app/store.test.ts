@@ -164,6 +164,20 @@ describe('listeners', () => {
     expect(rejected).toEqual([{ type: 'commandRejected', command: 'abandonTask', reason: 'notNow' }]);
   });
 
+  it('that come back while they are told are not told twice', () => {
+    const store = createGameStore(makeSample('early'));
+    let heard = 0;
+    let stop = store.subscribe(again);
+    function again() {
+      heard += 1;
+      if (heard > 5) return;
+      stop();
+      stop = store.subscribe(() => again());
+    }
+    store.tick();
+    expect(heard).toBe(1);
+  });
+
   it('do not take the others down when they fail', () => {
     const report = vi.fn();
     vi.stubGlobal('reportError', report);

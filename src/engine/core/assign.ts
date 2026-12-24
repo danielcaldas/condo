@@ -1,13 +1,13 @@
-// What free workers do by themselves: take the most urgent open task of their departments, or walk
-// back to a shop. The player does neither.
+// What free workers do by themselves: the most urgent open tasks go to whoever would finish them
+// soonest, and those left with nothing walk back to a shop. The player does neither.
 import { ISSUES } from '../../config/balance.ts';
 import type { Ctx } from '../../contracts/api.ts';
 import type { GameState, Id, Task, Tile, Worker } from '../../contracts/types.ts';
-import { isOnDuty } from '../../rules/work.ts';
+import { isOnDuty, workTicks } from '../../rules/work.ts';
 import { roadDistance, roadPath } from '../../town/roads.ts';
-import { lotById, stopActor } from '../helpers.ts';
+import { stopActor } from '../helpers.ts';
 import { startJob } from './jobs.ts';
-import { nearestShopAccess, shopAccesses, travelTicks } from './routes.ts';
+import { accessOf, nearestShopAccess, shopAccesses, travelTicks } from './routes.ts';
 
 const isSevere = (task: Task): boolean => task.issue !== null && ISSUES[task.issue].severity === 'severe';
 
@@ -19,7 +19,7 @@ function byUrgency(a: Task, b: Task): number {
   return Number(isSevere(b)) - Number(isSevere(a)) || a.dueTick - b.dueTick || a.createdTick - b.createdTick;
 }
 
-/** True when only the distance, or else age, tells which to take. */
+/** Equally urgent: distance and time decide between them, and only then age. */
 const isTie = (a: Task, b: Task): boolean => a.dueTick === b.dueTick && isSevere(a) === isSevere(b);
 
 const covers = (worker: Worker, task: Task): boolean =>
@@ -42,13 +42,13 @@ function routeMeasure(state: GameState) {
   const shops = shopAccesses(state);
   const toShop = (tile: Tile) =>
     shops.reduce((nearest, shop) => Math.min(nearest, roadDistance(town, tile, shop)), Infinity);
+  const buildings = new Map(state.buildings.map((building) => [building.id, building]));
   const sites = new Map<Id, { access: Tile; fromShop: number }>();
 
   function siteOf(buildingId: Id) {
     let site = sites.get(buildingId);
     if (!site) {
-      const { lotId } = state.buildings.find(({ id }) => id === buildingId)!;
-      const { access } = lotById(state, lotId);
+      const access = accessOf(state, buildings.get(buildingId)!);
       site = { access, fromShop: toShop(access) };
       sites.set(buildingId, site);
     }
@@ -65,38 +65,69 @@ function routeMeasure(state: GameState) {
   };
 }
 
-/**
- * The position in `open`, which is sorted by urgency, of the task the worker takes: the first they
- * cover, unless an equally urgent one is nearer. -1 when they cover none.
- */
-function choose(
-  state: GameState, open: readonly Task[], worker: Worker, measure: ReturnType<typeof routeMeasure>,
-): number {
-  let best = open.findIndex((task) => covers(worker, task));
-  if (best < 0) return best;
-  const first = open[best]!;
+/** Road tiles from where one worker is to a task. */
+type DistanceTo = (task: Task) => number;
 
-  // Distances are only worked out when there is a tie.
-  let distanceTo: ((task: Task) => number) | undefined;
-  let shortest = 0;
-  for (let i = best + 1; i < open.length && isTie(open[i]!, first); i += 1) {
-    const task = open[i]!;
-    if (!covers(worker, task)) continue;
-    if (!distanceTo) {
-      distanceTo = measure(tileOf(state, worker));
-      shortest = distanceTo(first);
-    }
-    if (shortest === 0) break;
-    const distance = distanceTo(task);
-    if (distance < shortest) [best, shortest] = [i, distance];
+/** For a worker with no rival: the nearest of equally urgent tasks, and the oldest of the nearest. */
+function nearest(tasks: readonly Task[], worker: Worker, distanceOf: (worker: Worker) => DistanceTo): Task {
+  let best = tasks[0]!;
+  // Distances are only worked out when there is a choice.
+  if (tasks.length === 1) return best;
+  const distanceTo = distanceOf(worker);
+  let shortest = distanceTo(best);
+  for (let i = 1; i < tasks.length && shortest > 0; i += 1) {
+    const distance = distanceTo(tasks[i]!);
+    if (distance < shortest) [best, shortest] = [tasks[i]!, distance];
   }
   return best;
 }
 
-/** Workers choose in list order, and what one takes is gone for the next. */
+/**
+ * Shares equally urgent tasks among rival workers: of all the pairs, the one that would be finished
+ * first is matched, then the first among those left, and so on. Ties go to the task that comes first
+ * in `tasks`, then to the worker that comes first in `workers`.
+ */
+function pairUp(
+  state: GameState, tasks: readonly Task[], workers: readonly Worker[],
+  distanceOf: (worker: Worker) => DistanceTo,
+): [Worker, Task][] {
+  // Each pair is one number that sorts by finishing time, task and worker, which is much quicker
+  // to sort than objects.
+  const keys = new Float64Array(tasks.length * workers.length);
+  let count = 0;
+  // Idle workers gather at the shops, so those on the same tile share their travel times.
+  const travelsFrom = new Map<DistanceTo, number[]>();
+  workers.forEach((worker, w) => {
+    const distanceTo = distanceOf(worker);
+    let travels = travelsFrom.get(distanceTo);
+    if (!travels) travelsFrom.set(distanceTo, travels = tasks.map((task) => travelTicks(state, distanceTo(task))));
+    tasks.forEach((task, t) => {
+      if (!covers(worker, task)) return;
+      const travel = travels[t]!;
+      const finish = travel + workTicks(task, worker, state.tick + travel);
+      keys[count] = (finish * tasks.length + t) * workers.length + w;
+      count += 1;
+    });
+  });
+
+  const pairs: [Worker, Task][] = [];
+  const paired = new Set<Worker | Task>();
+  const most = Math.min(tasks.length, workers.length);
+  for (const key of keys.subarray(0, count).sort()) {
+    if (pairs.length === most) break;
+    const worker = workers[key % workers.length]!;
+    const task = tasks[Math.floor(key / workers.length) % tasks.length]!;
+    if (paired.has(worker) || paired.has(task)) continue;
+    paired.add(worker).add(task);
+    pairs.push([worker, task]);
+  }
+  return pairs;
+}
+
+/** Goes down the open tasks, one group of equal urgency at a time, while someone is free. */
 function assignTasks(ctx: Ctx): void {
   const { state } = ctx;
-  const free = state.workers.filter((worker) => !worker.job && isOnDuty(worker, state.tick));
+  let free = state.workers.filter((worker) => !worker.job && isOnDuty(worker, state.tick));
   if (free.length === 0) return;
   const wanted = new Set(free.flatMap((worker) => worker.departments));
   const open = state.tasks
@@ -106,11 +137,28 @@ function assignTasks(ctx: Ctx): void {
   if (open.length === 0) return;
 
   const measure = routeMeasure(state);
-  for (const worker of free) {
-    const chosen = choose(state, open, worker, measure);
-    if (chosen < 0) continue;
-    const [task] = open.splice(chosen, 1);
-    startJob(ctx, worker, task!);
+  const measured = new Map<string, DistanceTo>();
+  const distanceOf = (worker: Worker): DistanceTo => {
+    const tile = tileOf(state, worker);
+    const at = `${tile.x},${tile.y}`;
+    let distanceTo = measured.get(at);
+    if (!distanceTo) measured.set(at, distanceTo = measure(tile));
+    return distanceTo;
+  };
+
+  for (let start = 0, end = 0; start < open.length && free.length > 0; start = end) {
+    end = start + 1;
+    while (end < open.length && isTie(open[end]!, open[start]!)) end += 1;
+    const tasks = open.slice(start, end);
+    const able = free.filter((worker) => tasks.some((task) => covers(worker, task)));
+    if (able.length === 0) continue;
+
+    const [first] = able;
+    const pairs: [Worker, Task][] = able.length === 1
+      ? [[first!, nearest(tasks.filter((task) => covers(first!, task)), first!, distanceOf)]]
+      : pairUp(state, tasks, able, distanceOf);
+    for (const [worker, task] of pairs) startJob(ctx, worker, task);
+    free = free.filter((worker) => !worker.job);
   }
 }
 

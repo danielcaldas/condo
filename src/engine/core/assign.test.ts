@@ -66,13 +66,13 @@ describe('who takes what', () => {
     expect(ana.job).toBeNull();
   });
 
-  it('gives one task to the first of two workers in the list', () => {
+  it('gives a task two would finish at the same time to the first in the list', () => {
     const { task, worker, run } = setup();
     const cleaning = task('cleaning', 10);
+    // Both 7 tiles away: Ana through the shops.
     const ana = worker(30, { departments: CLEANING });
     const bo = worker(0, { departments: CLEANING });
     run(1);
-    // Bo is nearer, but Ana chooses first.
     expect([on(ana), on(bo)]).toEqual([cleaning.id, null]);
     expect(cleaning.assignee).toBe(ana.id);
   });
@@ -214,6 +214,162 @@ describe('the order of choice', () => {
     ana.departments = CLEANING;
     run(1);
     expect(on(ana)).toBe(near.id);
+  });
+});
+
+describe('several free workers', () => {
+  const BEGINNER = { office: 0, cleaning: 0, maintenance: 0 } as const;
+  const EXPERT = { office: 3, cleaning: 3, maintenance: 3 } as const;
+
+  /** With one shop no route through the shops is ever shorter than the road. */
+  function oneShop() {
+    const set = setup();
+    set.state.shops = [{ id: 'first', lotId: 'shop-a' }];
+    return set;
+  }
+
+  it('gives an outage to the electricity specialist, not the beginner listed first', () => {
+    const { worker, run, issue } = setup();
+    const outage = issue('powerFailure', 900);
+    const beginner = worker(0, { departments: MAINTENANCE, stars: BEGINNER });
+    const specialist = worker(0, { departments: MAINTENANCE, specialty: 'electricity' });
+    run(1);
+    expect([on(beginner), on(specialist)]).toEqual([null, outage.id]);
+  });
+
+  it('counts a matching specialty between workers with the same stars', () => {
+    const { worker, run, issue } = setup();
+    const outage = issue('powerFailure', 900);
+    const plumber = worker(0, { departments: MAINTENANCE, specialty: 'water' });
+    const electrician = worker(0, { departments: MAINTENANCE, specialty: 'electricity' });
+    run(1);
+    expect([on(plumber), on(electrician)]).toEqual([null, outage.id]);
+  });
+
+  // The beginner is at the door and works at half speed; the expert is 12 tiles (30 ticks) away and
+  // works at 1.25 times. 8 s: 160 ticks against 30 + 64. 2 s: 40 ticks against 30 + 16.
+  it.each<[number, 'beginner' | 'expert']>([[8, 'expert'], [2, 'beginner']])(
+    'sends for a task of %i s whoever finishes it first: the %s', (seconds, expected) => {
+      const { task, worker, run } = oneShop();
+      const cleaning = task('cleaning', seconds);
+      const beginner = worker(7, { departments: CLEANING, stars: BEGINNER });
+      const expert = worker(19, { departments: CLEANING, stars: EXPERT });
+      run(1);
+      expect(cleaning.assignee).toBe({ beginner, expert }[expected].id);
+    },
+  );
+
+  it('uses the beginner while the expert is busy', () => {
+    const { task, worker, run } = setup();
+    const first = task('cleaning', 10);
+    const beginner = worker(0, { departments: CLEANING, stars: BEGINNER });
+    const expert = worker(0, { departments: CLEANING, stars: EXPERT });
+    run(1);
+    expect([on(beginner), on(expert)]).toEqual([null, first.id]);
+    const second = task('cleaning', 10);
+    run(1);
+    expect([on(beginner), on(expert)]).toEqual([second.id, first.id]);
+  });
+
+  it('gives the most urgent task to the quickest, and the next one to who is left', () => {
+    const { worker, run, issue } = setup();
+    const minor = issue('deadLight', 500);
+    const severe = issue('powerFailure', 900);
+    const beginner = worker(0, { departments: MAINTENANCE, stars: BEGINNER });
+    const expert = worker(0, { departments: MAINTENANCE, stars: EXPERT });
+    run(1);
+    expect([on(beginner), on(expert)]).toEqual([minor.id, severe.id]);
+  });
+
+  it.each<[string, Partial<Worker>]>([
+    ['the quick trait', { trait: 'quick' }],
+    ['a speed upgrade', { speedLevel: 2 }],
+  ])('counts %s', (_name, faster) => {
+    const { task, worker, run } = setup();
+    task('cleaning', 10);
+    const ana = worker(7, { departments: CLEANING });
+    const bo = worker(7, { departments: CLEANING, ...faster });
+    run(1);
+    expect([ana.job, bo.job?.phase]).toEqual([null, 'work']);
+  });
+
+  it('times the work at arrival: someone who gets there on Saturday works at half speed', () => {
+    const { state, task, worker, run } = oneShop();
+    // Friday ends at tick 1500. Ana is there in 18 ticks and then needs 200; Bo, who has no weekend
+    // penalty, is there in 33 and needs 100.
+    state.tick = 1_484;
+    task('cleaning', 10);
+    const weekend = { sat: true, sun: true };
+    const ana = worker(0, { departments: CLEANING, weekend });
+    const bo = worker(20, { departments: CLEANING, weekend, trait: 'relentless' });
+    run(1);
+    expect([ana.job, bo.job?.phase]).toEqual([null, 'travel']);
+  });
+
+  it('never chooses someone without the department', () => {
+    const { worker, run, issue } = setup();
+    const outage = issue('powerFailure', 900);
+    const expert = worker(7, { departments: ['office', 'cleaning'], stars: EXPERT, specialty: 'electricity' });
+    const beginner = worker(36, { departments: MAINTENANCE, stars: BEGINNER });
+    run(1);
+    expect([on(expert), on(beginner)]).toEqual([null, outage.id]);
+  });
+
+  it('pairs equal tasks so that the pair that finishes first goes first', () => {
+    const { task, worker, run } = setup();
+    const long = task('cleaning', 40, { dueTick: 900 });
+    const short = task('cleaning', 10, { dueTick: 900 });
+    const ana = worker(7, { departments: CLEANING });
+    const bo = worker(7, { departments: CLEANING, stars: BEGINNER });
+    run(1);
+    // Ana's 100 ticks on the short one is the soonest of the four pairs.
+    expect([on(ana), on(bo)]).toEqual([short.id, long.id]);
+  });
+
+  it('leaves the far end to whoever is there, though the first in the list is near it too', () => {
+    const { task, worker, run } = oneShop();
+    const far = task('cleaning', 10, { place: 'far', dueTick: 900 });
+    const mid = task('cleaning', 10, { place: 'mid', dueTick: 900 });
+    // Ana: 6 tiles from far, 15 from mid. Bo: 3 and 24.
+    const ana = worker(27, { departments: CLEANING });
+    const bo = worker(36, { departments: CLEANING });
+    run(1);
+    expect([on(ana), on(bo)]).toEqual([mid.id, far.id]);
+  });
+
+  it('shares equal cleanings between two at opposite ends, each taking their side', () => {
+    const { task, worker, run } = oneShop();
+    const end = task('cleaning', 10, { place: 'end', dueTick: 900 });
+    const near = task('cleaning', 10, { place: 'near', dueTick: 900 });
+    const ana = worker(0, { departments: CLEANING });
+    const bo = worker(36, { departments: CLEANING });
+    run(1);
+    expect([on(ana), on(bo)]).toEqual([near.id, end.id]);
+  });
+
+  it('gives the older of two equal tasks to the earlier of two equal workers', () => {
+    const { state, task, worker, run } = setup();
+    state.tick = 5;
+    const newer = task('cleaning', 10, { dueTick: 900 });
+    state.tick = 1;
+    const older = task('cleaning', 10, { dueTick: 900 });
+    const ana = worker(7, { departments: CLEANING });
+    const bo = worker(7, { departments: CLEANING });
+    run(1);
+    expect([on(ana), on(bo)]).toEqual([older.id, newer.id]);
+  });
+
+  it.each<[string, Department[] | null]>([
+    ['alone', null],
+    ['beside someone of another department', OFFICE],
+  ])('sends a worker %s to the nearest of equal tasks, not the quickest to finish', (_name, other) => {
+    const { task, worker, run } = setup();
+    task('cleaning', 10, { place: 'mid', dueTick: 900 });
+    const long = task('cleaning', 40, { place: 'near', dueTick: 900 });
+    const ana = worker(7, { departments: CLEANING });
+    if (other) worker(7, { departments: other });
+    run(1);
+    expect(on(ana)).toBe(long.id);
   });
 });
 
@@ -398,7 +554,7 @@ describe('the same seed', () => {
       for (let i = 0; i < 3; i += 1) {
         state.workers.push({
           id: `worker-${i}`, pos: { ...state.player.pos }, movement: null, job: null, nameIndex: i,
-          stars: { office: 2, cleaning: 2, maintenance: 2 }, trait: null, speedLevel: 1, accuracyLevel: 1,
+          stars: { office: i, cleaning: 2, maintenance: 3 - i }, trait: null, speedLevel: 1 + i, accuracyLevel: 1,
           specialty: null, departments: ALL, absentToday: false, weekend: { sat: true, sun: false },
         });
       }

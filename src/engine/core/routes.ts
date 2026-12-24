@@ -1,20 +1,23 @@
 // How people get from one road tile to another.
 import { TRAVEL, VEHICLES } from '../../config/balance.ts';
-import type { Actor, GameState, Route, Shop, Tile } from '../../contracts/types.ts';
+import type { Actor, Building, GameState, Route, Shop, Tile } from '../../contracts/types.ts';
 import { toTicks } from '../../rules/time.ts';
 import { roadDistance, roadPath } from '../../town/roads.ts';
 import { lotById } from '../helpers.ts';
 
-// A shop never moves, and finding its lot means a search through the whole town.
-const accessOfShop = new WeakMap<Shop, Tile>();
+// Shops and buildings never move, and finding their lot means a search through the whole town.
+const accesses = new WeakMap<Shop | Building, Tile>();
+
+/** The road tile people stand on to use this shop or building. */
+export function accessOf(state: GameState, place: Shop | Building): Tile {
+  let access = accesses.get(place);
+  if (!access) accesses.set(place, access = lotById(state, place.lotId).access);
+  return access;
+}
 
 /** The access tile of every shop, in the order of state.shops. */
 export function shopAccesses(state: GameState): Tile[] {
-  return state.shops.map((shop) => {
-    let access = accessOfShop.get(shop);
-    if (!access) accessOfShop.set(shop, access = lotById(state, shop.lotId).access);
-    return access;
-  });
+  return state.shops.map((shop) => accessOf(state, shop));
 }
 
 /** The access tile of the shop fewest road tiles from `from`, or null without shops. */

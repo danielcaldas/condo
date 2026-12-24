@@ -1,10 +1,10 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { HIRING, TIME } from '../../config/balance.ts';
+import { HIRING, TIME, TRAITS, WEEKENDS } from '../../config/balance.ts';
 import type { Candidate, Department, Id, Trait } from '../../contracts/types.ts';
 import { formatMoney, nameAt, t } from '../../copy/index.ts';
 import { peopleNames } from '../../copy/names.ts';
 import { DEPARTMENTS } from '../../engine/business/departments.ts';
-import { weeklyWageCents } from '../../rules/money.ts';
+import { weekendDayCents, weeklyWageCents } from '../../rules/money.ts';
 import { dayOf, isWeekend, weekdayOf } from '../../rules/time.ts';
 import { Badge, Button, EmptyState, List, Money, Stars } from '../clay/index.ts';
 import { useGame, useGameAccess } from '../game.tsx';
@@ -48,6 +48,9 @@ const Card = memo(({ id, workerId, nameIndex, trait, says, gone, wage, office, c
   const cost = wage * HIRING.hiringCostWeeks;
   const stars = { office, cleaning, maintenance };
   const hired = workerId !== undefined;
+  // Those who never take a day off come with both weekend days switched on.
+  const weekendDays = trait && TRAITS[trait].noWeekendPenalty ? Object.keys(WEEKENDS.weekdays).length : 0;
+  const weekends = weekendDays * weekendDayCents({ stars, trait });
 
   // The button that hired is gone, and the focus with it: it goes on to the one that took its place.
   useEffect(() => {
@@ -73,7 +76,9 @@ const Card = memo(({ id, workerId, nameIndex, trait, says, gone, wage, office, c
         {trait && <TraitLine trait={trait} nameIndex={nameIndex} />}
       </div>
       <div className="deal">
-        <span className="wage"><Money cents={wage} /><small>{t('ui.jobs.perWeek')}</small></span>
+        <span className="wage"><Money cents={wage} /><small>{t('ui.jobs.perWeek')}</small>
+          {weekends > 0 && <small>{t('ui.jobs.weekendPay', { amount: formatMoney(weekends) })}</small>}
+        </span>
         {gone && <span className="left">{t('ui.jobs.left')}</span>}
         {hired && (
           <Button small label={`${t('ui.jobs.details')}: ${name}. ${t('ui.jobs.hired')}`} onClick={openDetails}>
@@ -115,9 +120,10 @@ function Content() {
   if (!rows.some(({ open, workerId }) => open || workerId)) return <EmptyState icon="jobs" title={t('ui.jobs.empty')}>{refresh}</EmptyState>;
   return (
     <>
+      <p className="jobs-note">{refresh} {t('ui.jobs.cost')}</p>
       <p className="jobs-note">
-        {isWeekend(dayOf(tick)) && <strong>{t('ui.jobs.weekend')} </strong>}
-        {refresh} {t('ui.jobs.cost')} {t('ui.jobs.profit', { amount: formatMoney(weekAhead(state).profit) })}
+        <strong>{t('ui.jobs.profit', { amount: formatMoney(weekAhead(state).profit) })}</strong>
+        {isWeekend(dayOf(tick)) && ` ${t('ui.jobs.weekend')}`}
       </p>
       <List label={t('ui.jobs.title')}>
         {rows.map(({ candidate: { id, nameIndex, trait, stars }, says: line, open, workerId }) => (

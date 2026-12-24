@@ -2,7 +2,7 @@
 import { act, screen, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { t } from '../../copy/index.ts';
-import { buildingNames } from '../../copy/names.ts';
+import { buildingNames, theBuilding } from '../../copy/names.ts';
 import { game as straightRoad } from '../../engine/core/fixture.ts';
 import { renderUi } from '../testing/render.tsx';
 
@@ -57,7 +57,7 @@ it('says what was just done, for four seconds of game time', () => {
   expect(status()).not.toHaveTextContent('Resolvido');
   tick(1);
   expect(store.getState().player.job).toBeNull();
-  expect(status()).toHaveTextContent('Resolvido: cano a pingar.');
+  expect(status()).toHaveTextContent('Resolvido: cano a pingar');
   expect(status()).toHaveTextContent(t('ui.player.idle'));
   tick(39);
   expect(status()).toHaveTextContent('Resolvido');
@@ -69,7 +69,7 @@ it('says what was just done, for four seconds of game time', () => {
   expect(status().textContent).toBe(t('ui.player.idle'));
 });
 
-it.each([['bill', 'Feito: pagar conta.'], ['proposal', t('ui.player.proposalSent')]] as const)('has its own words for each kind of work: %s', (kind, words) => {
+it.each([['bill', 'Feito: pagar conta'], ['proposal', t('ui.player.proposalSent')]] as const)('has its own words for each kind of work: %s', (kind, words) => {
   const { task, store, tick } = setUp();
   store.send({ type: 'startTask', taskId: task(kind, 1, kind === 'bill' ? { place: 'mid' } : {}).id });
   tick(41);

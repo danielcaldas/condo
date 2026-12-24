@@ -223,6 +223,19 @@ it('leads to the new person, not to an older one with the same name', async () =
 });
 
 describe('what the player needs to know to choose', () => {
+  it('is what the weekends of a tireless person cost on top of the wage', async () => {
+    const game = renderUi({ start: 'busy' });
+    const show = (trait: Candidate['trait']) => game.change((state) => {
+      state.candidates = [{ ...state.candidates[0]!, id: `one-${trait}`, trait, stars: { office: 0, cleaning: 1, maintenance: 1 } }];
+    });
+    show('relentless');
+    const window = await game.open('ui.jobs.title');
+    // 60 + 2 x 30 a week is 24 for each of five days, and two more at the same price.
+    expect(window).toHaveTextContent(text('ui.jobs.weekendPay', { amount: '48,00 \u20ac' }));
+    show('quick');
+    expect(window).not.toHaveTextContent('48,00');
+  });
+
   it('is what the week brings, to hold the wages against', async () => {
     const game = renderUi({ start: 'busy' });
     game.change((state) => {

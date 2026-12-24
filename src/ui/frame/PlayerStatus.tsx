@@ -3,6 +3,7 @@ import { TIME } from '../../config/balance.ts';
 import type { GameEvent } from '../../contracts/api.ts';
 import type { GameState, TaskKind } from '../../contracts/types.ts';
 import { t } from '../../copy/index.ts';
+import { theBuilding } from '../../copy/names.ts';
 import { Badge, Icon, ProgressBar, useKeptFocus } from '../clay/index.ts';
 import { buildingName, midSentence, taskName } from '../format.ts';
 import { CommandButton, useGameAccess, useGameValue } from '../game.tsx';
@@ -18,7 +19,7 @@ function doingOf({ player, tasks, buildings }: GameState): Status | null {
   const name = building ? buildingName(building) : '';
   return {
     task: taskName(task),
-    where: task.place === 'site' || !name ? name : t('ui.player.shop', { building: name }),
+    where: task.place === 'site' || !name ? name : t('ui.player.shop', { building: theBuilding(name) }),
     travelling: job.phase === 'travel',
     progress: Math.floor(100 * job.elapsedTicks / job.totalTicks),
     left: Math.ceil((job.totalTicks - job.elapsedTicks) / TIME.ticksPerSecond),

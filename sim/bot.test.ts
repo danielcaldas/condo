@@ -7,6 +7,7 @@ import { makeMeeting, makeSample } from '../src/testing/samples.ts';
 import { bestResponse, createBot, isCoping } from './bot.ts';
 import { applyOverrides } from './overrides.ts';
 import { playGame, realEngine } from './play.ts';
+import type { GameResult } from './results.ts';
 import { STRATEGIES, strategyByName } from './strategies.ts';
 
 const DAY = 300;
@@ -209,17 +210,29 @@ describe('the counts of a game', () => {
   }, 20_000);
 });
 
-describe('the counts of a rich game', () => {
-  it('have its shops and vehicles', () => {
-    const bought: string[] = [];
-    const result = playGame(realEngine(), strategyByName('mixed'), 3, 30, (_state, commands) => void bought.push(...commands.map(({ type }) => type)));
-    const count = (type: Command['type']) => bought.filter((entry) => entry === type).length;
-    expect(count('buyShop')).toBeGreaterThan(0);
+describe('the counts of rich games', () => {
+  const SEEDS = [1, 2, 3, 4, 5];
+  const games = new Map<number, { result: GameResult; count: (...types: Command['type'][]) => number }>();
+  beforeAll(() => {
+    for (const seed of SEEDS) {
+      const sent: string[] = [];
+      const result = playGame(realEngine(), strategyByName('mixed'), seed, 30, (_state, commands) => void sent.push(...commands.map(({ type }) => type)));
+      games.set(seed, { result, count: (...types) => sent.filter((type) => types.some((wanted) => wanted === type)).length });
+    }
+  }, 60_000);
+
+  it.each(SEEDS)('have their shops, vehicles and training (seed %i)', (seed) => {
+    const { result, count } = games.get(seed)!;
     expect(result.shopsBought).toBe(count('buyShop'));
-    expect(result.weeks[29]!.shops).toBe(1 + result.shopsBought);
+    expect(result.weeks.at(-1)!.shops).toBe(1 + result.shopsBought);
     expect(result.vehicleLevel).toBe(count('upgradeVehicles'));
-    expect(result.upgrades).toBe(count('upgrade') + count('specialize'));
-  }, 20_000);
+    expect(result.upgrades).toBe(count('upgrade', 'specialize'));
+  });
+
+  // In one game at least: which one is luck, and changes with every number of the balance.
+  it.each(['buyShop', 'upgradeVehicles', 'upgrade'] as const)('%s happens', (type) => {
+    expect([...games.values()].some(({ count }) => count(type) > 0)).toBe(true);
+  });
 });
 
 describe('growth', () => {

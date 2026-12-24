@@ -56,6 +56,23 @@ Mixed at the suggested fee, seeds 1 to 200, before and after.
 A mixed game now has 2.6 meetings (was 0.1) and loses 0.4 buildings (was 0.0). Solo loses 0.1 and ends at
 reputation 93 (was 80).
 
+## The first two weeks
+
+A new company played by the mixed bot, 200 games from seed 1: median and 90th percentile. "Short emails" was tried
+and left out: emails of 2 s, 3, 8 and 16 a week, and 5 s of cleaning in S. Repeat with `node sim/opening.ts`.
+
+| | Old | Now | Short emails |
+|---|---|---|---|
+| First email, s | 73 / 211 | 123 / 393 | 45 / 155 |
+| First issue, s | 120 / 307 | 169 / 436 | 167 / 451 |
+| First request, s | 108 / 400 | 193 / 606 | 188 / 658 |
+| Time without any task | 45 / 67% | 68 / 80% | 68 / 80% |
+| Longest time without a task, s | 56 / 77 | 78 / 83 | 67 / 83 |
+| First hire in weeks 3 to 6, three seed sets | 20% (first set only) | 67, 60, 61% | 60, 60, 56% |
+
+The first two weeks are quieter than before, and no set tried fixed that: the first hire comes when one more building
+no longer fits in the week, so hiring after week 3 means having time to spare until then.
+
 ## What each change is worth
 
 The new balance with one number put back, seeds 1 to 60. No single one decides whether the conditions pass.

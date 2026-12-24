@@ -1,8 +1,8 @@
 # Condo MVP: shared contracts
 
-Package 1 turns each block below into the named file. Packages 2 to 7 build against these names exactly. Changes go through the coordinator.
+What the engine, the map and the windows know about each other: the engine changes the state, the others read it and send commands.
 
-These interfaces passed a strict TypeScript check in a throwaway draft on 2026-12-23.
+Each block below is a copy of the file it names. The files in `src/contracts/` are what counts, so change both together.
 
 ## `src/contracts/types.ts`
 

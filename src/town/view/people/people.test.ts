@@ -198,6 +198,21 @@ describe('movement', () => {
     expect(Math.hypot(me!.x - middle.x, me!.y - middle.y)).toBeLessThan(40);
   });
 
+  it('has no pin while the first shop is chosen: it would cover those of the lots', () => {
+    state.phase = 'choosingShop';
+    frame();
+    frame();
+    expect(named(PLAYER)).toHaveLength(1);
+    expect(named(/^player-pin$/)).toEqual([]);
+    state.phase = 'running';
+    expect(frame()).toBe(true);
+    expect(named(/^player-pin$/)).toHaveLength(1);
+    // Sold, and at the start again.
+    state.phase = 'choosingShop';
+    frame();
+    expect(named(/^player-pin$/)).toEqual([]);
+  });
+
   it('has the pin over the player all the way', () => {
     settle();
     travel(state.player, roadFrom(home.access, 4));

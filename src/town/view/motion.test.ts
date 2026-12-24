@@ -17,6 +17,23 @@ const throwRight = (motion: Motion): void => {
   for (let time = 0; time <= 100; time += 10) motion.drag(20, 0, time);
 };
 
+describe('showing a camera', () => {
+  it('glides to exactly that camera, zoom included, or jumps with reduced motion', () => {
+    const wanted = { x: 900, y: -300, zoom: 0.2 };
+    const motion = from();
+    motion.show(wanted);
+    motion.step(1 / 60);
+    expect(motion.camera.zoom).toBeLessThan(0.5);
+    expect(motion.camera.zoom).toBeGreaterThan(0.2);
+    run(motion, 1);
+    expect(motion.camera).toEqual(wanted);
+    const still = from();
+    still.setStill(true);
+    still.show({ ...wanted, zoom: 0.01 });
+    expect(still.camera).toEqual({ ...wanted, zoom: 0.1 });
+  });
+});
+
 describe('dragging', () => {
   it('keeps the ground under the pointer', () => {
     const motion = from();

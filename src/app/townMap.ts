@@ -3,7 +3,7 @@
  * what the view missed while it was away is told to it when it comes. The functions never change.
  */
 import type { GameState, Id, Tile } from '../contracts/types.ts';
-import type { CreateTownView, TownView, TownViewOptions } from '../contracts/view.ts';
+import type { Box, CreateTownView, TownView, TownViewOptions } from '../contracts/view.ts';
 
 /** Ready once the first frame is on the screen: drawing it can take longer than all the others together. */
 export type MapStatus = 'loading' | 'ready' | 'failed';
@@ -15,6 +15,9 @@ export interface TownMapHolder {
   render(state: GameState): void;
   highlightLots(ids: Id[]): void;
   focusOn(tile: Tile): void;
+  frame(tiles: readonly Tile[], free: Box): void;
+  /** Null as well while there is no map. */
+  boxOf(buildingId: Id): Box | null;
 }
 
 export function holdTownMap(
@@ -22,7 +25,8 @@ export function holdTownMap(
 ): TownMapHolder {
   let view: TownView | null = null;
   let highlighted: Id[] = [];
-  let focus: Tile | null = null;
+  /** Where the camera was last asked to go. */
+  let aim: ((to: TownView) => void) | null = null;
   /** Goes up whenever a view that is still loading is no longer wanted. */
   let attempt = 0;
   let framesDrawn = 0;
@@ -45,12 +49,17 @@ export function holdTownMap(
       if (mine !== attempt) return made.destroy();
       view = made;
       made.highlightLots(highlighted);
-      if (focus) made.focusOn(focus);
-      focus = null;
+      aim?.(made);
+      aim = null;
       framesDrawn = 0;
     } catch (error) {
       if (mine === attempt) fail(error);
     }
+  }
+
+  function go(where: (to: TownView) => void): void {
+    if (view) where(view);
+    else aim = where;
   }
 
   return {
@@ -77,9 +86,8 @@ export function holdTownMap(
       highlighted = ids;
       view?.highlightLots(ids);
     },
-    focusOn(tile) {
-      if (view) view.focusOn(tile);
-      else focus = tile;
-    },
+    focusOn: (tile) => go((to) => to.focusOn(tile)),
+    frame: (tiles, free) => go((to) => to.frame(tiles, free)),
+    boxOf: (buildingId) => view?.boxOf(buildingId) ?? null,
   };
 }

@@ -5,18 +5,20 @@
 import {
   Component, type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore,
 } from 'react';
-import type { GameState, Id } from '../contracts/types.ts';
+import type { GameState, Id, Tile } from '../contracts/types.ts';
 import type { CreateTownView } from '../contracts/view.ts';
 import { t } from '../copy/index.ts';
 import { Button, ClayRoot } from '../ui/clay/index.ts';
 import { GameUi } from '../ui/index.ts';
 import { type Autosave, type SaveTrouble, startAutosave } from './autosave.ts';
+import { FirstLots, frameLots } from './FirstLots.tsx';
 import { startLoop } from './loop.ts';
 import { BrokenSave, Crashed, Notice, Opening } from './Messages.tsx';
 import type { Saves } from './saves.ts';
 import { createGameStore, newCompany } from './store.ts';
 import { holdTownMap, type MapStatus } from './townMap.ts';
 import { Tutorial } from './Tutorial.tsx';
+import type { TutorialMemory } from './TutorialMemory.ts';
 import { createRoadWarmer } from './warmRoads.ts';
 import './app.css';
 
@@ -27,6 +29,8 @@ export interface AppProps {
   saves: Saves;
   /** A game to play instead of the saved one, which stays as it is: nothing of this one is saved. */
   sample?: GameState | undefined;
+  /** Without it, or in a sample game, nobody explains anything. */
+  tutorial?: TutorialMemory | undefined;
   /** For every new company. */
   newSeed(): number;
   createTownView: CreateTownView;
@@ -34,7 +38,7 @@ export interface AppProps {
 
 interface Start { state: GameState; isSaved: boolean }
 
-export function App({ saves, sample, newSeed, createTownView }: AppProps) {
+export function App({ saves, sample, tutorial, newSeed, createTownView }: AppProps) {
   const [loaded] = useState(() => (sample ? null : saves.load()));
   const [start, setStart] = useState<Start | null>(() => {
     if (loaded?.status === 'broken') return null;
@@ -51,7 +55,7 @@ export function App({ saves, sample, newSeed, createTownView }: AppProps) {
   }
   return (
     <CrashGuard onNewGame={() => { kept?.setAside(); startAgain(); }}>
-      <Playing {...{ start, newSeed, createTownView }} saves={kept} />
+      <Playing {...{ start, newSeed, createTownView }} saves={kept} tutorial={sample ? undefined : tutorial} />
     </CrashGuard>
   );
 }
@@ -75,7 +79,7 @@ class CrashGuard extends Component<{ children: ReactNode; onNewGame(): void }, {
   }
 }
 
-function Playing({ saves, start, newSeed, createTownView }: Omit<AppProps, 'saves' | 'sample'> & {
+function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppProps, 'saves' | 'sample'> & {
   saves: Saves | null; start: Start;
 }) {
   const [store] = useState(() => createGameStore(start.state));
@@ -144,16 +148,24 @@ function Playing({ saves, start, newSeed, createTownView }: Omit<AppProps, 'save
     autosave.current?.save();
   }, [store, newSeed]);
 
+  const focusOn = useCallback((tile: Tile) => {
+    const state = store.getState();
+    // All the lots are in view: going to one would lose the others.
+    if (state.phase === 'choosingShop') frameLots(state, map);
+    else map.focusOn(tile);
+  }, [store, map]);
+
   return (
     <>
       <div ref={host} className="app-map" />
       {opening ? <Opening /> : (
         <>
           <GameUi
-            store={store} focusOn={map.focusOn} highlightLots={map.highlightLots}
+            store={store} focusOn={focusOn} highlightLots={map.highlightLots}
             selectedBuildingId={selected} onSelectBuilding={setSelected} onNewGame={onNewGame}
           />
-          <Tutorial store={store} focusOn={map.focusOn} />
+          {tutorial && <Tutorial store={store} map={map} memory={tutorial} />}
+          <FirstLots store={store} map={map} />
           <ClayRoot>
             <div className="app-notices">
               {mapStatus === 'loading' && <p className="app-loading" role="status">{t('app.loading')}</p>}

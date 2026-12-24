@@ -102,6 +102,11 @@ export function createPeople(art: Art, layers: TownLayers): People {
       const box = visibleBox(camera, view);
       changed = town.update(life, box, camera.zoom, TOY_SIZE, still, stage.parked) || changed;
       changed = stage.jumps.tick(seconds, box, still) || changed;
+      // Its place is on the lots to choose from, and nobody has to find the player yet.
+      if (state.phase === 'choosingShop') {
+        sign.hide();
+        return changed;
+      }
       const head = project(me.at.x, me.at.y);
       head.y -= (me.vehicle === null ? ON_FOOT : IN_VEHICLE[Math.min(me.vehicle, 2)]!) * size * HEIGHT_UNIT;
       return sign.show(head, camera, view, life, still) || changed;

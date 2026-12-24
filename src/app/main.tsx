@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import type { CreateTownView } from '../contracts/view.ts';
 import { App } from './App.tsx';
 import { browserStorage, createSaves } from './saves.ts';
+import { createTutorialMemory } from './TutorialMemory.ts';
 
 const host = document.getElementById('root');
 if (!host) throw new Error('Missing #root element');
@@ -21,7 +22,7 @@ createRoot(host).render(
   <StrictMode>
     <App
       saves={createSaves(browserStorage())} sample={options?.sample ?? undefined}
-      newSeed={newSeed} createTownView={createTownView}
+      tutorial={createTutorialMemory(browserStorage())} newSeed={newSeed} createTownView={createTownView}
     />
   </StrictMode>,
 );

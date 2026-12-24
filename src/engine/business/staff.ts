@@ -8,6 +8,7 @@ import { nearestShopAccess } from '../core/routes.ts';
 import { newId, stopActor } from '../helpers.ts';
 import { DEPARTMENTS } from './departments.ts';
 import { OK, rejected } from './result.ts';
+import { chargeToday } from './weekend.ts';
 
 const SPECIALTIES: readonly Specialty[] = ['electricity', 'water'];
 const LEVEL_OF = { speed: 'speedLevel', accuracy: 'accuracyLevel' } as const;
@@ -41,6 +42,8 @@ function hire(state: GameState, candidateId: Id): CommandResult {
   state.candidates = state.candidates.filter(({ id }) => id !== candidateId);
   const worker = makeWorker(state, candidate);
   state.workers.push(worker);
+  // Switched on during a weekend day, so that day is owed.
+  chargeToday(state, worker);
   return OK;
 }
 

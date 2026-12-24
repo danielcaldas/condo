@@ -101,6 +101,8 @@
   background: var(--grain) var(--cream); border-radius: 0 0 26px 30px / 0 0 30px 26px;
   box-shadow: inset 3px 0 5px rgb(255 255 255 / .6), inset -4px -6px 9px rgb(150 95 45 / .2), 0 10px 26px rgb(40 20 10 / .34), 0 3px 5px rgb(40 20 10 / .3);
 }
+/* One frame around the part everybody can see the edge of, not a second one around the box of both parts */
+.clay-root .window:focus-visible { outline: 0; box-shadow: none; }
 .window:focus-visible .window-body { outline: 3px solid var(--teal); outline-offset: 2px; }
 .window:not(.front) .window-roof { filter: saturate(.75) brightness(.94); }
 
@@ -117,10 +119,60 @@
 .lot-times > span { display: flex; gap: 8px; justify-content: space-between; }
 .lot-times b { font-weight: 650; color: var(--ink); }
 .lot-choose { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 8px; margin: 6px 0 0 4px; padding: 5px 0 6px; border-radius: var(--round-s); font-weight: 600; color: var(--on-colour); background: var(--grain) var(--teal); box-shadow: inset 2px 3px 4px rgb(255 235 205 / .3), var(--shade), 0 4px 0 #124e4c; }
-.sketch { grid-row: span 2; width: 116px; height: 78px; }
+.sketch { grid-row: span 2; width: 116px; height: 82px; }
 .sketch-side { fill: #8b6a44; }
 .sketch-lawn { fill: #a9bd62; }
 .sketch-road { fill: #514b55; }
 .sketch-first { fill: var(--brick); stroke: var(--cream-light); stroke-width: .7; }
 .sketch-pin { fill: var(--teal); stroke: var(--cream-light); stroke-width: 1.4; }
 .sketch-eye { fill: var(--cream-light); }
+
+/* A window smaller than the game is made for, or a browser that enlarges the page: the same things, closer together */
+@media (max-width: 1279px) {
+  .top-bar { inset: 14px 12px auto; grid-template-columns: auto auto minmax(0, 1fr); gap: 10px; }
+  .top-bar > div:first-child, .top-bar .pace { gap: 8px; }
+  .plaque { gap: 8px; padding: 6px 14px 8px 10px; }
+  .cash .clay-money { min-width: 90px; font-size: 21px; }
+  .reputation > div { width: 112px; }
+  /* The beads repeat the name of the day */
+  .beads { display: none; }
+  .calendar { flex-direction: column; justify-content: center; align-items: stretch; gap: 3px; }
+  .calendar-text strong { font-size: 18px; }
+  .calendar-text span { min-width: 0; font-size: 14px; white-space: nowrap; }
+  .calendar .clay-progress { height: 9px; padding: 1px; }
+  .top-bar .pace .clay-button { flex-basis: 120px; font-size: 17px; }
+  .top-bar .pace > .clay-button { flex-basis: 200px; }
+
+  .computer { left: 12px; gap: 8px; }
+  .clay-root .computer-button { width: 88px; padding-inline: 2px; font-size: 13px; }
+  .programs { padding-inline: 7px; }
+  .programs ul { gap: 1px; }
+  .clay-root .program { width: 64px; padding-inline: 0; font-size: 11.5px; }
+
+  .first-shop { bottom: 12px; flex-direction: column; align-items: stretch; gap: 8px; width: calc(100vw - 24px); padding: 10px 16px 16px; }
+  .first-shop-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; }
+  .first-shop h2 { margin: 0; font-size: 21px; }
+  .first-shop ul > li { flex: 1; }
+  .clay-root .lot { width: 100%; }
+}
+@media (max-width: 1000px) {
+  .top-bar, .top-bar > div:first-child, .top-bar .pace { gap: 6px; }
+  .plaque { gap: 6px; padding-inline: 8px 10px; }
+  .plaque > .clay-icon { width: 28px; height: 28px; }
+  .cash .clay-money { min-width: 78px; font-size: 19px; }
+  .reputation > div { width: 110px; font-size: 14px; }
+  .top-bar .pace .clay-button { flex-basis: 96px; padding-inline: 12px; font-size: 16px; }
+  .top-bar .pace > .clay-button { flex-basis: 156px; padding-inline: 12px; }
+  .top-bar .pace .clay-button :is(.clay-icon, kbd) { display: none; }
+  .top-bar .pause-sign { margin-right: 6px; padding-inline: 12px; }
+  .pause-sign strong { font-size: 19px; }
+
+  /* The names stay for who listens, and each window shows its own */
+  .clay-root .program { width: 44px; height: 52px; align-content: center; }
+  .program > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  .clay-root .lot { grid-template-columns: 78px 1fr; gap: 0 8px; padding: 6px 10px 12px 8px; }
+  .sketch { width: 78px; height: 55px; }
+  .first-shop ul { gap: 8px; }
+  .first-shop p { font-size: 14px; }
+}

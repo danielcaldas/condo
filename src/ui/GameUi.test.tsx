@@ -526,6 +526,23 @@ describe('first shop', () => {
     expect(times('Terreno 3')).toEqual(['3,2', '2,4']);
   });
 
+  it('shows the whole pin in the sketch of a lot, in the furthest corners as well', () => {
+    const state = straightTown();
+    const corners = [{ x: 1, y: 1 }, { x: 1, y: 23 }, { x: 23, y: 1 }];
+    corners.forEach((tile, i) => { state.town.districts[0]!.lots[i]!.tile = tile; });
+    renderUi({ start: state });
+    const sketches = [...document.querySelectorAll('.sketch')];
+    expect(sketches).toHaveLength(3);
+    for (const sketch of sketches) {
+      const [left, top, width] = sketch.getAttribute('viewBox')!.split(' ').map(Number) as [number, number, number];
+      const [x, y] = sketch.querySelector('.sketch-pin')!.getAttribute('d')!.match(/^M(\S+) (\S+?)q/)!.slice(1).map(Number) as [number, number];
+      // From its tip the pin goes 15.5 up and 5.5 to each side, and its line another 0.7.
+      expect(y - 16.2).toBeGreaterThanOrEqual(top);
+      expect(x - 6.2).toBeGreaterThanOrEqual(left);
+      expect(x + 6.2).toBeLessThanOrEqual(left + width);
+    }
+  });
+
   it('offers the lots of the new town when another game starts in the same store', () => {
     const game = renderUi({ start: 'new' });
     act(() => game.store.load(straightTown()));

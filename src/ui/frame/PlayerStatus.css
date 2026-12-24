@@ -12,3 +12,8 @@
 .player-task > :is(strong, span:not(.clay-progress)) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player-task > strong { font-size: 17px; font-weight: 600; }
 .player-stop { display: grid; justify-items: center; gap: 8px; width: 112px; text-align: center; color: var(--ink-soft); }
+@media (max-width: 1279px) {
+  .player-status { right: 12px; width: 350px; }
+  .player-status.idle { max-width: 350px; }
+  .player-status:has(.player-homeless) > .clay-icon { display: none; }
+}

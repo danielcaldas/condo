@@ -31,7 +31,8 @@ function Sketch({ district, lot, first }: { district: District; lot: Lot; first:
   const pin = flat(lot.tile);
   const home = first && flat(first.tile);
   return (
-    <svg className="sketch" viewBox={`-1 -8 ${2 * size + 2} ${size + 10}`} aria-hidden="true">
+    // With room for a pin in the furthest corners.
+    <svg className="sketch" viewBox={`-5 -15 ${2 * size + 10} ${size + 17}`} aria-hidden="true">
       <g transform={`matrix(1 .5 -1 .5 ${size} 0)`}>
         <rect className="sketch-side" x="1" y="1" width={size} height={size} rx="2" />
         <rect className="sketch-lawn" width={size} height={size} rx="2" />

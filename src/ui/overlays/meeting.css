@@ -7,7 +7,7 @@
 .meeting-head .meeting-tally { display: grid; padding: 10px 24px 13px; text-align: right; }
 .meeting-tally strong { font-size: 20px; font-weight: 650; line-height: 1.3; color: var(--ink); }
 
-.meeting-hall { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 26px; padding: 0 44px 0 28px; }
+.meeting-hall { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 26px; width: 100%; max-width: 1456px; margin-inline: auto; padding: 0 44px 0 28px; }
 .meeting-seats { display: flex; align-items: end; justify-content: center; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .meeting-seats li { display: grid; justify-items: center; }
 .meeting-seats li:not(.speaking) .portrait { filter: saturate(.8) brightness(.95); }
@@ -17,7 +17,7 @@
 .meeting-seats .speaking .meeting-plate { margin-top: -38px; background: var(--ochre); }
 .meeting-seats .speaking .meeting-plate span { color: var(--ink); }
 
-.meeting-talk { align-self: center; display: grid; gap: 14px; }
+.meeting-talk { align-self: end; margin-bottom: 44px; display: grid; gap: 14px; }
 .meeting-speech { position: relative; display: grid; gap: 4px; padding: 20px 28px 22px; border-radius: var(--round-l); outline: 0; background: var(--grain) var(--cream-light); box-shadow: var(--raised); }
 .meeting-speech::before { content: ''; position: absolute; left: -20px; bottom: 34px; border: solid transparent; border-width: 12px 24px 12px 0; border-right-color: var(--cream-light); }
 .meeting-speech > strong { font-size: 19px; font-weight: 650; }

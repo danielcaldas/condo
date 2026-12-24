@@ -86,3 +86,60 @@
 .meeting-card .meeting-score { margin-bottom: 6px; font-size: 21px; font-weight: 650; }
 .meeting-card .clay-button { margin-top: 22px; }
 .meeting-card .meeting-closing { margin-top: 14px; font-size: 14px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+
+/* A small window, or an enlarged page: the words need the room more than the wall and the faces do */
+@media (max-width: 1279px), (max-height: 719px) {
+  .meeting-wall { display: none; }
+  .meeting-head { padding: 12px 16px 0; }
+  .meeting-head > *, .meeting-head .meeting-tally { padding: 6px 18px 8px; }
+  .meeting-head h2 { font-size: 21px; }
+  .meeting-tally strong { font-size: 18px; }
+  .meeting-hall { grid-template-columns: 5fr 6fr; gap: 24px; padding: 0 20px 0 12px; }
+  .meeting-seats { gap: 6px; }
+  .meeting-seats .portrait { width: 76px; height: 76px; }
+  .meeting-seats .speaking .portrait { width: 170px; height: 170px; }
+  .meeting-plate { padding: 2px 9px 5px; font-size: 14px; }
+  .meeting-plate span { font-size: 12.5px; }
+  .meeting-seats .speaking .meeting-plate { margin-top: -26px; }
+  .meeting-talk { margin-bottom: 14px; gap: 10px; }
+  .meeting-speech { padding: 14px 22px 16px; }
+  .meeting-speech p { margin: 6px 0 8px; font-size: 21px; }
+  .meeting-reaction { min-height: 66px; }
+  .meeting-reaction p { padding: 8px 18px 10px; font-size: 17px; }
+  .meeting-table { padding: 10px 16px 18px; }
+  .meeting-table > ul { gap: 12px; }
+  .meeting-clock { height: 38px; margin-bottom: 10px; }
+  .meeting-clock p strong { font-size: 26px; }
+  .meeting-table:not(:has(.meeting-clock)) { padding-top: 58px; }
+  .clay-root .meeting-answer { min-height: 104px; padding: 9px 12px 12px; gap: 3px 8px; }
+  .meeting-answer kbd { width: 26px; height: 26px; }
+  .meeting-answer strong { font-size: 17px; }
+  .meeting-answer span { font-size: 15px; line-height: 1.2; }
+}
+@media (max-width: 1000px), (max-height: 540px) {
+  .meeting-head { padding: 8px 12px 0; }
+  .meeting-head > *, .meeting-head .meeting-tally { padding: 3px 14px 5px; line-height: 1.2; }
+  .meeting-head h2 { font-size: 18px; }
+  .meeting-tally strong { font-size: 16px; }
+  .meeting-seats .portrait { width: 56px; height: 56px; }
+  .meeting-seats .speaking .portrait { width: 120px; height: 120px; }
+  .meeting-seats .speaking .meeting-plate { margin-top: -18px; }
+  .meeting-plate { padding-inline: 7px; font-size: 13px; }
+  .meeting-plate span { font-size: 12px; }
+  .meeting-talk { margin-bottom: 8px; gap: 6px; }
+  .meeting-speech { gap: 0; padding: 8px 18px 10px; }
+  .meeting-speech > strong { font-size: 17px; }
+  .meeting-speech > span { font-size: 14px; }
+  .meeting-speech p { margin: 4px 0 6px; font-size: 18px; line-height: 1.25; }
+  .meeting-reaction { min-height: 56px; }
+  .meeting-reaction p { padding: 5px 16px 7px; font-size: 16px; line-height: 1.25; }
+  .meeting-table { padding: 8px 12px 14px; }
+  .meeting-table > ul { gap: 9px; }
+  .meeting-clock { height: 32px; margin-bottom: 8px; }
+  .meeting-clock p { min-width: 206px; }
+  .meeting-table:not(:has(.meeting-clock)) { padding-top: 48px; }
+  .clay-root .meeting-answer { min-height: 0; padding: 7px 10px 9px; }
+  .meeting-answer kbd { width: 22px; height: 22px; font-size: 14px; }
+  .meeting-answer strong { font-size: 15.5px; }
+  .meeting-answer span { font-size: 14px; }
+}

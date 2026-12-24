@@ -9,3 +9,10 @@
 .ending-card dl > div { display: flex; justify-content: space-between; align-items: center; padding: 9px 20px 11px; border-radius: var(--round-m); background: var(--cream-light); box-shadow: var(--hollow); }
 .ending-card dd { margin: 0; font-size: 21px; font-weight: 650; }
 .ending.sold dl > div:last-child { color: var(--on-colour); background: var(--grain) var(--green); box-shadow: var(--raised); --light: inset 2px 3px 4px rgb(255 235 205 / .34); }
+@media (max-height: 600px) {
+  .ending-card { padding: 14px 40px 20px; }
+  .ending-card > .clay-icon { width: 64px; height: 64px; }
+  .ending-card h2 { margin: 6px 0 4px; font-size: 30px; }
+  .ending-card dl { gap: 6px; margin: 12px 0 16px; }
+  .ending-card dl > div { padding-block: 5px 7px; }
+}

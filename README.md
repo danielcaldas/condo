@@ -19,7 +19,7 @@ npm run dev
 ```
 
 Then open the address it prints. The game is made for a computer screen of at least 1280 by 720, with a mouse or only the keyboard.
-A smaller window or a larger zoom still works, with less of the town in view.
+On such a screen the page can be enlarged up to 150 %: everything can still be read and used, but the windows show only a few lines at a time.
 The game itself is in European Portuguese. It saves by itself in the browser. To start with a new company, open **Finanças** in the
 game's computer and choose **Começar de novo**.
 

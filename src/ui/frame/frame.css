@@ -70,7 +70,7 @@
 
 /* Window: a cream wall under a clay roof with a row of tile ends */
 .windows { position: absolute; inset: 0; z-index: 1; isolation: isolate; }
-.window { --roof: var(--terracotta); position: absolute; left: 0; top: 0; display: flex; flex-direction: column; pointer-events: auto; outline: 0; animation: clay-settle .18s ease-out; }
+.window { --roof: var(--terracotta); position: absolute; left: 0; top: 0; max-width: 100vw; display: flex; flex-direction: column; pointer-events: auto; outline: 0; animation: clay-settle .18s ease-out; }
 .window.blue { --roof: var(--blue); }
 .window.teal { --roof: var(--teal); }
 .window.green { --roof: var(--green); }

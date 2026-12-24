@@ -457,6 +457,59 @@ describe('after a game over', () => {
   });
 });
 
+describe('starting again in the middle of a game', () => {
+  /** No building, nothing to do, and too much money for the game to be over. */
+  const stuck = () => {
+    const state = makeSample('early');
+    Object.assign(state, { buildings: [], tasks: [], proposals: [], workers: [], cashCents: 1_000_000, reputation: 0, paused: true });
+    Object.assign(state.player, { job: null, movement: null });
+    return state;
+  };
+  const again = async ({ user }: Game) => {
+    await user.click(within(screen.getByRole('region', { name: t('ui.player') })).getByRole('button', { name: t('ui.startAgain') }));
+    // Not yet.
+    expect(shopChoice()).toBeNull();
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('ui.startAgain.confirm') }));
+  };
+
+  it('is a new game like any other: saved at once, with a free desk, in a town of its own', async () => {
+    layOut({ '.top-bar': [0, 0, 1_024, 80], '.first-shop': [40, 525, 940, 243], '.window': [100, 100, 880, 500] });
+    const storage = withSave(stuck());
+    createTutorialMemory(storage).save({ done: ['shop', 'bill'], over: true });
+    const game = setUp({ storage, tutorial: true });
+    await game.mapComes();
+    await game.user.click(screen.getByRole('button', { name: t('ui.computer') }));
+    await game.user.click(screen.getByRole('button', { name: t('ui.finances.title') }));
+    expect(game.saved()).toEqual(stuck());
+    await again(game);
+    expect(game.saved()).toEqual(newCompany(101));
+    game.seconds(0.1);
+    expect(game.state()).toEqual(newCompany(101));
+    expect(shopChoice()).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: t('ui.firstShop.lot', { number: 1 }) })).toHaveFocus();
+    expect(game.map().view.frame.mock.lastCall![1]).toEqual({ left: 0, top: 80, right: 1_024, bottom: 525 });
+    // The new money is no loss.
+    expect(document.querySelector('.cash-change')).toBeNull();
+    await chooseFirst(game.user);
+    game.seconds(1);
+    expect(game.state().tick).toBeGreaterThan(9);
+    // Who knows the job is not taught it again.
+    expect(screen.queryByRole('region', { name: t('tutorial.title') })).toBeNull();
+  });
+
+  it('leaves the save of the player alone in a sample', async () => {
+    const storage = withSave(makeSample('busy'));
+    const before = [...storage.all];
+    const game = setUp({ storage, sample: stuck() });
+    await game.mapComes();
+    await again(game);
+    game.seconds(0.1);
+    expect(shopChoice()).toBeVisible();
+    expect([...storage.all]).toEqual(before);
+  });
+});
+
 describe('a crash', () => {
   it('stops the game, keeps the last good save and offers to reload', async () => {
     const early = makeSample('early');

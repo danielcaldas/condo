@@ -7,6 +7,7 @@ import { peopleNames, theBuilding } from '../../copy/names.ts';
 import { Badge, Icon, ProgressBar, useKeptFocus } from '../clay/index.ts';
 import { buildingName, midSentence, taskName } from '../format.ts';
 import { CommandButton, useGameAccess, useGameValue } from '../game.tsx';
+import { StartAgain } from '../windows/StartAgain.tsx';
 import './PlayerStatus.css';
 
 interface Status { task: string; where: string; travelling: boolean; progress: number; left: number; done: number }
@@ -82,18 +83,32 @@ function useDone(): string | null {
   return useGameValue((state) => state.tick < done.until) ? done.text : null;
 }
 
+/** Without buildings the next one may take weeks to come, and there may be nothing to do until then. */
+function Homeless({ done }: { done: string | null }) {
+  return (
+    <>
+      <div className="player-homeless">
+        {done ? <Badge tone="good">{done}</Badge> : <strong>{t('ui.startAgain.homeless')}</strong>}
+        <span>{t('ui.startAgain.homelessDetail')}</span>
+      </div>
+      <StartAgain tone="primary" />
+    </>
+  );
+}
+
 /** What the player is doing, in the corner where no window goes. */
 export function PlayerStatus() {
   // As text, so that it renders only when something in it changes.
   const doing = JSON.parse(useGameValue((state) => JSON.stringify(doingOf(state)))) as Status | null;
   const done = useDone();
+  const homeless = useGameValue((state) => state.phase === 'running' && state.buildings.length === 0);
   const box = useRef<HTMLElement>(null);
-  // The button goes away with the task.
+  // The buttons go away: one with the task, the other with a new building.
   const kept = useKeptFocus(box, () => box.current);
   return (
-    <section ref={box} className={doing ? 'player-status' : 'player-status idle'} aria-label={t('ui.player')} tabIndex={-1} {...kept}>
-      <Icon name="workers" size={doing ? 40 : 28} />
-      {doing ? <Doing {...doing} /> : (
+    <section ref={box} className={doing || homeless ? 'player-status' : 'player-status idle'} aria-label={t('ui.player')} tabIndex={-1} {...kept}>
+      <Icon name="workers" size={doing || homeless ? 40 : 28} />
+      {doing ? <Doing {...doing} /> : homeless ? <Homeless done={done} /> : (
         <div className="player-free">
           {done && <Badge tone="good">{done}</Badge>}
           <strong>{t('ui.player.idle')}</strong>

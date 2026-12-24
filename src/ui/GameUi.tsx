@@ -1,4 +1,4 @@
-import { type FC, useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { type FC, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { Id } from '../contracts/types.ts';
 import type { GameUiProps } from '../contracts/view.ts';
 import { ClayRoot, HideLayer } from './clay/index.ts';
@@ -79,8 +79,15 @@ function Desktop({ desk, viewport, dispatch }: ReturnType<typeof useDesk>) {
   }, [lost, closeWindow]);
 
   // Another company starts with an empty desk: what was open is about the one that has just ended.
+  const played = useRef(false);
   useEffect(() => {
-    if (choosing) windows.forEach(({ id }) => closeWindow(id));
+    if (!choosing) {
+      played.current = true;
+      return;
+    }
+    windows.forEach(({ id }) => closeWindow(id));
+    // The keyboard was on something that is gone. On a first visit it is left alone.
+    if (played.current && document.activeElement === document.body) document.querySelector<HTMLElement>('.first-shop button')?.focus();
   }, [choosing, closeWindow]);
 
   // Fields and dialogs that use Escape themselves call preventDefault.

@@ -415,6 +415,17 @@ const finances = {
   'ui.finances.sellConfirm': 'Vender',
 };
 
+const startAgain = {
+  'ui.startAgain': 'Começar de novo',
+  'ui.startAgain.rule': 'Fechas esta empresa e abres outra, do zero, numa vila nova. Ao contrário da venda, não levas um cêntimo.',
+  'ui.startAgain.question': 'Começar de novo?',
+  'ui.startAgain.lose': 'Ficas sem isto tudo:',
+  'ui.startAgain.forGood': 'E sem as melhorias, as carrinhas e a máquina do café. O jogo guardado é substituído e não há volta a dar.',
+  'ui.startAgain.confirm': 'Começar do zero',
+  'ui.startAgain.homeless': 'Ficaste sem condomínios',
+  'ui.startAgain.homelessDetail': 'Só uma proposta aceite te traz outro, e isso pode demorar. Ou esperas, ou recomeças.',
+};
+
 const shops = {
   'ui.shops.title': 'Lojas',
   'ui.shops.number': 'Loja {number}',
@@ -638,5 +649,5 @@ const alerts = {
 
 export const ui = {
   ...frame, ...firstShop, ...clay, ...game, ...player, ...buildings, ...building, ...inbox, ...workers, ...jobs,
-  ...proposals, ...finances, ...shops, ...meeting, ...endings, ...alerts,
+  ...proposals, ...finances, ...startAgain, ...shops, ...meeting, ...endings, ...alerts,
 } satisfies Record<`ui.${string}`, string>;

@@ -24,6 +24,68 @@ describe('parseNumber', () => {
   });
 });
 
+describe('NumberField while the game has not answered yet', () => {
+  function setup(disabled = false) {
+    const onChange = vi.fn<(value: number) => void>();
+    const field = (value: number, off = disabled) => (
+      <ClayRoot>
+        <NumberField label="Price" value={value} step={5} disabled={off} onChange={onChange} />
+      </ClayRoot>
+    );
+    const { rerender } = render(field(100));
+    return {
+      user: userEvent.setup(), onChange, input: screen.getByRole('textbox'), more: screen.getByRole('button', { name: 'Aumentar Price' }),
+      answer: (value: number, off?: boolean) => rerender(field(value, off)),
+    };
+  }
+
+  it('steps from what was sent last, then from the answer', async () => {
+    const { user, onChange, input, more, answer } = setup();
+    await user.clear(input);
+    await user.type(input, '200');
+    await user.click(more);
+    await user.click(more);
+    answer(150);
+    await user.click(more);
+    expect(onChange.mock.calls).toEqual([[200], [205], [210], [155]]);
+  });
+
+  it('can take a sent value back', async () => {
+    const { user, onChange, input, more } = setup();
+    await user.click(more);
+    await user.clear(input);
+    await user.type(input, '100{Enter}');
+    expect(onChange.mock.calls).toEqual([[105], [100]]);
+  });
+
+  it('keeps the typed text and sends nothing while disabled', async () => {
+    const { user, onChange, input, more, answer } = setup();
+    await user.clear(input);
+    await user.type(input, '200');
+    answer(100, true);
+    await user.click(more);
+    await user.click(screen.getByRole('button', { name: 'Diminuir Price' }));
+    await user.click(input);
+    await user.keyboard('{Enter}');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input).toHaveValue('200');
+  });
+
+  it('gives up a draft on Escape, and only then leaves the key to the window', async () => {
+    const { user, onChange, input } = setup();
+    const prevented: boolean[] = [];
+    const listener = (event: KeyboardEvent) => { if (event.key === 'Escape') prevented.push(event.defaultPrevented); };
+    document.addEventListener('keydown', listener);
+    await user.type(input, '9{Escape}');
+    expect(input).toHaveValue('100');
+    await user.keyboard('{Escape}');
+    document.removeEventListener('keydown', listener);
+    expect(prevented).toEqual([true, false]);
+    await user.tab();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
 describe('MoneyField', () => {
   function setup() {
     const onChange = vi.fn<(cents: number) => void>();
@@ -44,6 +106,14 @@ describe('MoneyField', () => {
     await user.tab();
     await user.click(screen.getByRole('button', { name: 'Aumentar Fee' }));
     expect(onChange.mock.calls).toEqual([[12_050], [8_000], [8_500]]);
+  });
+
+  it('gives whole cents', async () => {
+    const { user, onChange, input } = setup();
+    await user.clear(input);
+    // 1.1 * 100 is 110.00000000000001 in floating point.
+    await user.type(input, '1,10{Enter}');
+    expect(onChange.mock.calls).toEqual([[110]]);
   });
 
   it('explains a bad value and does not send it', async () => {
@@ -124,6 +194,16 @@ describe('ConfirmDialog', () => {
       </>
     );
   }
+
+  it('keeps the focus after a click on its text or beside it', async () => {
+    const user = show(<Example onConfirm={() => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Ask' }));
+    await user.click(screen.getByText('For ever.'));
+    await user.click(screen.getByRole('alertdialog').parentElement!);
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
 
   it('starts on Cancel, keeps the focus inside, and gives it back', async () => {
     const onConfirm = vi.fn();

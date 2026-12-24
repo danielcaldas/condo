@@ -5,7 +5,7 @@ import { Computer } from './frame/Computer.tsx';
 import { clampPlace, maxHeight } from './frame/desk.ts';
 import { FirstShop } from './frame/FirstShop.tsx';
 import { PauseDim, TopBar } from './frame/TopBar.tsx';
-import { useDesk } from './frame/useDesk.ts';
+import { COMPUTER_BUTTON, useDesk } from './frame/useDesk.ts';
 import { WindowFrame } from './frame/WindowFrame.tsx';
 import { type GameAccess, GameProvider, useGameAccess, useGameValue } from './game.tsx';
 import { overlays } from './overlays/index.ts';
@@ -58,6 +58,7 @@ function Desktop({ desk, viewport, dispatch }: ReturnType<typeof useDesk>) {
   const { selectedBuildingId, closeWindow } = useGameAccess();
   const [on, setOn] = useState(false);
   const choosing = useGameValue((state) => state.phase === 'choosingShop');
+  const inMeeting = useGameValue((state) => state.meeting !== null);
   const lost = useGameValue((state) =>
     selectedBuildingId !== null && !state.buildings.some(({ id }) => id === selectedBuildingId));
 
@@ -67,10 +68,11 @@ function Desktop({ desk, viewport, dispatch }: ReturnType<typeof useDesk>) {
 
   // Fields and dialogs that use Escape themselves call preventDefault.
   const onEscape = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (event.key !== 'Escape' || event.defaultPrevented || inMeeting) return;
     const front = desk.stack.at(-1);
-    if (front) closeWindow(front);
-    else setOn(false);
+    if (front) return closeWindow(front);
+    if (document.activeElement?.closest('#programs')) document.getElementById(COMPUTER_BUTTON)?.focus();
+    setOn(false);
   });
   useEffect(() => {
     const listener = (event: KeyboardEvent) => onEscape(event);
@@ -79,7 +81,8 @@ function Desktop({ desk, viewport, dispatch }: ReturnType<typeof useDesk>) {
   }, []);
 
   return (
-    <>
+    // A meeting takes over the screen: nothing under it may be used.
+    <div inert={inMeeting}>
       {choosing ? <FirstShop /> : <Computer on={on} onToggle={() => setOn(!on)} open={desk.open} />}
       <div className="windows">
         {desk.open.map((id) => {
@@ -89,7 +92,7 @@ function Desktop({ desk, viewport, dispatch }: ReturnType<typeof useDesk>) {
           return (
             <WindowFrame
               key={id} def={def} x={x} y={y} level={level} front={level === desk.stack.length - 1}
-              maxHeight={maxHeight(def, viewport)}
+              maxHeight={maxHeight(def, viewport, y)}
               onRaise={() => dispatch({ type: 'raise', id })}
               onClose={() => closeWindow(id)}
               onMove={(place) => dispatch({ type: 'move', id, place: clampPlace(place, def, viewport) })}
@@ -97,6 +100,6 @@ function Desktop({ desk, viewport, dispatch }: ReturnType<typeof useDesk>) {
           );
         })}
       </div>
-    </>
+    </div>
   );
 }

@@ -1,5 +1,5 @@
 .clay-root {
-  position: fixed; inset: 0; overflow: hidden; pointer-events: none;
+  position: fixed; inset: 0; overflow: clip; /* Not hidden: focus could scroll the frame away. */ pointer-events: none;
   font: 450 16px/1.35 var(--font); color: var(--ink);
 }
 .clay-root *, .clay-root *::before, .clay-root *::after { box-sizing: border-box; }

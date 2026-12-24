@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { SHOPS, TOWN, TRAVEL } from '../../config/balance.ts';
 import type { District, GameState, Lot, Tile } from '../../contracts/types.ts';
 import { t } from '../../copy/index.ts';
@@ -52,11 +52,11 @@ function Prompt() {
   const first = district!.lots.find(({ id }) => id === buildings[0]?.lotId);
   const choices = useMemo(() => choicesOf(store.getState()), [store]);
 
-  const highlight = useEffectEvent((ids: string[]) => highlightLots(ids));
   useEffect(() => {
-    highlight(choices.map(({ lot }) => lot.id));
-    return () => highlight([]);
-  }, [choices]);
+    highlightLots(choices.map(({ lot }) => lot.id));
+    return () => highlightLots([]);
+    // Again when highlightLots changes: the map loads after the interface.
+  }, [choices, highlightLots]);
 
   return (
     <section className="first-shop" aria-labelledby="first-shop-title">

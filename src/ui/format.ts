@@ -1,8 +1,8 @@
 import { type CopyKey, nameAt, t } from '../copy/index.ts';
 import { buildingNames } from '../copy/names.ts';
 import type { Building, Task } from '../contracts/types.ts';
-import { REPUTATION, TIME } from '../config/balance.ts';
-import { isOverdue, weekdayOf } from '../rules/time.ts';
+import { REPUTATION } from '../config/balance.ts';
+import { dayOf, isOverdue, weekdayOf } from '../rules/time.ts';
 
 const longDay = new Intl.DateTimeFormat('pt-PT', { weekday: 'long', timeZone: 'UTC' });
 const narrowDay = new Intl.DateTimeFormat('pt-PT', { weekday: 'narrow', timeZone: 'UTC' });
@@ -22,8 +22,10 @@ export function taskName(task: Pick<Task, 'kind' | 'issue'>): string {
 
 export function dueText(task: Pick<Task, 'dueTick'>, tick: number): string {
   if (isOverdue(task, tick)) return t('ui.due.late');
-  const left = Math.ceil((task.dueTick - tick) / TIME.ticksPerDay);
-  return left <= 1 ? t('ui.due.today') : t('ui.due.days', { days: left });
+  // Due at the very start of a day means the day before is the last one.
+  const left = dayOf(task.dueTick - 1) - dayOf(tick);
+  if (left === 0) return t('ui.due.today');
+  return left === 1 ? t('ui.due.tomorrow') : t('ui.due.days', { days: left });
 }
 
 /** Calm below 30, as in the reputation rule; a meeting looms from 70. */

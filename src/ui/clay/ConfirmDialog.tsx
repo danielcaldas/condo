@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef } from 'react';
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { t } from '../../copy/index.ts';
 import { Button } from './Button.tsx';
@@ -32,8 +32,13 @@ export function ConfirmDialog({ title, children, confirm, danger, onConfirm, onC
     (event.shiftKey ? buttons.at(-1) : buttons[0])?.focus();
   }
 
+  /** Clicking the text or the veil would take the focus out of the dialog. */
+  function keepFocus(event: MouseEvent) {
+    if (!(event.target as Element).closest('button, input')) event.preventDefault();
+  }
+
   return layer && createPortal(
-    <div className="clay-veil">
+    <div className="clay-veil" onMouseDown={keepFocus}>
       <div
         ref={box} className="clay-dialog" role="alertdialog" aria-modal="true"
         aria-labelledby={`${id}-title`} aria-describedby={`${id}-text`} onKeyDown={onKeyDown}

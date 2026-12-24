@@ -67,7 +67,8 @@ const game = {
   'ui.issue.elevatorCrash': 'Queda do elevador',
   'ui.issue.fire': 'Incêndio',
   'ui.due.late': 'Em atraso',
-  'ui.due.today': 'Até amanhã',
+  'ui.due.today': 'Só até hoje',
+  'ui.due.tomorrow': 'Até amanhã',
   'ui.due.days': 'Faltam {days} dias',
   'ui.start': 'Tratar',
 };

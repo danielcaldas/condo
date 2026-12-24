@@ -22,7 +22,8 @@ export const emptyDesk: Desk = { open: [], stack: [], places: {} };
 
 /** Free for windows: the bars of the frame need the rest. */
 const EDGE = { top: 96, bottom: 122, side: 24 };
-const TITLE_BAR = 70;
+/** Room for the title bar and at least one row. */
+const MIN_HEIGHT = 180;
 const CASCADE = 36;
 
 export function deskReducer(desk: Desk, action: DeskAction): Desk {
@@ -44,8 +45,9 @@ export function deskReducer(desk: Desk, action: DeskAction): Desk {
   }
 }
 
-export function maxHeight(def: Pick<WindowDef, 'height'>, viewport: Viewport): number {
-  return Math.min(def.height, viewport.height - EDGE.top - EDGE.bottom);
+/** A window ends above the computer, so that no row is out of sight. The lower it is, the shorter. */
+export function maxHeight(def: Pick<WindowDef, 'height'>, viewport: Viewport, y = EDGE.top): number {
+  return Math.min(def.height, viewport.height - EDGE.bottom - y);
 }
 
 /** Steps aside when another window already starts there. */
@@ -68,6 +70,6 @@ export function clampPlace(place: Place, def: Pick<WindowDef, 'width'>, viewport
   const within = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
   return {
     x: within(place.x, 0, viewport.width - def.width),
-    y: within(place.y, EDGE.top - 12, viewport.height - EDGE.bottom - TITLE_BAR),
+    y: within(place.y, EDGE.top - 12, viewport.height - EDGE.bottom - MIN_HEIGHT),
   };
 }

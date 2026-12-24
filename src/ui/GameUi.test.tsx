@@ -1,7 +1,11 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../copy/index.ts';
 import { buildingNames } from '../copy/names.ts';
+import { createBaseState } from '../engine/helpers.ts';
+import { makeMeeting } from '../testing/samples.ts';
+import { GameUi } from './index.ts';
+import { createFakeStore } from './testing/fakeStore.ts';
 import { renderUi } from './testing/render.tsx';
 
 const button = (name: string) => screen.getByRole('button', { name });
@@ -64,6 +68,17 @@ describe('pause', () => {
     expect(hire).toHaveAttribute('aria-disabled', 'false');
   });
 
+  it.each([
+    ['during a meeting', makeMeeting],
+    ['after the end', () => ({ ...makeMeeting(), meeting: null, phase: 'gameOver' as const })],
+  ])('and every command are refused %s', async (_, state) => {
+    const game = renderUi({ start: state() });
+    const jobs = await game.open('ui.jobs.title');
+    await game.user.click(within(jobs).getAllByRole('button', { name: /^Contratar/ })[0]!);
+    await game.user.click(button('Pausa'));
+    expect(game.store.sent).toEqual([]);
+  });
+
   it('is not offered while the engine would refuse it', async () => {
     const game = renderUi({ start: 'new' });
     await game.user.click(button('Pausa'));
@@ -113,6 +128,61 @@ describe('windows', () => {
     expect(button('Computador')).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('says which programs are open, and how much waits in them', async () => {
+    const game = renderUi({ start: 'busy' });
+    await game.open('ui.inbox.title');
+    expect(button(t('ui.inbox.title'))).toHaveAttribute('aria-pressed', 'true');
+    expect(button(t('ui.shops.title'))).toHaveAttribute('aria-pressed', 'false');
+    game.change((state) => { state.tasks = state.tasks.filter(({ kind }) => kind === 'bill').slice(0, 3); });
+    expect(button(t('ui.inbox.title'))).toHaveAccessibleDescription('3');
+    game.change((state) => { state.tasks = []; });
+    expect(button(t('ui.inbox.title'))).not.toHaveAccessibleDescription();
+  });
+
+  it('puts the focus on the computer when Escape switches it off from inside', async () => {
+    const game = renderUi();
+    await game.user.click(button('Computador'));
+    act(() => button(t('ui.shops.title')).focus());
+    await game.user.keyboard('{Escape}');
+    expect(button('Computador')).toHaveAttribute('aria-expanded', 'false');
+    expect(button('Computador')).toHaveFocus();
+  });
+
+  it('stay open but cannot be used during a meeting', async () => {
+    const game = renderUi({ start: 'busy' });
+    const inbox = await game.open('ui.inbox.title');
+    game.change((state) => { state.meeting = { buildingId: state.buildings[0]!.id, complaints: [], current: 0, score: 0 }; });
+    expect(inbox.closest('[inert]')).not.toBeNull();
+    await game.user.keyboard('{Escape}');
+    expect(inbox).toBeInTheDocument();
+    game.change((state) => { state.meeting = null; });
+    expect(inbox.closest('[inert]')).toBeNull();
+    await game.user.keyboard('{Escape}');
+    expect(inbox).not.toBeInTheDocument();
+  });
+
+  it('come back into view when the browser gets smaller', async () => {
+    const before = { innerWidth: window.innerWidth, innerHeight: window.innerHeight };
+    const resize = (innerWidth: number, innerHeight: number) => act(() => {
+      Object.assign(window, { innerWidth, innerHeight });
+      window.dispatchEvent(new Event('resize'));
+    });
+    try {
+      const game = renderUi();
+      resize(1920, 1080);
+      const jobs = await game.open('ui.jobs.title');
+      act(() => button('Mover Bolsa de emprego').focus());
+      await game.user.keyboard('{ArrowRight>40/}{ArrowDown>40/}');
+      // 500 wide; 180 stay free above the 122 of the computer.
+      expect(jobs.style.translate).toBe('1420px 778px');
+      resize(1280, 720);
+      expect(jobs.style.translate).toBe('780px 418px');
+      expect(jobs.style.maxHeight).toBe('180px');
+    } finally {
+      resize(before.innerWidth, before.innerHeight);
+    }
+  });
+
   it('leaves Escape to a field or dialog that uses it', async () => {
     const game = renderUi();
     const inbox = await game.open('ui.inbox.title');
@@ -157,13 +227,23 @@ describe('windows', () => {
       { keys: '[MouseLeft>]', target: title, coords: { clientX: 500, clientY: 200 } },
       { target: title, coords: { clientX: 470, clientY: 230 } },
       { keys: '[/MouseLeft]', target: title },
+      { target: title, coords: { clientX: 100, clientY: 500 } },
     ]);
     expect(shops.style.translate).toBe(`${x - 30}px ${y + 30}px`);
-    act(() => button('Mover Lojas').focus());
+    const grip = button('Mover Lojas');
+    await game.user.pointer([
+      { keys: '[MouseLeft>]', target: grip, coords: { clientX: 500, clientY: 200 } },
+      { target: grip, coords: { clientX: 510, clientY: 210 } },
+      { target: grip, coords: { clientX: 500, clientY: 200 } },
+      { target: grip, coords: { clientX: 490, clientY: 200 } },
+      { keys: '[/MouseLeft]', target: grip },
+    ]);
+    expect(shops.style.translate).toBe(`${x - 40}px ${y + 30}px`);
+    act(() => grip.focus());
     await game.user.keyboard('{ArrowLeft}{ArrowUp}');
-    expect(shops.style.translate).toBe(`${x - 54}px ${y + 6}px`);
+    expect(shops.style.translate).toBe(`${x - 64}px ${y + 6}px`);
     await game.user.keyboard('{Escape}');
-    expect((await game.open('ui.shops.title')).style.translate).toBe(`${x - 54}px ${y + 6}px`);
+    expect((await game.open('ui.shops.title')).style.translate).toBe(`${x - 64}px ${y + 6}px`);
   });
 
   it('keeps its content up to date', async () => {
@@ -208,7 +288,57 @@ describe('building window', () => {
   });
 });
 
+it('leaves the focus alone when a window closes by itself', async () => {
+  const game = renderUi({ start: 'busy' });
+  game.clickOnMap(game.store.getState().buildings[0]!.id);
+  const inbox = await game.open('ui.inbox.title');
+  const tab = within(inbox).getByRole('tab', { selected: true });
+  act(() => tab.focus());
+  game.change((state) => { state.buildings = []; });
+  expect(screen.getAllByRole('dialog')).toEqual([inbox]);
+  expect(tab).toHaveFocus();
+});
+
 describe('first shop', () => {
+  /** One straight road, with the shop lots at 0, 8 and 20 and building lots at 4 (the first building) and 12. */
+  function straightTown() {
+    const state = createBaseState(1);
+    const lot = (id: string, kind: 'shop' | 'building', x: number) => ({ id, kind, tile: { x, y: 1 }, access: { x, y: 0 } });
+    state.town = {
+      seed: 1,
+      districts: [{
+        index: 0, type: 'oldQuarter', origin: { x: 0, y: 0 }, roads: Array.from({ length: 24 }, (_, x) => ({ x, y: 0 })),
+        lots: [lot('a', 'shop', 0), lot('b', 'shop', 8), lot('c', 'shop', 20), lot('home', 'building', 4), lot('free', 'building', 12)],
+      }],
+    };
+    state.buildings[0]!.lotId = 'home';
+    return state;
+  }
+
+  it('says how long the walks take, at 4 tiles a second', () => {
+    renderUi({ start: straightTown() });
+    const times = (lot: string) => button(lot).textContent!.match(/\d+,\d/g);
+    expect(times('Terreno 1')).toEqual(['1,0', '2,0']);
+    expect(times('Terreno 2')).toEqual(['1,0', '1,0']);
+    expect(times('Terreno 3')).toEqual(['4,0', '3,0']);
+  });
+
+  it('offers the lots of the new town when another game starts in the same store', () => {
+    const game = renderUi({ start: 'new' });
+    act(() => game.store.load(straightTown()));
+    expect(game.highlightLots.mock.lastCall).toEqual([['a', 'b', 'c']]);
+    expect(button('Terreno 3')).toHaveTextContent('4,0');
+  });
+
+  it('highlights the lots again when the map arrives late', () => {
+    const early = vi.fn();
+    const late = vi.fn();
+    const props = { store: createFakeStore(straightTown()), focusOn: () => {}, selectedBuildingId: null, onSelectBuilding: () => {} };
+    const { rerender } = render(<GameUi {...props} highlightLots={early} />);
+    rerender(<GameUi {...props} highlightLots={late} />);
+    expect(late.mock.calls).toEqual([[['a', 'b', 'c']]]);
+  });
+
   it('highlights the three lots, shows each on the map, and opens the chosen one by keyboard', async () => {
     const game = renderUi({ start: 'new' });
     const lots = game.store.getState().town.districts[0]!.lots.filter(({ kind }) => kind === 'shop');

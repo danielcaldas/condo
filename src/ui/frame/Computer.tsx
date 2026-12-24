@@ -16,7 +16,7 @@ function Program({ def, open }: { def: WindowDef; open: boolean }) {
     <li>
       <button
         type="button" className={open ? 'program open' : 'program'}
-        aria-describedby={count ? id : undefined} onClick={() => openWindow(def.id)}
+        aria-pressed={open} aria-describedby={count ? id : undefined} onClick={() => openWindow(def.id)}
       >
         <Icon name={def.icon} size={42} />
         {t(def.title)}

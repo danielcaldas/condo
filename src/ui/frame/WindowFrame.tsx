@@ -26,7 +26,7 @@ export function WindowFrame({ def, x, y, level, front, maxHeight, onRaise, onClo
   useEffect(() => box.current?.focus({ preventScroll: true }), []);
 
   function grab(event: PointerEvent) {
-    if (event.button !== 0 || (event.target as Element).closest('button')) return;
+    if (event.button !== 0 || (event.target as Element).closest('button:not(.grip)')) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
     grabbed.current = { x: event.clientX - x, y: event.clientY - y };
   }
@@ -46,7 +46,7 @@ export function WindowFrame({ def, x, y, level, front, maxHeight, onRaise, onClo
   return (
     <section
       ref={box} id={id} role="dialog" aria-labelledby={`${id}-title`} tabIndex={-1}
-      className={`window ${def.roof}${front ? ' front' : ''}`}
+      className={`window ${def.id}-window ${def.roof}${front ? ' front' : ''}`}
       style={{ width: def.width, maxHeight, translate: `${x}px ${y}px`, zIndex: level }}
       onFocus={onRaise}
     >

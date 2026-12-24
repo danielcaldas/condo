@@ -75,9 +75,12 @@ export function NumberField({
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The game answers a tick later. Until the value from outside changes, go on from what was sent.
+  const [sent, setSent] = useState<{ value: number; instead: number } | null>(null);
+  const latest = sent && sent.instead === value ? sent.value : value;
 
   function commit() {
-    if (draft === null) return;
+    if (draft === null || disabled) return;
     const typed = parseNumber(draft, decimals);
     if (typed === null) return setError(t('ui.invalidNumber'));
     if (typed < min || typed > max) {
@@ -86,14 +89,20 @@ export function NumberField({
     settle(typed);
   }
 
-  function settle(next: number) {
+  function drop() {
     setDraft(null);
     setError(null);
-    if (next !== value) onChange(next);
+  }
+
+  function settle(next: number) {
+    drop();
+    if (next === latest) return;
+    setSent({ value: next, instead: value });
+    onChange(next);
   }
 
   function stepBy(amount: number) {
-    if (!disabled) settle(Math.max(min, Math.min(max, value + amount)));
+    if (!disabled) settle(Math.max(min, Math.min(max, latest + amount)));
   }
 
   return (
@@ -109,7 +118,13 @@ export function NumberField({
           aria-invalid={error !== null} aria-describedby={error ? `${id}-error` : undefined}
           onChange={(event) => setDraft(event.target.value)}
           onBlur={commit}
-          onKeyDown={(event) => { if (event.key === 'Enter') commit(); }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') commit();
+            if (event.key !== 'Escape' || draft === null) return;
+            // The first Escape only drops the draft; the window stays.
+            event.preventDefault();
+            drop();
+          }}
         />
         {unit && <span className="clay-unit">{unit}</span>}
         <button type="button" aria-label={t('ui.moreOf', { label })} aria-disabled={disabled || value >= max} onClick={() => stepBy(step)}>

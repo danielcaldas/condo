@@ -2,7 +2,7 @@
 // The rules are those that hold after any complete engine tick: something due on this very tick may
 // still be there. Anger logs may name finished tasks, so their task ids are not checked.
 import {
-  ANGER, HIRING, ISSUES, MEETING, PROPOSALS, REPUTATION, SELLING, SIZE_FEATURES, SPECIALIZATION, TASKS, TRAITS,
+  ANGER, CASH, HIRING, ISSUES, MEETING, PROPOSALS, REPUTATION, SELLING, SIZE_FEATURES, SPECIALIZATION, TASKS, TRAITS,
   UPGRADES, VEHICLES,
 } from '../config/balance.ts';
 import type {
@@ -130,6 +130,8 @@ export function checkState(state: GameState): void {
   const today = dayOf(state.tick);
 
   checkIds();
+  checkTown();
+  checkPhase();
   checkLots();
   checkTasks();
   checkActor(state.player, 'player');
@@ -138,6 +140,28 @@ export function checkState(state: GameState): void {
   checkMeetings();
   checkValues();
   fail();
+
+  /** Districts are added in order, each generated from the state's seed, and never removed. */
+  function checkTown(): void {
+    if (state.town.seed !== state.seed) report(`the town has seed ${state.town.seed}, the state ${state.seed}`);
+    state.town.districts.forEach(({ index }, i) => {
+      if (index !== i) report(`district ${i} is numbered ${index}`);
+    });
+  }
+
+  function checkPhase(): void {
+    const { phase, buildings: held, cashCents } = state;
+    const nothingLeft = held.length === 0 && cashCents <= CASH.gameOverAtCents;
+    // Paused, the tick that would end it has not run yet.
+    if (phase === 'running' && !state.paused && nothingLeft) report('no buildings and no money: should be over');
+    if (phase === 'gameOver' && !nothingLeft) {
+      report(`the game is over with ${held.length} buildings and ${cashCents} cents`);
+    }
+    if (phase !== 'choosingShop') return;
+    const old = state.shops.length + state.workers.length + state.proposals.length
+      + state.weeklyProfitCents.length + (state.town.districts.length - 1);
+    if (old > 0 || cashCents < 0) report('choosing a shop with something of an old company');
+  }
 
   function checkIds(): void {
     const seen = new Set<string>();

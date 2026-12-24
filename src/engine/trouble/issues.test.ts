@@ -128,7 +128,12 @@ describe('issue arrivals', () => {
   it('never open the same type twice in a building', () => {
     const play = game();
     const [first, second] = addBuildings(play.state, 2, 'S');
-    for (let tick = 0; tick < 60 * WEEK; tick += 1) play.send();
+    for (let tick = 0; tick < 60 * WEEK; tick += 1) {
+      // Nothing gets fixed here: without this, anger would lose both buildings.
+      first!.anger = 0;
+      second!.anger = 0;
+      play.send();
+    }
     for (const { id } of [first!, second!]) {
       expect(issuesOf(play.state, id).sort()).toEqual(Object.keys(BASIC).sort());
     }

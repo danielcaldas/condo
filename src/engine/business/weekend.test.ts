@@ -56,13 +56,17 @@ describe('weekend pay', () => {
     const { state, send, id } = made;
     send(call(id, 'sat', true), call(id, 'sun', true));
     // Three weekends (days 5 and 6, 12 and 13, 19 and 20), ending on the Monday after the last.
-    for (let day = 5; day <= 21; day += 1) startDay(made, day);
-    expect(state.overtimeCents).toBe(6 * 2_700);
+    const owedOnSunday: number[] = [];
+    for (let day = 5; day <= 21; day += 1) {
+      startDay(made, day);
+      if (day % 7 === 6) owedOnSunday.push(state.overtimeCents);
+    }
+    expect(owedOnSunday).toEqual([5_400, 5_400, 5_400]);
     expect(state.workers[0]!.weekend).toEqual({ sat: true, sun: true });
     send(call(id, 'sat', false), call(id, 'sun', false));
     startDay(made, 26);
     startDay(made, 27);
-    expect(state.overtimeCents).toBe(6 * 2_700);
+    expect(state.overtimeCents).toBe(0);
   });
 
   it('is charged for a worker who is in the middle of a task', () => {
@@ -111,9 +115,11 @@ describe('callInWeekend during the day itself', () => {
     expectRejected(made, call(id, day, false), 'notNow');
     send(call(id, day, true));
     expect(state.overtimeCents).toBe(2_700);
-    // The next day starts: the day already paid is not paid again.
-    startDay(made, Math.floor(tick / 300) + 1);
-    expect(state.overtimeCents).toBe(2_700);
+    // The next day starts: the day already owed is not owed again. After Sunday that is payday,
+    // which settles it once: 11,500 - 9,000 - 2,700 - 5,000.
+    const events = startDay(made, Math.floor(tick / 300) + 1);
+    if (day === 'sun') expect(events).toContainEqual({ type: 'payday', profitCents: -5_200 });
+    else expect(state.overtimeCents).toBe(2_700);
   });
 
   it('charges a Saturday switched on the tick before once, when it starts', () => {

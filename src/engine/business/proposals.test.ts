@@ -6,7 +6,7 @@ import { roadDistance } from '../../town/roads.ts';
 import { addTask, isLotFree } from '../helpers.ts';
 import {
   company, expectRejected, fakeCore, lines, lotsOf, manage, nextRequest, openDistrict, openProposal,
-  sentProposal,
+  sentProposal, stayInDay,
 } from './testing.ts';
 
 const price = (proposalId: string, prices: ProposalLines): Command => (
@@ -45,6 +45,8 @@ describe('request arrival', () => {
     state.reputation = reputation;
     let arrived = 0;
     for (let i = 0; i < 900_000; i += 1) {
+      // Paydays would raise it.
+      state.reputation = reputation;
       send();
       if (state.proposals.length === 0) continue;
       arrived += state.proposals.length;
@@ -126,7 +128,8 @@ describe('request arrival', () => {
     for (const proposal of state.proposals) proposal.answerTick = 10_000_000;
     openProposal(state, 'e');
     openProposal(state, 'f');
-    const held = state.proposals;
+    // A copy: each new request is put away again, not left to take the third open place.
+    const held = [...state.proposals];
     state.reputation = 100;
     for (let i = 0; i < 100; i += 1) {
       expect(nextRequest(made).proposal.size).toBe('S');
@@ -189,7 +192,10 @@ describe('request arrival', () => {
     const sent = { ...sentProposal(state, 10_000), answerTick: 10_000_000 };
     state.proposals = [sent];
     state.reputation = 100;
-    for (let i = 0; i < 30_000; i += 1) send();
+    for (let i = 0; i < 30_000; i += 1) {
+      stayInDay(state);
+      send();
+    }
     expect(state.proposals).toEqual([sent]);
     expect(state.tasks).toEqual([]);
   });
@@ -212,7 +218,10 @@ describe('request arrival', () => {
     const { state, send } = company();
     state.reputation = 100;
     manage(state, 24);
-    for (let i = 0; i < 30_000; i += 1) send();
+    for (let i = 0; i < 30_000; i += 1) {
+      stayInDay(state);
+      send();
+    }
     expect(state.proposals).toEqual([]);
     expect(state.tasks).toEqual([]);
   });

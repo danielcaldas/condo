@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type {
   Building, District, GameState, Meeting, Route, Task, Worker,
 } from '../contracts/types.ts';
+import { createBaseState } from '../engine/helpers.ts';
 import { checkState } from './check.ts';
 import { makeMeeting, makeSample } from './samples.ts';
 
@@ -249,6 +250,13 @@ const cases: Case[] = [
     s.nextId = 9001;
   }],
   ['issue without its type', /a issue has issue type null/, (s) => { task(s, (t) => t.issue === 'deadLight').issue = null; }],
+  // The town and how a company ends.
+  ['town of another seed', /town has seed/, (s) => { s.town.seed += 1; }],
+  ['districts out of order', /district 0 is numbered 1/, (s) => { s.town.districts[0]!.index = 1; }],
+  ['running with nothing left', /should be over/, (s) => { s.buildings = []; s.cashCents = 0; }],
+  ['over with a building', /is over with/, (s) => { s.phase = 'gameOver'; s.cashCents = 0; }],
+  ['over with money', /is over with/, (s) => { s.phase = 'gameOver'; s.buildings = []; s.cashCents = 1; }],
+  ['choosing a shop with an old company', /choosing a shop/, (s) => { s.phase = 'choosingShop'; }],
 ];
 
 const meetingCases: Case[] = [
@@ -320,6 +328,26 @@ describe('checkState', () => {
     const state = structuredClone(busy);
     change(state);
     expect(() => checkState(state)).not.toThrow();
+  });
+
+  /** A running company that has lost every building. */
+  function emptied(cashCents: number): GameState {
+    const state = createBaseState(1);
+    const shop = state.town.districts[0]!.lots.find((lot) => lot.kind === 'shop')!;
+    state.shops.push({ id: 'shop-0', lotId: shop.id });
+    state.buildings = [];
+    state.phase = 'running';
+    state.cashCents = cashCents;
+    return state;
+  }
+
+  it.each<[string, () => GameState]>([
+    ['a new company', () => createBaseState(1)],
+    ['no building but a cent left', () => emptied(1)],
+    ['no building and no money while paused, before the tick that ends it', () => ({ ...emptied(0), paused: true })],
+    ['a game that is over', () => ({ ...emptied(-1), phase: 'gameOver' })],
+  ])('allows %s', (_, make) => {
+    expect(() => checkState(make())).not.toThrow();
   });
 
   it('lists every problem at once', () => {

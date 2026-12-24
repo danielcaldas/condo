@@ -1,0 +1,44 @@
+/* A task, in the windows that list them, and the question of who to send to one. */
+/* As wide as the window, however long a line */
+.clay-list:has(.task-badges) { grid-template-columns: minmax(0, 1fr); }
+.clay-row:has(.task-badges) { min-height: 80px; }
+/* The deadline stands beside the name, with one line each for the rest */
+.clay-row:has(.task-badges) .clay-row-text { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 9px; }
+.clay-row:has(.task-badges) .clay-row-detail { display: contents; }
+.task-badges { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.task-line { width: 100%; }
+strong.task-line { font-weight: 600; color: var(--ink); }
+.task-place, .task-doing { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.task-building { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.task-late { font-weight: 600; color: var(--danger); }
+.task-doing .clay-progress { flex: 1; max-width: 150px; }
+.task-actions { display: flex; align-items: center; justify-content: flex-end; gap: 9px; min-width: 188px; }
+/* A meeting is only for the player */
+.task-actions.alone { min-width: 122px; }
+.clay-root .task-actions .clay-button { height: 48px; padding: 4px 5px 5px; }
+.clay-root .task-actions .clay-button:first-child { width: 122px; }
+.clay-root .task-actions .clay-button:nth-child(2) { width: 57px; }
+.task-send { display: grid; justify-items: center; font-size: 13px; line-height: 1; }
+.task-button { display: grid; align-content: center; min-height: 34px; line-height: 1.1; }
+.task-button small { font-size: 13px; font-weight: 500; }
+.task-button small:empty { display: none; }
+/* Severe, promised or a meeting: a red edge as well as the words */
+.clay-row:has(.task-badges.urgent) { padding-left: 20px; background: #ffe9d6; }
+.clay-row:has(.task-badges.urgent)::before {
+  content: ''; position: absolute; inset: 9px auto 11px 7px; width: 6px; border-radius: 4px; background: var(--danger);
+}
+.task-badges.urgent { width: 100%; }
+/* Done, but the pointer is on the list: pressed flat into the wall, and just as high */
+.clay-row:has(.task-badges.gone) { background: none; box-shadow: var(--hollow); }
+.clay-row:has(.task-badges.gone)::before { display: none; }
+.clay-row:has(.task-badges.gone) :is(.task-line, .task-badges) { visibility: hidden; }
+.clay-row:has(.task-badges.gone) :is(.task-building, .task-gone) { visibility: visible; }
+.task-badges.gone { position: relative; }
+.task-gone { position: absolute; left: 0; }
+
+.clay-dialog.send-dialog { display: flex; flex-direction: column; width: 560px; max-height: min(620px, calc(100vh - 40px)); padding: 22px 22px 24px; }
+.send-dialog h2 { margin-bottom: 0; }
+.send-dialog .send-list { min-height: 0; margin: 8px -8px 0; padding: 4px 8px 8px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c39f6e transparent; }
+.send-dialog .clay-actions { margin-top: 14px; }
+.send-dialog .clay-row-end { width: 122px; }
+.clay-root .send-dialog .clay-row-end .clay-button { width: 100%; padding-inline: 6px; }

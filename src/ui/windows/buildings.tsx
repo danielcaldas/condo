@@ -1,37 +1,103 @@
-import { memo, useMemo } from 'react';
-import type { Id, Size } from '../../contracts/types.ts';
+import { memo, useMemo, useState } from 'react';
+import { ANGER } from '../../config/balance.ts';
+import type { GameState, Id, Size, Task } from '../../contracts/types.ts';
 import { formatMoney, t } from '../../copy/index.ts';
 import { isOverdue } from '../../rules/time.ts';
 import type { Face } from '../../town/view/recipe.ts';
 import { frontOf } from '../../town/view/scene.ts';
-import { Badge, EmptyState, List, ListRow, ProgressBar } from '../clay/index.ts';
-import { angerTone, buildingName } from '../format.ts';
+import { Badge, EmptyState, List, ListRow, ProgressBar, Tabs, type Tone } from '../clay/index.ts';
+import { angerTone, buildingName, taskName } from '../format.ts';
 import { useGame, useGameAccess } from '../game.tsx';
 import { BuildingPicture } from '../pictures/index.ts';
+import { inSeconds, isHanded, isSevere, urgency } from './taskFacts.ts';
 import type { WindowDef } from './types.ts';
+import { useStill } from './useStill.ts';
 import './buildings.css';
 
-/** An example of a long list that stays cheap: plain props in a memo row. */
-const Row = memo(({ id, name, size, front, feeCents, anger, open, late, onOpen }: {
-  id: Id; name: string; size: Size; front: Face; feeCents: number; anger: number; open: number; late: number; onOpen(id: Id): void;
-}) => (
+/** Worst first. From `severe` on it cannot wait. */
+const LEVELS = ['calm', 'todo', 'handled', 'late', 'severe', 'meeting'] as const;
+type Level = typeof LEVELS[number];
+const isUrgent = (level: Level) => level === 'severe' || level === 'meeting';
+
+/** What is most wrong with a building, in the one badge there is room for. */
+interface Trouble { level: Level; says: string; tone: Tone; late: boolean; meetingTick?: number }
+
+function troubleOf(state: GameState, tasks: readonly Task[], inOrder: (some: readonly Task[]) => Task[]): Trouble {
+  const { tick } = state;
+  const lateCount = tasks.filter((task) => isOverdue(task, tick)).length;
+  const late = lateCount > 0;
+  const meeting = tasks.find(({ kind }) => kind === 'meeting');
+  if (meeting) return { level: 'meeting', tone: 'bad', late, meetingTick: meeting.dueTick, says: t('ui.buildings.meeting', { seconds: inSeconds(meeting.dueTick - tick) }) };
+  const severe = inOrder(tasks.filter(isSevere));
+  const waiting = severe.find((task) => !isHanded(state, task));
+  if (waiting) return { level: 'severe', tone: 'bad', late, says: taskName(waiting) };
+  if (late) return { level: 'late', tone: 'bad', late, says: t('ui.buildings.late', { count: lateCount }) };
+  if (severe[0]) return { level: 'handled', tone: 'warning', late, says: t('ui.buildings.handled', { issue: taskName(severe[0]) }) };
+  if (tasks.length) return { level: 'todo', tone: 'neutral', late, says: t('ui.buildings.tasks', { count: tasks.length }) };
+  return { level: 'calm', tone: 'good', late, says: t('ui.buildings.calm') };
+}
+
+function tasksByBuilding({ tasks }: GameState): Map<Id, Task[]> {
+  const all = new Map<Id, Task[]>();
+  for (const task of tasks) {
+    if (!task.buildingId) continue;
+    const some = all.get(task.buildingId);
+    if (some) some.push(task);
+    else all.set(task.buildingId, [task]);
+  }
+  return all;
+}
+
+/** Buildings with something that cannot wait and that nobody is on. */
+function urgentCount(state: GameState): number {
+  const urgent = new Set<Id>();
+  for (const task of state.tasks) {
+    if (task.kind === 'meeting' || (isSevere(task) && !isHanded(state, task))) urgent.add(task.buildingId!);
+  }
+  return urgent.size;
+}
+
+interface RowProps {
+  id: Id; name: string; size: Size; front: Face; feeCents: number; anger: number; says: string; tone: Tone;
+}
+
+/** Plain props in a memo row keep a long list cheap. */
+const Row = memo(({ id, name, size, front, feeCents, anger, says, tone, gone, onOpen }: RowProps & { gone: boolean; onOpen(id: Id): void }) => (
   <ListRow
-    picture={<BuildingPicture id={id} size={size} front={front} />} title={name} onSelect={() => onOpen(id)}
+    picture={<BuildingPicture id={id} size={size} front={front} width={44} height={56} />} title={name}
+    {...(gone ? {} : { onSelect: () => onOpen(id) })}
     detail={(
       <>
-        {t(`ui.size.${size}`)}, {t('ui.perWeek', { amount: formatMoney(feeCents) })}
-        <span>{t('ui.buildings.anger', { anger })}</span>
-        <ProgressBar label={t('ui.building.anger')} value={anger} tone={angerTone(anger)} />
+        <Badge tone={gone ? 'neutral' : tone}>{gone ? t('ui.buildings.gone') : says}</Badge>
+        <span className="anger"><span>{t('ui.buildings.anger', { anger })}</span><ProgressBar label={t('ui.building.anger')} value={anger} max={ANGER.max} tone={angerTone(anger)} /></span>
+        <span className="fee">{t(`ui.size.${size}`)}, {t('ui.perWeek', { amount: formatMoney(feeCents) })}</span>
       </>
     )}
-    end={late ? <Badge tone="bad">{t('ui.buildings.late', { count: late })}</Badge>
-      : <Badge>{t('ui.buildings.tasks', { count: open })}</Badge>}
   />
 ));
 
+function Rows({ all }: { all: readonly RowProps[] }) {
+  const { openBuilding } = useGameAccess();
+  const { rows, still } = useStill(all);
+  const now = new Map(all.map((row) => [row.id, row]));
+  return (
+    <div {...still}>
+      {rows.length > 0 ? (
+        <List label={t('ui.buildings.title')}>
+          {rows.map((row) => <Row key={row.id} {...now.get(row.id) ?? row} gone={!now.has(row.id)} onOpen={openBuilding} />)}
+        </List>
+      ) : <EmptyState icon="buildings" title={t('ui.buildings.none')}>{t('ui.buildings.noneDetail')}</EmptyState>}
+    </div>
+  );
+}
+
+type Choice = 'all' | 'urgent' | 'late';
+/** Fewer are seen at once. */
+const TABS_FROM = 7;
+
 function Content() {
   const state = useGame();
-  const { openBuilding } = useGameAccess();
+  const [chosen, setChosen] = useState<Choice>('all');
   const { districts } = state.town;
   // Lots never change; there are only more of them when a district opens.
   const fronts = useMemo(
@@ -42,29 +108,37 @@ function Content() {
     return <EmptyState icon="buildings" title={t('ui.buildings.empty')}>{t('ui.buildings.emptyDetail')}</EmptyState>;
   }
 
-  const open = new Map<Id, number>();
-  const late = new Map<Id, number>();
-  for (const task of state.tasks) {
-    if (!task.buildingId) continue;
-    open.set(task.buildingId, (open.get(task.buildingId) ?? 0) + 1);
-    if (isOverdue(task, state.tick)) late.set(task.buildingId, (late.get(task.buildingId) ?? 0) + 1);
-  }
-  // Angriest first. Anger moves once a day, so rows do not jump about under the pointer.
+  const tasks = tasksByBuilding(state);
+  const inOrder = urgency(state);
+  const all = state.buildings
+    .map((building) => ({ building, trouble: troubleOf(state, tasks.get(building.id) ?? [], inOrder) }))
+    .sort((a, b) => LEVELS.indexOf(b.trouble.level) - LEVELS.indexOf(a.trouble.level)
+      || (a.trouble.meetingTick ?? 0) - (b.trouble.meetingTick ?? 0) || b.building.anger - a.building.anger);
+  const tabbed = all.length >= TABS_FROM;
+  const lists = {
+    all, urgent: all.filter(({ trouble }) => isUrgent(trouble.level)), late: all.filter(({ trouble }) => trouble.late),
+  };
+  const list = (
+    <Rows
+      key={chosen}
+      all={lists[tabbed ? chosen : 'all'].map(({ building, trouble: { says, tone } }) => ({
+        id: building.id, name: buildingName(building), size: building.size, front: fronts.get(building.lotId)!,
+        feeCents: building.weeklyFeeCents, anger: building.anger, says, tone,
+      }))}
+    />
+  );
+  if (!tabbed) return list;
   return (
-    <List label={t('ui.buildings.title')}>
-      {state.buildings.toSorted((a, b) => b.anger - a.anger).map((building) => (
-        <Row
-          key={building.id} id={building.id} name={buildingName(building)} size={building.size}
-          front={fronts.get(building.lotId)!}
-          feeCents={building.weeklyFeeCents} anger={building.anger}
-          open={open.get(building.id) ?? 0} late={late.get(building.id) ?? 0} onOpen={openBuilding}
-        />
-      ))}
-    </List>
+    <Tabs
+      label={t('ui.buildings.title')} chosen={chosen} onChoose={setChosen}
+      tabs={(['all', 'urgent', 'late'] as const).map((id) => ({ id, label: t(`ui.buildings.tab.${id}`), count: lists[id].length }))}
+    >
+      {list}
+    </Tabs>
   );
 }
 
 export const buildings: WindowDef = {
   id: 'buildings', title: 'ui.buildings.title', icon: 'buildings', roof: 'terracotta',
-  width: 480, height: 640, start: { x: 0, y: 0 }, Content,
+  width: 520, height: 640, start: { x: 0, y: 0 }, Content, count: urgentCount,
 };

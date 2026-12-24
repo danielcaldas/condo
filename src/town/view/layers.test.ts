@@ -1,7 +1,7 @@
 import { Container, Rectangle, Sprite, Texture, TextureSource } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import { generateDistrict } from '../generator.ts';
-import frames from './atlas/clay.json' with { type: 'json' };
+import { frames } from './parts.ts';
 import type { Box } from './camera.ts';
 import { project } from './iso.ts';
 import { createLayers } from './layers.ts';

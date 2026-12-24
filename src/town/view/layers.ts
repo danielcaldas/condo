@@ -19,10 +19,9 @@
 // within a frame. Leave the container's own x, y and zIndex alone; anything inside it is the caller's,
 // who then has to ask for a drawing as well.
 import { Container } from 'pixi.js';
-import frames from './atlas/clay.json' with { type: 'json' };
 import type { Box } from './camera.ts';
 import { unproject } from './iso.ts';
-import type { Piece } from './parts.ts';
+import { frames, type Piece } from './parts.ts';
 import type { Scene } from './scene.ts';
 import { sprite, type Art } from './sprites.ts';
 
@@ -36,6 +35,8 @@ interface Spot {
   x: number;
   y: number;
   depth: number;
+  /** How far up it reaches. */
+  up: number;
   /** It is in view, and in its lane. */
   shown: boolean;
 }
@@ -67,9 +68,9 @@ export interface TownLayers {
   remove(placed: Placed): void;
   /**
    * A place among the standing things for something up to a tile wide and two high, shown once it is
-   * moved somewhere. See the top of this file.
+   * moved somewhere. See the top of this file. `up` is for what is taller: world pixels from the ground.
    */
-  stand(thing: Container): Standing;
+  stand(thing: Container, up?: number): Standing;
   /** Skips every chunk, and all that stands, outside the box. Returns whether that changed what is drawn. */
   show(box: Box): boolean;
 }
@@ -113,8 +114,8 @@ export function createLayers(art: Art): TownLayers {
 
   /** Puts a thing where it belongs, or out of the scene when that is off screen. Returns whether it shows. */
   const place = (spot: Spot): boolean => {
-    const { thing, x, y, depth } = spot;
-    const seen = x - REACH.side < view.right && view.left < x + REACH.side && y - REACH.up < view.bottom && view.top < y + REACH.down;
+    const { thing, x, y, depth, up } = spot;
+    const seen = x - REACH.side < view.right && view.left < x + REACH.side && y - up < view.bottom && view.top < y + REACH.down;
     if (seen) {
       const lane = laneOf(depth);
       thing.position.set(x, y);
@@ -157,8 +158,8 @@ export function createLayers(art: Art): TownLayers {
     remove({ sprites }) {
       for (const made of sprites) made.destroy({ children: true });
     },
-    stand(thing) {
-      const spot: Spot = { thing, x: NaN, y: NaN, depth: NaN, shown: false };
+    stand(thing, up = REACH.up) {
+      const spot: Spot = { thing, x: NaN, y: NaN, depth: NaN, up, shown: false };
       return {
         move(x, y, depth) {
           if (x === spot.x && y === spot.y && depth === spot.depth) return false;

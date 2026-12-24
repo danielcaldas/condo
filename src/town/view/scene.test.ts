@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TOWN } from '../../config/balance.ts';
 import type { Building, DistrictType, Lot, Size, Tile } from '../../contracts/types.ts';
 import { generateDistrict } from '../generator.ts';
-import frames from './atlas/clay.json' with { type: 'json' };
+import { frames } from './parts.ts';
 import { depthAt } from './depth.ts';
 import { project, tileAt, unproject } from './iso.ts';
 import type { PartName } from './parts.ts';

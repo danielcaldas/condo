@@ -1,6 +1,6 @@
 // The town map the game shows: the clay scene, a camera, picking and lot markers.
 //
-// Order of a frame: size, town, camera, hover, markers, drawing. Nothing is drawn when nothing changed,
+// Order of a frame: size, town, camera, trouble, hover, markers, drawing. Nothing is drawn when nothing changed,
 // so whatever adds movement to the map must say so by setting `stale`. See layers.ts for things that move.
 import { Container, WebGLRenderer, type Sprite } from 'pixi.js';
 import type { GameState, Id, Lot, Tile } from '../../contracts/types.ts';
@@ -13,8 +13,9 @@ import { createLayers, type Placed } from './layers.ts';
 import { createMarkers } from './markers.ts';
 import { createMotion, type Motion } from './motion.ts';
 import { buildingTarget, frontFirst, lotTarget, pickAt, type Target } from './picking.ts';
-import { comparePlans, landParts, lotParts, type SceneParts } from './scene.ts';
+import { comparePlans, frontOf, landParts, lotParts, type SceneParts } from './scene.ts';
 import { glowOf, loadArt, type Art } from './sprites.ts';
+import { createTrouble } from './trouble/trouble.ts';
 import { watchTown } from './watch.ts';
 
 /** The colour of the lawn, for the country beyond the meadow. */
@@ -60,6 +61,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
 
   const layers = createLayers(art);
   const markers = createMarkers(layers);
+  const trouble = createTrouble(layers, art);
   const stage = new Container({ children: [layers.world] });
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const townChange = watchTown();
@@ -114,8 +116,12 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
     stale = true;
   };
 
-  const pick = (point: Point): Target | null =>
-    motion && pickAt(toWorld(motion.camera, size, point), motion.camera.zoom, targets);
+  const pick = (point: Point): Target | null => {
+    if (!motion) return null;
+    const { zoom } = motion.camera;
+    const at = toWorld(motion.camera, size, point);
+    return pickAt(at, zoom, targets, trouble.signAt(at, zoom));
+  };
 
   const brighten = (target: Target | null): void => {
     const over = (target && onLots.get(target.lotId)?.placed.thing) ?? null;
@@ -208,6 +214,13 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
         stale = true;
       }
 
+      trouble.read(state, now, change.lots, ({ lotId }) => {
+        const lot = lots.get(lotId);
+        const thing = onLots.get(lotId)?.placed.thing;
+        return lot && thing ? { thing, front: frontOf(lot) } : null;
+      });
+      if (trouble.update(now, camera.zoom, visibleBox(camera, size), reducedMotion.matches)) stale = true;
+
       if (canvas.style.cursor !== 'grabbing') watchPointer();
       if (markers.any) {
         markers.update(now, camera.zoom, reducedMotion.matches, hovered?.kind === 'lot' ? hovered.id : null);
@@ -234,6 +247,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       stopListening();
       canvas.removeEventListener('webglcontextrestored', redraw);
       markers.destroy();
+      trouble.destroy();
       stage.destroy({ children: true });
       renderer.destroy({ removeView: true });
       art.release();

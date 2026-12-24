@@ -31,14 +31,14 @@ it('says when the player has nothing to do, and offers nothing', () => {
 it('follows the player there and through the work', () => {
   const { begin, tick } = setUp();
   begin();
-  tick(14);
+  tick(11);
   expect(status()).toHaveTextContent('Cano a pingar');
   expect(status()).toHaveTextContent(buildingNames[0]!);
-  // 15 of the 30 ticks it takes to walk 12 tiles.
+  // 12 of the 24 ticks it takes to walk 12 tiles.
   expect(status()).toHaveTextContent('A caminho, mais 2 s');
   expect(within(status()).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
   expect(status()).toHaveTextContent('Ficas a meio do caminho.');
-  tick(16);
+  tick(13);
   expect(status()).toHaveTextContent('A trabalhar');
   expect(status()).toHaveTextContent(t('ui.player.loseNothing'));
   tick(44);

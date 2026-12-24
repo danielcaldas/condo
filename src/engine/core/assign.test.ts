@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Command, EngineModule, GameEvent } from '../../contracts/api.ts';
 import type { Department, GameState, IssueType, Worker } from '../../contracts/types.ts';
 import { createEngine } from '../engine.ts';
-import { at, completed, game, taskOf } from './fixture.ts';
+import { at, completed, game } from './fixture.ts';
 import { assignAndReturn } from './assign.ts';
 import { coreModule, workModule } from './index.ts';
 
@@ -241,7 +241,7 @@ describe('when workers are free', () => {
     run(10);
     expect(on(ana)).toBe(cleaning.id);
     run(90);
-    expect(taskOf({ tasks: [other] } as GameState, other.id)!.assignee).toBeNull();
+    expect(other.assignee).toBeNull();
     expect(on(ana)).toBe(bill.id);
   });
 
@@ -323,6 +323,32 @@ describe('walking back to a shop', () => {
     run(5);
     expect(ana.job).toBeNull();
     expect(ana.movement).toMatchObject({ elapsedTicks: 4 });
+  });
+
+  it('walks faster with the vehicle upgrade', () => {
+    const { state, worker, run } = setup();
+    state.vehicleLevel = 1;
+    const ana = worker(12);
+    run(1);
+    // 12 tiles at 5 a second.
+    expect(ana.movement).toMatchObject({ totalTicks: 24 });
+  });
+
+  it('uses a shop bought in the middle of the game, for walking back and for paperwork', () => {
+    const { state, task, worker, run } = setup();
+    state.shops = [{ id: 'first', lotId: 'shop-a' }];
+    const ana = worker(0, { departments: [] });
+    run(1);
+    state.shops.push({ id: 'second', lotId: 'shop-b' });
+
+    const bo = worker(33);
+    run(1);
+    expect(bo.movement!.route.path.at(-1)).toEqual(at(30));
+    task('bill', 5, { buildingId: null });
+    const cy = worker(33, { departments: OFFICE });
+    run(1);
+    expect(cy.movement!.route.path.at(-1)).toEqual(at(30));
+    expect(ana.movement).toBeNull();
   });
 
   it('never moves the player', () => {

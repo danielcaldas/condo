@@ -9,19 +9,24 @@ export interface ButtonProps {
   icon?: IconName;
   disabled?: boolean;
   title?: string | undefined;
+  /** Ids of the visible words that explain the button, above all why it cannot be used. */
+  describedBy?: string | undefined;
   /** Only when the visible text is not enough on its own. */
   label?: string | undefined;
 }
 
-/** Stays focusable while disabled, so the keyboard keeps its place and the title can say why. */
-export function Button({ children, onClick, tone = 'normal', small, icon, disabled = false, title, label }: ButtonProps) {
+/** Stays focusable while disabled, so the keyboard keeps its place and can say why. */
+export function Button({ children, onClick, tone = 'normal', small, icon, disabled = false, title, label, describedBy }: ButtonProps) {
   return (
     <button
       type="button"
       className={`clay-button ${tone}${small ? ' small' : ''}`}
       aria-disabled={disabled}
       aria-label={label}
+      aria-describedby={describedBy}
       title={title}
+      // A key held down is one press, not many.
+      onKeyDown={(event) => { if (event.repeat && event.key === 'Enter') event.preventDefault(); }}
       onClick={() => { if (!disabled) onClick(); }}
     >
       {icon && <Icon name={icon} size={small ? 18 : 22} />}

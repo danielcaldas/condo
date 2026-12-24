@@ -1,4 +1,5 @@
 import { type FC, useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
+import type { Id } from '../contracts/types.ts';
 import type { GameUiProps } from '../contracts/view.ts';
 import { ClayRoot, HideLayer } from './clay/index.ts';
 import { Computer } from './frame/Computer.tsx';
@@ -14,14 +15,18 @@ import type { WindowId } from './windows/types.ts';
 import './frame/frame.css';
 
 /** Everything drawn over the map. Empty areas let clicks through to it. */
-export const GameUi: FC<GameUiProps> = ({ store, focusOn, highlightLots, selectedBuildingId, onSelectBuilding }) => {
+export const GameUi: FC<GameUiProps> = ({
+  store, focusOn, highlightLots, selectedBuildingId, onSelectBuilding, onNewGame,
+}) => {
   const desktop = useDesk();
   const { openWindow, closeWindow: closeOnDesk } = desktop;
+  const [selectedWorkerId, selectWorker] = useState<Id | null>(null);
   const subscribe = useCallback((listener: () => void) => store.subscribe(listener), [store]);
 
   const closeWindow = useCallback((id: WindowId) => {
     closeOnDesk(id);
     if (id === 'building') onSelectBuilding(null);
+    if (id === 'workers') selectWorker(null);
   }, [closeOnDesk, onSelectBuilding]);
 
   const access = useMemo<GameAccess>(() => ({
@@ -31,10 +36,16 @@ export const GameUi: FC<GameUiProps> = ({ store, focusOn, highlightLots, selecte
     focusOn,
     highlightLots,
     selectedBuildingId,
+    selectedWorkerId,
+    selectWorker,
     openBuilding: (id) => (id === selectedBuildingId ? openWindow('building') : onSelectBuilding(id)),
     openWindow,
     closeWindow,
-  }), [store, subscribe, focusOn, highlightLots, selectedBuildingId, onSelectBuilding, openWindow, closeWindow]);
+    onNewGame,
+  }), [
+    store, subscribe, focusOn, highlightLots, selectedBuildingId, selectedWorkerId, onSelectBuilding, openWindow, closeWindow,
+    onNewGame,
+  ]);
 
   // The app owns the selection; the building window follows it.
   useEffect(() => {

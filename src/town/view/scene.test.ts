@@ -7,7 +7,7 @@ import { depthAt } from './depth.ts';
 import { project, tileAt, unproject } from './iso.ts';
 import type { PartName } from './parts.ts';
 import { buildingLook } from './recipe.ts';
-import { buildScene, type Scene, type Thing } from './scene.ts';
+import { buildScene, comparePlans, landParts, lotParts, type Scene, type SceneParts, type Thing } from './scene.ts';
 import { dressDistrict, dressMeadow, type Dressing } from './scenery.ts';
 import { roadMap } from './streets.ts';
 
@@ -344,5 +344,52 @@ describe('scene', () => {
       expect(pieces.map(({ part }): string => part)).toContain(`${building.size}-door-${side}`);
     }
     expect(Math.min(doors.l, doors.r)).toBeGreaterThan(3);
+  });
+});
+
+describe('what a change rebuilds', () => {
+  const signatures = (parts: SceneParts): Map<string, string> => new Map([...parts].map(([k, { signature }]) => [k, signature]));
+  const plan = (before: SceneParts, after: SceneParts) => comparePlans(signatures(before), after);
+  const built = lots.filter(({ kind }) => kind === 'building');
+
+  it('is nothing for the same town', () => {
+    expect(plan(landParts({ seed, districts }), landParts({ seed, districts }))).toEqual({ remove: [], build: [] });
+    expect(plan(lotParts({ districts, buildings, shops }), lotParts({ districts, buildings, shops }))).toEqual({ remove: [], build: [] });
+  });
+
+  it('is one lot for a new, a lost or a larger building, or a shop', () => {
+    const base = { districts, buildings, shops };
+    const added = { ...buildings[0]!, id: 'new', lotId: built[0]!.id };
+    const freeShop = lots.filter(({ kind }) => kind === 'shop')[1]!.id;
+    for (const [after, lot] of [
+      [{ ...base, buildings: [...buildings, added] }, built[0]!.id],
+      [{ ...base, buildings: buildings.slice(1) }, buildings[0]!.lotId],
+      [{ ...base, buildings: [{ ...buildings[0]!, size: buildings[0]!.size === 'L' ? 'S' as const : 'L' as const }, ...buildings.slice(1)] }, buildings[0]!.lotId],
+      [{ ...base, shops: [...shops, { id: 'shop2', lotId: freeShop }] }, freeShop],
+    ] as const) expect(plan(lotParts(base), lotParts(after))).toEqual({ remove: [lot], build: [lot] });
+  });
+
+  it('is the new land, the meadow it replaces and the roads it joins for a new district', () => {
+    const [first, second] = [districts[0]!, districts[1]!];
+    const { remove, build } = plan(landParts({ seed, districts: [first] }), landParts({ seed, districts: [first, second] }));
+    const oldTiles = remove.filter((k) => k.startsWith('tile'));
+    // District 1 lies to the east: only roads in column 23 gain a neighbour.
+    const joined = first.roads.filter(({ x }) => x === 23).map(({ x, y }) => `tile ${x},${y}`).sort();
+    expect(joined.length).toBeGreaterThan(0);
+    expect(oldTiles.sort()).toEqual(joined);
+    expect(remove.filter((k) => !k.startsWith('tile')).every((k) => k.startsWith('meadow'))).toBe(true);
+    expect(build.filter((k) => k.startsWith('tile'))).toHaveLength(24 * 24 - 27 + joined.length);
+  });
+
+  it('is every lot when another town has the same ids in other places', () => {
+    const empty = { buildings: [], shops: [] };
+    const { build } = plan(lotParts({ districts: [generateDistrict(1, 0)], ...empty }), lotParts({ districts: [generateDistrict(2, 0)], ...empty }));
+    expect(build.length).toBeGreaterThan(24);
+  });
+
+  it('is every garden of another seed', () => {
+    const other = [generateDistrict(1, 0)];
+    const { build } = plan(landParts({ seed, districts: [districts[0]!] }), landParts({ seed: 1, districts: other }));
+    expect(build.filter((k) => k.startsWith('tile'))).toHaveLength(24 * 24 - other[0]!.lots.length);
   });
 });

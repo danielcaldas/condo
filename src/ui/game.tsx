@@ -22,10 +22,14 @@ export interface GameAccess {
   focusOn(tile: Tile): void;
   highlightLots(ids: Id[]): void;
   selectedBuildingId: Id | null;
+  /** Whose details the workers' window shows; null for the whole team. */
+  selectedWorkerId: Id | null;
+  selectWorker(id: Id | null): void;
   /** Shows a building's window, bringing it to the front if it is already open. */
   openBuilding(id: Id): void;
   openWindow(id: WindowId): void;
   closeWindow(id: WindowId): void;
+  onNewGame(): void;
 }
 
 const GameContext = createContext<GameAccess | null>(null);

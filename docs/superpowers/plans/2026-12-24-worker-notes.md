@@ -58,3 +58,17 @@ Read this with the spec, the contracts and your own package. These are the coord
 ## Look
 
 - Polished clay, spec section 5, for the map and the windows. Reference images, for look and feel only, never to copy or commit: `/Users/danielcaldas/.o/artifacts/468/art-reference/1.png` and `2.png`. Our own first street: `/Users/danielcaldas/.o/artifacts/468/clay-street/street-1280.png`.
+
+## Windows
+
+- The frame, controls and pictures are ready: read `src/ui/clay/index.ts`, `src/ui/game.tsx`, `src/ui/windows/types.ts` and `src/ui/pictures/index.ts`, and open `/src/ui/dev/index.html` (options at the top of `src/ui/dev/main.tsx`; `?sheet` shows every control, `?pictures` the faces and buildings). Reuse them. A control that two windows would need goes in `src/ui/clay/`, small and in its own file.
+- The state is changed in place. Follow the header of `game.tsx`: `useGameValue` for one plain value, `useGame` for lists with `memo` rows and plain props.
+- Styles go in `windows/<name>.css`, every rule starting with `.<name>-window`. Tests go in `windows/<name>.test.tsx`.
+- Several people work at the same time. In `src/copy/pt-PT/ui.ts` touch only your own block; in shared files (`GameUi.tsx`, `clay.css`, `clay/index.ts`) keep a change as small as possible and name it in your report.
+- Windows never decide rules. Prices, times and chances come from `src/rules/`, limits from `balance.ts`, and the engine has the last word on a command.
+- A button that cannot be used now stays visible and says why, in words, reachable by keyboard and not by colour alone. Anything permanent or costly to undo asks for confirmation first.
+- The player acts in seconds, while the clock runs. Put what needs an answer now first, keep the usual action to one click, and never move a row under the pointer without need.
+- Copy is short, warm and a little dry, as in the existing texts. Jokes never hide a number or a consequence.
+- Everything works by keyboard, with visible focus and names for screen readers, at 1280 × 720, and with reduced motion.
+- Test through the real component and a store: what the player reads, and the exact command sent. Then look at it in Chrome in the `new`, `early`, `busy` and `huge` states, and keep `huge` smooth: 200 buildings, 100 workers, 1,500 tasks. Close the browser and servers you started.
+- Save screenshots in `/Users/danielcaldas/.o/artifacts/468/windows/`, named after the window.

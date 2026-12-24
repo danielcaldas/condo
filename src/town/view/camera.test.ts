@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { randomFrom } from '../../rules/random.ts';
 import { generateDistrict } from '../generator.ts';
-import { cameraLimits, cameraShowing, toView, toWorld, visibleBox, zoomAround } from './camera.ts';
+import { cameraLimits, cameraShowing, roomIn, toView, toWorld, visibleBox, zoomAround } from './camera.ts';
 import { project, unproject } from './iso.ts';
 
 const view = { width: 1280, height: 720 };
@@ -36,18 +36,18 @@ describe('a camera that shows several places', () => {
 
   it('puts them in the middle of the free part, as close as they fit with room around', () => {
     // The free part has 700 by 280 for the points: 50 aside, 84 above and 36 below are kept.
-    const wide = cameraShowing([{ x: 1000, y: 0 }, { x: 4500, y: 700 }], view, free);
+    const wide = cameraShowing([{ x: 1000, y: 0 }, { x: 4500, y: 700 }], view, roomIn(free));
     expect(wide.zoom).toBeCloseTo(0.2, 9);
     expect(toView(wide, view, { x: 1000, y: 0 })).toEqual({ x: expect.closeTo(450, 6), y: expect.closeTo(254, 6) });
     expect(toView(wide, view, { x: 4500, y: 700 })).toEqual({ x: expect.closeTo(1150, 6), y: expect.closeTo(394, 6) });
-    const tall = cameraShowing([{ x: 0, y: 100 }, { x: 0, y: 1500 }, { x: 0, y: 700 }], view, free);
+    const tall = cameraShowing([{ x: 0, y: 100 }, { x: 0, y: 1500 }, { x: 0, y: 700 }], view, roomIn(free));
     expect(tall.zoom).toBeCloseTo(0.2, 9);
     expect(toView(tall, view, { x: 0, y: 100 }).y).toBeCloseTo(184, 6);
     expect(toView(tall, view, { x: 0, y: 1500 }).y).toBeCloseTo(464, 6);
   });
 
   it('comes no closer than the street for one place', () => {
-    const camera = cameraShowing([{ x: 500, y: 600 }], view, free);
+    const camera = cameraShowing([{ x: 500, y: 600 }], view, roomIn(free));
     expect(camera.zoom).toBe(0.45);
     expect(toView(camera, view, { x: 500, y: 600 })).toEqual({ x: expect.closeTo(800, 6), y: expect.closeTo(324, 6) });
   });
@@ -114,11 +114,11 @@ describe('camera limits', () => {
   });
 
   it('let the first shop lots of any town show in the free part, pins included', () => {
-    const free = { left: 420, top: 90, right: 1270, bottom: 520 };
+    const room = roomIn({ left: 420, top: 90, right: 1270, bottom: 520 });
     for (let seed = 1; seed <= 200; seed += 1) {
       const district = generateDistrict(seed, 0);
       const lots = district.lots.filter(({ kind }) => kind === 'shop').map(({ tile: { x, y } }) => project(x + 0.5, y + 0.5));
-      const camera = cameraLimits(view, 2, [district], free).settle(cameraShowing(lots, view, free));
+      const camera = cameraLimits(view, 2, [district], room).settle(cameraShowing(lots, view, room));
       for (const lot of lots) {
         const { x, y } = toView(camera, view, lot);
         expect(x > 420 && x < 1270 && y - 76 > 90 && y < 520, `seed ${seed}`).toBe(true);

@@ -6,7 +6,7 @@ import { Container, WebGLRenderer, type Sprite } from 'pixi.js';
 import type { GameState, Id, Lot, Tile } from '../../contracts/types.ts';
 import type { Box, CreateTownView, TownView, TownViewOptions } from '../../contracts/view.ts';
 import { t } from '../../copy/index.ts';
-import { cameraLimits, cameraShowing, STREET_ZOOM, toView, toWorld, visibleBox, type Camera } from './camera.ts';
+import { cameraLimits, cameraShowing, roomIn, STREET_ZOOM, toView, toWorld, visibleBox, type Camera } from './camera.ts';
 import { listenToMap } from './input.ts';
 import { project, type Point } from './iso.ts';
 import { createLayers, type Placed } from './layers.ts';
@@ -82,9 +82,9 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   let motion: Motion | null = null;
   let stopListening = (): void => {};
   /** Asked for since the last frame. It waits for the next one, which may bring the town it is in. */
-  let asked: { tiles: readonly Tile[]; free: Box | null } | null = null;
-  /** What nothing covered when places were framed. The camera may use the edge of the town behind the rest. */
-  let free: Box | null = null;
+  let asked: { tiles: readonly Tile[]; room: Box | null } | null = null;
+  /** Where places were framed. Until the player moves on, only this part has to stay within the town. */
+  let room: Box | null = null;
 
   let pointer: Point | null = null;
   let hovered: Target | null = null;
@@ -140,11 +140,11 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   };
 
   /** Back to the usual limits as soon as that moves nothing. */
-  const forgetFree = (state: GameState, { camera }: Motion): void => {
+  const forgetRoom = (state: GameState, { camera }: Motion): void => {
     const usual = cameraLimits(size, pixelRatio, state.town.districts);
     const { x, y, zoom } = usual.settle(camera);
     if (Math.abs(x - camera.x) + Math.abs(y - camera.y) > 1e-6 || zoom !== camera.zoom) return;
-    free = null;
+    room = null;
     motion!.setLimits(usual);
   };
 
@@ -155,7 +155,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   };
 
   const start = (state: GameState): Motion => {
-    const made = createMotion(firstCamera(state), cameraLimits(size, pixelRatio, state.town.districts, free ?? undefined));
+    const made = createMotion(firstCamera(state), cameraLimits(size, pixelRatio, state.town.districts, room ?? undefined));
     stopListening = listenToMap(canvas, made, {
       click(point) {
         const target = pick(point);
@@ -200,21 +200,21 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
         retarget();
       }
 
-      if (asked?.free) free = asked.free;
-      if (motion && (newSize || change.land || asked?.free)) {
-        motion.setLimits(cameraLimits(size, pixelRatio, state.town.districts, free ?? undefined));
+      if (asked?.room) room = asked.room;
+      if (motion && (newSize || change.land || asked?.room)) {
+        motion.setLimits(cameraLimits(size, pixelRatio, state.town.districts, room ?? undefined));
       }
       motion ??= start(state);
       motion.setStill(reducedMotion.matches);
       const places = asked?.tiles.map(middleOf) ?? [];
-      const framed = asked?.free ? cameraShowing(places, size, asked.free) : null;
+      const framed = asked?.room ? cameraShowing(places, size, asked.room) : null;
       // A new town, also that of a new company, is shown at once: there is nothing to glide over.
       if (change.town) motion.jump(framed ?? (places[0] ? { ...places[0], zoom: STREET_ZOOM } : firstCamera(state)));
       else if (framed) motion.show(framed);
       else if (places[0]) motion.focus(places[0]);
       asked = null;
       const moved = motion.step(passed);
-      if (free && !moved) forgetFree(state, motion);
+      if (room && !moved) forgetRoom(state, motion);
       const { camera } = motion;
       if (moved || newSize || change.lots) {
         const { world } = layers;
@@ -243,10 +243,10 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       retarget();
     },
     focusOn(tile) {
-      asked = { tiles: [tile], free: null };
+      asked = { tiles: [tile], room: null };
     },
     frame(tiles, free) {
-      if (tiles.length > 0) asked = { tiles, free };
+      if (tiles.length > 0) asked = { tiles, room: roomIn(free) };
     },
     boxOf(buildingId) {
       const outline = motion && buildingTargets.find(({ id }) => id === buildingId)?.outline;

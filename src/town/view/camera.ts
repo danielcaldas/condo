@@ -43,13 +43,17 @@ export function zoomAround(camera: Camera, view: View, point: Point, zoom: numbe
   };
 }
 
-/** The closest camera, up to the street, that shows all of these world points inside `free`, a part of the view. */
-export function cameraShowing(points: readonly Point[], view: View, free: Box): Camera {
-  const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
-  const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const room = {
+/** Where the middle of a framed place may be, for all of it to show in `free`. */
+export function roomIn(free: Box): Box {
+  return {
     left: free.left + AROUND.side, right: free.right - AROUND.side, top: free.top + AROUND.top, bottom: free.bottom - AROUND.bottom,
   };
+}
+
+/** The closest camera, up to the street, that shows all of these world points inside `room`, a part of the view. */
+export function cameraShowing(points: readonly Point[], view: View, room: Box): Camera {
+  const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
+  const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   // The 1s keep a single point, or no room at all, from dividing by zero or turning the map around.
   const zoom = Math.min(
     STREET_ZOOM,

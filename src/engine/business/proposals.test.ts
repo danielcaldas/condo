@@ -35,11 +35,11 @@ function sample(made: ReturnType<typeof company>, count: number): Proposal[] {
 }
 
 describe('request arrival', () => {
-  // One per 5 days x (0.5 + reputation / 100), so over 3,000 days: 300, 600 and 900.
+  // One per 5 days x (0.1 + reputation / 100), so over 3,000 days: 60, 360 and 660.
   it.each([
-    { reputation: 0, expected: 300, tolerance: 45 },
-    { reputation: 50, expected: 600, tolerance: 65 },
-    { reputation: 100, expected: 900, tolerance: 80 },
+    { reputation: 0, expected: 60, tolerance: 20 },
+    { reputation: 50, expected: 360, tolerance: 50 },
+    { reputation: 100, expected: 660, tolerance: 67 },
   ])('arrives about $expected times in 3,000 days at reputation $reputation', ({ reputation, expected, tolerance }) => {
     const { state, send } = company(3);
     state.reputation = reputation;
@@ -157,9 +157,9 @@ describe('request arrival', () => {
   }, 30_000);
 
   // Old quarter, 25 tiles from the shop, at 2 euros a second, rounded to 5 euros:
-  //   S: 49.506 s of work + 0.75 x 25 = 68.256 s, x 1.0 = 136.51, so 135 euros.
-  //   M: 15 + 16 + 40 + 1.8 x 12.849 = 94.128 s, + 0.95 x 25 = 117.878 s, x 1.1 = 259.33, so 260 euros.
-  //   L: 20 + 32 + 80 + 3 x 13.568 = 172.705 s, + 1.25 x 25 = 203.955 s, x 1.2 = 489.49, so 490 euros.
+  //   S: 36.054 s of work + 0.54 x 25 = 49.554 s, x 1.0 = 99.11, so 100 euros.
+  //   M: 15 + 16 + 40 + 3 x 12.849 = 109.547 s, + 1 x 25 = 134.547 s, x 1.1 = 296.00, so 295 euros.
+  //   L: 20 + 32 + 80 + 6 x 13.568 = 213.410 s, + 1.6 x 25 = 253.410 s, x 1.2 = 608.18, so 610 euros.
   it('prices each size and sets its office time', () => {
     const made = company(1);
     const { state } = made;
@@ -180,9 +180,9 @@ describe('request arrival', () => {
       state.tasks = [];
     }
     expect(seen).toEqual({
-      S: { seconds: 10, suggested: 13_500 },
-      M: { seconds: 20, suggested: 26_000 },
-      L: { seconds: 35, suggested: 49_000 },
+      S: { seconds: 10, suggested: 10_000 },
+      M: { seconds: 20, suggested: 29_500 },
+      L: { seconds: 35, suggested: 61_000 },
     });
   });
 
@@ -256,9 +256,9 @@ describe('request arrival', () => {
       const distances = lotsOf(state, 'shop').map((shop) => roadDistance(state.town, access, shop.access));
       const nearest = Math.min(...distances);
       if (distances[0]! > nearest) farFromFirst += 1;
-      // Small, old quarter: 49.506 s of work a week and 3 trips at 4 tiles a second, at 2 euros a
+      // Small, old quarter: 36.054 s of work a week and 2.7 trips at 5 tiles a second, at 2 euros a
       // second, rounded to 5 euros.
-      const fee = Math.round(200 * (49.506 + 0.75 * nearest) / 500) * 500;
+      const fee = Math.round(200 * (36.054 + 0.54 * nearest) / 500) * 500;
       const { management, cleaning, maintenance, others } = proposal.suggested;
       expect(management + cleaning + maintenance + others).toBe(fee);
       expect(proposal.lines).toEqual(proposal.suggested);

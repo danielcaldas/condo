@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Building, GameState } from '../../contracts/types.ts';
 import type { TownView } from '../../contracts/view.ts';
 import { createBaseState } from '../../engine/helpers.ts';
+import { makeIssue } from '../../testing/make.ts';
 import { generateDistrict } from '../generator.ts';
+import { signHeight } from './trouble/staging.ts';
 
 const fake = vi.hoisted(() => ({
   renderers: [] as { canvas: HTMLCanvasElement; world: Container | null; draws: number; destroyed: number; sizes: number[][] }[],
@@ -47,7 +49,7 @@ vi.mock('./sprites.ts', async (original) => ({
   },
 }));
 const { createTownView } = await import('./view.ts');
-const { project } = await import('./iso.ts');
+const { HEIGHT_UNIT, project } = await import('./iso.ts');
 
 const seed = 7;
 const makeState = (from = seed): GameState => {
@@ -149,6 +151,75 @@ describe('the town view', { timeout: 20_000 }, () => {
     expect(last().draws).toBe(3);
   });
 
+  it('draws trouble while it lasts, and rests again after', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    frames(view, state, 5);
+    const calm = images().length;
+    state.tasks.push(makeIssue({ id: 'fire', issue: 'fire', buildingId: 'home', dueTick: state.tick + 100 }));
+    frames(view, state, 6);
+    expect(images().length).toBeGreaterThan(calm);
+    state.tasks.length = 0;
+    frames(view, state, 6);
+    expect(images().length).toBe(calm);
+    const { draws } = last();
+    frames(view, state, 60);
+    expect(last().draws).toBe(draws);
+  });
+
+  it('builds and draws the whole town in the frames after the first, and then rests', async () => {
+    const state = makeState();
+    const whole = await createTownView(host, options);
+    frames(whole, state, 3);
+    const all = images().length;
+    whole.destroy();
+
+    // Now building takes time: two milliseconds for each look at the clock.
+    vi.spyOn(performance, 'now').mockImplementation(() => time += 2);
+    const view = await createTownView(host, options);
+    frames(view, state);
+    expect(images().length).toBeLessThan(all);
+    for (let i = 0; i < 2_000 && images().length < all; i += 1) {
+      const [{ draws }, before] = [last(), images().length];
+      frames(view, state);
+      expect([images().length > before, last().draws]).toEqual([true, draws + 1]);
+    }
+    expect(images().length).toBe(all);
+    frames(view, state, 5);
+    const { draws } = last();
+    frames(view, state, 50);
+    expect(last().draws).toBe(draws);
+  });
+
+  it('takes the sign away in the very frame in which the building goes', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    state.phase = 'running';
+    state.tasks.push(makeIssue({ id: 'light', issue: 'powerFailure', buildingId: 'home', dueTick: state.tick + 100 }));
+    const signs = () => (last().world!.children.at(-1) as Container).children.filter(({ zIndex }) => zIndex < 0);
+    frames(view, state, 2);
+    expect(signs()).toHaveLength(1);
+    state.buildings.pop();
+    frames(view, state);
+    expect(signs()).toEqual([]);
+  });
+
+  it('selects a building by the sign above its roof', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    state.tasks.push(makeIssue({ id: 'light', issue: 'deadLight', buildingId: 'home', dueTick: state.tick + 100 }));
+    frames(view, state);
+    const lot = state.town.districts[0]!.lots.find(({ id }) => id === state.buildings[0]!.lotId)!;
+    const roof = onScreen(lot.tile, signHeight(state.buildings[0]!) / HEIGHT_UNIT);
+    const sign = { clientX: roof.clientX, clientY: roof.clientY - 44 };
+    click(sign);
+    expect(picked).toEqual(['building home']);
+    state.tasks.length = 0;
+    frames(view, state, 6);
+    click(sign);
+    expect(picked).toEqual(['building home']);
+  });
+
   it('draws every frame while somebody moves, and rests with a paused game', async () => {
     reduced = true;
     const view = await createTownView(host, options);
@@ -173,6 +244,30 @@ describe('the town view', { timeout: 20_000 }, () => {
     frames(view, state, 20);
     expect(last().draws).toBe(draws);
     view.destroy();
+  });
+
+  it('draws the steps of people 20 times a second from far away', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    // All 26 districts, so that the whole town is a long way off.
+    for (let i = 1; i < 26; i += 1) state.town.districts.push(generateDistrict(seed, i));
+    const { x, y } = state.player.pos;
+    const beside = state.town.districts[0]!.roads.find((tile) => Math.abs(tile.x - x) + Math.abs(tile.y - y) === 1)!;
+    Object.assign(state, { paused: false, phase: 'running' });
+    frames(view, state);
+    for (let i = 0; i < 20; i += 1) zoomOut();
+    frames(view, state, 100);
+    expect(last().world!.scale.x).toBeLessThan(0.13);
+    state.player.movement = { route: { path: [{ x, y }, beside], teleportAfter: null, distance: 1 }, elapsedTicks: 0, totalTicks: 20 };
+    const before = last().draws;
+    // One second.
+    for (let i = 0; i < 10; i += 1) {
+      state.tick += 1;
+      state.player.movement.elapsedTicks += 1;
+      frames(view, state, 5);
+    }
+    expect(last().draws - before).toBeGreaterThan(12);
+    expect(last().draws - before).toBeLessThanOrEqual(21);
   });
 
   it('selects a building or a marked lot on a click, and nothing else', async () => {

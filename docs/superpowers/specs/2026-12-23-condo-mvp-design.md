@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-23
 - **Status:** approved by Daniel on 2026-12-23
-- **Sources:** meeting docs `2026-12-23-21-56-meeting.md` and `2026-12-23-22-09-game-mechanics-high-level-deets.md` in `~/.o/meetings/`, the AdVenture Capitalist reference, and the design Q&A
+- **Sources:** the owner's design notes (private), the AdVenture Capitalist reference, and the design Q&A
 
 All numbers are starting values from arithmetic, not from simulation or playtesting. They live in one config file and package 7 tunes them.
 

@@ -1,1 +1,14 @@
 /* Only for this window: start every rule with .buildings-window. */
+/* As wide as the window, however long a badge */
+.buildings-window .clay-list { grid-template-columns: minmax(0, 1fr); }
+.buildings-window .clay-badge { max-width: 226px; overflow: hidden; text-overflow: ellipsis; }
+/* Two lines: the name and what is wrong, then anger and contract */
+.buildings-window .clay-row { padding-block: 5px 7px; }
+.buildings-window .clay-row-text { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px 10px; }
+.buildings-window .clay-row-text > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.buildings-window :is(.clay-badge, .fee) { justify-self: end; }
+.buildings-window .clay-row-detail { display: contents; }
+.buildings-window .anger { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.buildings-window .anger > :first-child { width: 88px; }
+.buildings-window .clay-progress { min-width: 0; width: 74px; }
+.buildings-window .fee { font-size: 14px; }

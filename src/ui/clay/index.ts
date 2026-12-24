@@ -3,5 +3,7 @@ export { Badge, EmptyState, List, ListRow, ProgressBar, Stars, type Tone } from 
 export { Button, type ButtonProps } from './Button.tsx';
 export { ClayRoot, HideLayer } from './ClayRoot.tsx';
 export { ConfirmDialog } from './ConfirmDialog.tsx';
+export { Dialog } from './Dialog.tsx';
 export { Hint, Money, MoneyField, NumberField, type NumberFieldProps, Switch, type Tab, Tabs } from './controls.tsx';
 export { Icon, type IconName, iconNames } from './Icon.tsx';
+export { useKeptFocus } from './useKeptFocus.ts';

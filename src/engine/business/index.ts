@@ -1,8 +1,9 @@
 /**
- * The business module: shops, proposals, workers, money. Each file handles
+ * The business module: shops, proposals, workers, money and districts. Each file handles
  * its own commands and hooks.
  */
 import type { EngineModule } from '../../contracts/api.ts';
+import { openNextDistrict } from './districts.ts';
 import { refreshMarketplace } from './market.ts';
 import { payCommission, payday } from './payday.ts';
 import { proposalCommand, sendProposal, tickProposals } from './proposals.ts';
@@ -23,6 +24,7 @@ export const businessModule: EngineModule = {
     rollAbsences(ctx, day);
     chargeWeekend(ctx);
     refreshMarketplace(ctx, day);
+    openNextDistrict(ctx);
   },
   weekEnd: payday,
 };

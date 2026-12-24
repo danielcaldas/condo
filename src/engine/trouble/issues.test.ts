@@ -36,7 +36,7 @@ function expectShares(arrived: Task[], weights: Partial<Record<IssueType, number
 
 describe('issue arrivals', () => {
   it.each([
-    ['S', 1], ['M', 1.8], ['L', 3],
+    ['S', 0.7], ['M', 3], ['L', 6],
   ] as [Size, number][])('come to a %s building %f times a week', (size, perWeek) => {
     const play = game();
     addBuildings(play.state, 100, size);
@@ -51,10 +51,11 @@ describe('issue arrivals', () => {
     const play = game();
     const buildings = addBuildings(play.state, 4, 'S');
     const arrived = collectArrivals(play, 100 * WEEK);
+    // 70 each, give or take three standard deviations.
     for (const { id } of buildings) {
       const mine = arrived.filter((task) => task.buildingId === id).length;
-      expect(mine).toBeGreaterThan(70);
-      expect(mine).toBeLessThan(130);
+      expect(mine).toBeGreaterThan(45);
+      expect(mine).toBeLessThan(95);
     }
     expect(arrived.every((task) => task.kind === 'issue')).toBe(true);
   }, 30_000);
@@ -97,15 +98,15 @@ describe('issue arrivals', () => {
 
   it('leave out an open type, keeping the rate and the other weights', () => {
     const play = game();
-    // No features, so only the basic types, three times a week.
+    // No features, so only the basic types, six times a week.
     const buildings = addBuildings(play.state, 100, 'L', 'riverside', []);
     const open = buildings.map(({ id }) => fakeTask(play.state, { buildingId: id, issue: 'brokenGlass' }));
     const arrived = collectArrivals(play, 70_000, open);
     const { brokenGlass: _, ...others } = BASIC;
     expectShares(arrived, others);
-    // 100 buildings, 3 a week for 33 and a third weeks: the open type's share is not lost.
-    expect(arrived.length).toBeGreaterThan(9_600);
-    expect(arrived.length).toBeLessThan(10_400);
+    // 100 buildings, 6 a week for 33 and a third weeks: the open type's share is not lost.
+    expect(arrived.length).toBeGreaterThan(19_400);
+    expect(arrived.length).toBeLessThan(20_600);
   }, 30_000);
 
   it('have the work time and deadline of their type', () => {

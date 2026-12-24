@@ -174,8 +174,8 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
             selectedBuildingId={selected} onSelectBuilding={setSelected} onNewGame={onNewGame}
           />
           {tutorial && <Tutorial store={store} map={map} memory={tutorial} />}
-          {/* A map that is opened again has to be told as well. */}
-          <FirstLots key={mapStatus} store={store} map={map} />
+          {/* Again for a map that is opened anew, and when a notice comes or goes: there is another free part then. */}
+          <FirstLots key={`${mapStatus} ${trouble}`} store={store} map={map} />
           <ClayRoot>
             <div className="app-notices">
               {mapStatus === 'loading' && <p className="app-loading" role="status">{t('app.loading')}</p>}

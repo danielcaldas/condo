@@ -422,8 +422,8 @@ const startAgain = {
   'ui.startAgain.lose': 'Ficas sem isto tudo:',
   'ui.startAgain.forGood': 'E sem as melhorias, as carrinhas e a máquina do café. O jogo guardado é substituído e não há volta a dar.',
   'ui.startAgain.confirm': 'Começar do zero',
-  'ui.startAgain.homeless': 'Ficaste sem condomínios',
-  'ui.startAgain.homelessDetail': 'Só uma proposta aceite te traz outro, e isso pode demorar. Ou esperas, ou recomeças.',
+  'ui.startAgain.homeless': 'Sem condomínios',
+  'ui.startAgain.homelessDetail': 'Só uma proposta aceite te traz outro, e pode demorar.',
 };
 
 const shops = {

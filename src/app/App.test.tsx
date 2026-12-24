@@ -183,6 +183,15 @@ describe('the lots to choose from', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('get the room of a notice when it is closed', async () => {
+    layOut({ '.top-bar': [0, 0, 1_024, 80], '.first-shop': [40, 525, 940, 243], '.app-notice': [0, 90, 1_024, 110] });
+    const game = setUp({ blocked: true });
+    await game.mapComes();
+    expect(inFrame(game).free.top).toBe(200);
+    await game.user.click(screen.getByRole('button', { name: t('app.unsaved.close') }));
+    expect(inFrame(game).free.top).toBe(80);
+  });
+
   it('are framed again when the map was lost and is opened anew', async () => {
     const game = setUp();
     await game.mapComes();

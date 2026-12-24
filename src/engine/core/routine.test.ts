@@ -101,7 +101,7 @@ describe('cleaning', () => {
     const { dawn, buildings } = town(['S', 'M', 'L']);
     const tasks = dawn(8).filter((task) => task.kind === 'cleaning');
     expect(tasks.map((task) => [task.buildingId, task.baseSeconds]))
-      .toEqual([[buildings[0]!.id, 10], [buildings[1]!.id, 20], [buildings[2]!.id, 40]]);
+      .toEqual([[buildings[0]!.id, 7], [buildings[1]!.id, 20], [buildings[2]!.id, 40]]);
     expect(tasks[0]).toMatchObject({ department: 'cleaning', place: 'site', createdTick: 2400, dueTick: 3300 });
   });
 });
@@ -139,7 +139,7 @@ describe('several weeks without a jump', () => {
 });
 
 describe('emails', () => {
-  it('arrive at about 2, 4 and 8 a week by size, at any time', () => {
+  it('arrive at about 1, 4 and 8 a week by size, at any time', () => {
     const sizes = Array.from({ length: 30 }, (_, i) => (['S', 'M', 'L'] as const)[i % 3]!);
     const { state, buildings, engine } = town(sizes);
     const bySize = { S: 0, M: 0, L: 0 };
@@ -154,9 +154,9 @@ describe('emails', () => {
       }
       state.tasks = [];
     }
-    // 10 buildings of each size for 20 weeks: 400, 800 and 1600, give or take 10%.
-    expect(bySize.S).toBeGreaterThan(360);
-    expect(bySize.S).toBeLessThan(440);
+    // 10 buildings of each size for 20 weeks: 200, 800 and 1600, give or take 35 and 10%.
+    expect(bySize.S).toBeGreaterThan(165);
+    expect(bySize.S).toBeLessThan(235);
     expect(bySize.M).toBeGreaterThan(720);
     expect(bySize.M).toBeLessThan(880);
     expect(bySize.L).toBeGreaterThan(1440);

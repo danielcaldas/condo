@@ -116,9 +116,9 @@ describe('callInWeekend during the day itself', () => {
     send(call(id, day, true));
     expect(state.overtimeCents).toBe(2_700);
     // The next day starts: the day already owed is not owed again. After Sunday that is payday,
-    // which settles it once: 11,500 - 9,000 - 2,700 - 5,000.
+    // which settles it once: 8,500 - 9,000 - 2,700 - 5,000.
     const events = startDay(made, Math.floor(tick / 300) + 1);
-    if (day === 'sun') expect(events).toContainEqual({ type: 'payday', profitCents: -5_200 });
+    if (day === 'sun') expect(events).toContainEqual({ type: 'payday', profitCents: -8_200 });
     else expect(state.overtimeCents).toBe(2_700);
   });
 

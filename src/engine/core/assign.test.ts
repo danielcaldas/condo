@@ -206,9 +206,9 @@ describe('the order of choice', () => {
   it('measures from the tile reached by someone walking back', () => {
     const { task, worker, run } = setup();
     const ana = worker(12, { departments: [] });
-    // Walks back from mid (12) to shop-a (0): 30 ticks. After 25 of them they are at x = 2.
-    run(26);
-    expect(ana.movement).toMatchObject({ elapsedTicks: 25 });
+    // Walks back from mid (12) to shop-a (0): 24 ticks. After 20 of them they are at x = 2.
+    run(21);
+    expect(ana.movement).toMatchObject({ elapsedTicks: 20 });
     task('cleaning', 10, { place: 'mid' });
     const near = task('cleaning', 10, { place: 'near' });
     ana.departments = CLEANING;
@@ -246,14 +246,14 @@ describe('several free workers', () => {
     expect([on(plumber), on(electrician)]).toEqual([null, outage.id]);
   });
 
-  // The beginner is at the door and works at half speed; the expert is 12 tiles (30 ticks) away and
-  // works at 1.25 times. 8 s: 160 ticks against 30 + 64. 2 s: 40 ticks against 30 + 16.
+  // The beginner is at the door and works at half speed; the expert is 13 tiles (26 ticks) away and
+  // works at 1.25 times. 8 s: 160 ticks against 26 + 64. 2 s: 40 ticks against 26 + 16.
   it.each<[number, 'beginner' | 'expert']>([[8, 'expert'], [2, 'beginner']])(
     'sends for a task of %i s whoever finishes it first: the %s', (seconds, expected) => {
       const { task, worker, run } = oneShop();
       const cleaning = task('cleaning', seconds);
       const beginner = worker(7, { departments: CLEANING, stars: BEGINNER });
-      const expert = worker(19, { departments: CLEANING, stars: EXPERT });
+      const expert = worker(20, { departments: CLEANING, stars: EXPERT });
       run(1);
       expect(cleaning.assignee).toBe({ beginner, expert }[expected].id);
     },
@@ -295,9 +295,9 @@ describe('several free workers', () => {
 
   it('times the work at arrival: someone who gets there on Saturday works at half speed', () => {
     const { state, task, worker, run } = oneShop();
-    // Friday ends at tick 1500. Ana is there in 18 ticks and then needs 200; Bo, who has no weekend
-    // penalty, is there in 33 and needs 100.
-    state.tick = 1_484;
+    // Friday ends at tick 1500. Ana is there in 14 ticks and then needs 200; Bo, who has no weekend
+    // penalty, is there in 26 and needs 100.
+    state.tick = 1_488;
     task('cleaning', 10);
     const weekend = { sat: true, sun: true };
     const ana = worker(0, { departments: CLEANING, weekend });
@@ -419,9 +419,9 @@ describe('when workers are free', () => {
     expect(ana.movement).toMatchObject({ elapsedTicks: 10 });
     const cleaning = task('cleaning', 10, { place: 'mid' });
     run(1);
-    // 11 of 30 ticks over 12 tiles: 4.4 tiles, so the trip starts again from x = 8.
+    // 11 of 24 ticks over 12 tiles: 5.5 tiles, so the trip starts again from x = 7.
     expect(on(ana)).toBe(cleaning.id);
-    expect(ana.movement!.route.path[0]).toEqual(at(8));
+    expect(ana.movement!.route.path[0]).toEqual(at(7));
   });
 
   it.each<[string, (state: GameState) => void]>([
@@ -440,7 +440,7 @@ describe('when workers are free', () => {
 });
 
 describe('walking back to a shop', () => {
-  it.each([[12, 0, 30], [16, 30, 35]])('walks from %i to the nearest shop at %i by road', (from, to, ticks) => {
+  it.each([[12, 0, 24], [16, 30, 28]])('walks from %i to the nearest shop at %i by road', (from, to, ticks) => {
     const { worker, run } = setup();
     const ana = worker(from);
     run(1);
@@ -465,7 +465,7 @@ describe('walking back to a shop', () => {
     run(100);
     expect(ana.movement).toBeNull();
     run(1);
-    expect(ana).toMatchObject({ job: null, movement: { elapsedTicks: 0, totalTicks: 18 } });
+    expect(ana).toMatchObject({ job: null, movement: { elapsedTicks: 0, totalTicks: 14 } });
   });
 
   it.each<[string, Partial<Worker>, number]>([
@@ -486,8 +486,8 @@ describe('walking back to a shop', () => {
     state.vehicleLevel = 1;
     const ana = worker(12);
     run(1);
-    // 12 tiles at 5 a second.
-    expect(ana.movement).toMatchObject({ totalTicks: 24 });
+    // 12 tiles at 6.25 a second.
+    expect(ana.movement).toMatchObject({ totalTicks: 19 });
   });
 
   it('uses a shop bought in the middle of the game, for walking back and for paperwork', () => {

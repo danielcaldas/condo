@@ -312,7 +312,7 @@ describe('a meeting opened in the middle of a tick', () => {
 });
 
 describe('getting to the meeting', () => {
-  // The building `near` is 7 tiles from the player: at 4 tiles per second that is 18 ticks.
+  // The building `near` is 7 tiles from the player: at 5 tiles per second that is 14 ticks.
   function setOut(tick: number) {
     const play = town([troubleModule]);
     const meeting = play.task('meeting', 0, { dueTick: 900 });
@@ -325,7 +325,7 @@ describe('getting to the meeting', () => {
   }
 
   it('counts an arrival in the due tick', () => {
-    const { play, building } = setOut(900 - 17);
+    const { play, building } = setOut(900 - 13);
     expect(play.state.meeting?.buildingId).toBe(building.id);
     // The tick of the arrival ran to its end, then the clock stopped.
     expect(play.state.tick).toBe(901);
@@ -333,7 +333,7 @@ describe('getting to the meeting', () => {
   });
 
   it('is too late one tick after', () => {
-    const { play, building, events } = setOut(900 - 16);
+    const { play, building, events } = setOut(900 - 12);
     expect(events).toContainEqual({ type: 'buildingLost', buildingId: building.id });
     expect(play.state.meeting).toBeNull();
     expect(play.state.player.job).toBeNull();

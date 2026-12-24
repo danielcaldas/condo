@@ -150,11 +150,19 @@ function supplyCut(state: GameState, building: Building, utility: 'power' | 'wat
   logLateness(state, building, task(state, building, 'issue', cutTick, { issue, blockedBy: bill.id }));
 }
 
-/** Called at the rollover where the logged anger reached 100. */
-function callMeeting(state: GameState, building: Building): void {
-  let total = 0;
-  const { day } = building.angerLog.find((entry) => (total += entry.amount) >= ANGER.meetingAt)!;
+/** Called at the rollover where the anger logged after that day reached 100. */
+function callMeeting(state: GameState, building: Building, afterDay = -1, anger: number = ANGER.min): void {
+  let total = anger;
+  const { day } = building.angerLog.find((entry) => entry.day > afterDay && (total += entry.amount) >= ANGER.meetingAt)!;
   task(state, building, 'meeting', days(day));
+}
+
+/**
+ * Owners whose supply was cut last Thursday had enough by Sunday. They met that day and were won
+ * over, but the bill is still unpaid: called again.
+ */
+function callSecondMeeting(state: GameState, building: Building): void {
+  callMeeting(state, building, thisMonday(state) - 1, MEETING.angerAfterWin);
 }
 
 /** A power failure and, in a building with a pump, the water failure it causes at once. */
@@ -178,7 +186,7 @@ function powerCut(state: GameState, building: Building, lateDays: number): void 
  */
 function wonMeeting(state: GameState, building: Building, heldTick: number): void {
   const today = dayOf(state.tick);
-  const finished = [['stuckElevator', today - 8], ['waterFailure', today - 6]] as const;
+  const finished = [['stuckElevator', today - 8], ['waterFailure', today - 4]] as const;
   for (const [issue, firstDay] of finished) {
     const taskId = newId(state, 'task');
     const amount = angerPerDay('issue', issue);
@@ -374,7 +382,7 @@ function busy(): GameState {
     contract(state, nearB[2]!, 'S'),
   ];
 
-  // Anger, building by building: 0, 0, 46, 78, 93, 42, 30 and a called meeting at 100.
+  // Anger, building by building: 0, 0, 46, 78, 93, 42, 50 and a called meeting at 100.
   const monday = thisMonday(state);
   const tuesday = monday + 1;
   scheduled(state, home, 'bill', monday, 'power');
@@ -393,7 +401,7 @@ function busy(): GameState {
   overdue(state, large, 'issue', 12, { issue: 'leakingPipe' });
   fresh(state, large, 'email');
 
-  overdue(state, big, 'issue', 5, { issue: 'elevatorCrash' });
+  overdue(state, big, 'issue', 3, { issue: 'elevatorCrash' });
   scheduled(state, big, 'bill', monday - 7);
   overdue(state, big, 'email', 2);
   const toClean = scheduled(state, big, 'cleaning', tuesday);
@@ -407,7 +415,7 @@ function busy(): GameState {
 
   supplyCut(state, furious, 'power');
   overdue(state, furious, 'issue', 3, { issue: 'leakingPipe' });
-  callMeeting(state, furious);
+  callSecondMeeting(state, furious);
 
   state.relapses.push({ buildingId: calm.id, issue: 'stuckDoor', dueTick: state.tick + days(5) });
 
@@ -610,7 +618,7 @@ function huge(): GameState {
     .slice(0, HUGE.cuts)
     .forEach((building, i) => {
       supplyCut(state, building, UTILITIES[i]!);
-      callMeeting(state, building);
+      callSecondMeeting(state, building);
     });
   state.buildings.filter((b) => b.features.includes('pump') && !b.angerLog.length)
     .slice(0, 4)

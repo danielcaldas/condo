@@ -22,7 +22,7 @@ describe('makeTask and makeIssue', () => {
     expect(makeTask({ kind: 'email', createdTick: 100 })).toMatchObject({
       place: 'shop', department: 'office', baseSeconds: 4, dueTick: 1000, assignee: null,
     });
-    expect(makeTask({ kind: 'cleaning' })).toMatchObject({ place: 'site', department: 'cleaning', baseSeconds: 10 });
+    expect(makeTask({ kind: 'cleaning' })).toMatchObject({ place: 'site', department: 'cleaning', baseSeconds: 7 });
   });
 
   it('takes time and deadline from the issue type', () => {

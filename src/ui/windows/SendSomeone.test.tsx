@@ -15,7 +15,7 @@ const nameOf = ({ nameIndex }: Pick<Worker, 'nameIndex'>) => nameAt(peopleNames,
 function setUp(tick = TODAY) {
   const road = straightRoad();
   road.state.tick = tick;
-  // By the second shop, so 1.5 seconds away for a worker who jumps there and 9 for the player.
+  // By the second shop, so 1.2 seconds away for a worker who jumps there and 7.2 for the player.
   const leak = road.task('issue', 18, { place: 'end', issue: 'leakingPipe', dueTick: tick + 900 });
   let hired = 0;
   const worker = (x: number, more: Partial<Worker> = {}) => road.worker(x, { nameIndex: hired++, ...more });
@@ -47,12 +47,12 @@ describe('who can go', () => {
     const { names, rows, dialog } = await open();
     expect(within(dialog).getByText(buildingNames[5]!)).toBeVisible();
     expect(names()).toEqual([best, far, slow, busy, away].map(nameOf));
-    // 1.5 s of road after the jump, and 18 s of work: 0.8 of that with 3 stars, twice with none.
+    // 1.2 s of road after the jump, and 18 s of work: 0.8 of that with 3 stars, twice with none.
     expect(rows()[0]).toHaveTextContent('Livre');
     expect(rows()[0]).toHaveTextContent('Pronto em cerca de 16 s');
     expect(within(rows()[0]!).getByRole('img', { name: '3 de 3 estrelas' })).toBeVisible();
     // 21 tiles by road, the same as through the shops.
-    expect(rows()[1]).toHaveTextContent('Pronto em cerca de 20 s');
+    expect(rows()[1]).toHaveTextContent('Pronto em cerca de 19 s');
     expect(rows()[2]).toHaveTextContent('Pronto em cerca de 38 s');
     expect(within(rows()[2]!).getByRole('img', { name: '0 de 3 estrelas' })).toBeVisible();
     expect(rows()[3]).toHaveTextContent('A trabalhar: Limpeza das escadas');

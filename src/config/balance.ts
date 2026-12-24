@@ -29,7 +29,7 @@ export const TIME = {
 
 export const TRAVEL = {
   /** Along roads, before the vehicle upgrade. */
-  tilesPerSecond: 4,
+  tilesPerSecond: 5,
 } as const;
 
 /** Company-wide. `levels[n]` is the step from vehicle level n to n + 1; bonuses add up. */
@@ -116,12 +116,12 @@ export const TASKS = {
     dueDays: 3,
     angerPerDayLate: 3,
     /** Average; arrivals are random. */
-    perWeek: { S: 2, M: 4, L: 8 } satisfies BySize<number>,
+    perWeek: { S: 1, M: 4, L: 8 } satisfies BySize<number>,
   },
   cleaning: {
     place: 'site',
     department: 'cleaning',
-    seconds: { S: 10, M: 20, L: 40 } satisfies BySize<number>,
+    seconds: { S: 7, M: 20, L: 40 } satisfies BySize<number>,
     /** Tuesday and Friday. */
     weekdays: [1, 4],
     dueDays: 3,
@@ -132,7 +132,7 @@ export const TASKS = {
     place: 'site',
     department: 'maintenance',
     /** Average; arrivals are random. */
-    perWeek: { S: 1, M: 1.8, L: 3 } satisfies BySize<number>,
+    perWeek: { S: 0.7, M: 3, L: 6 } satisfies BySize<number>,
   },
   /** Arrival rate and unlocks: see PROPOSALS. An expired request adds no anger. */
   proposal: {
@@ -197,7 +197,7 @@ export const SEVERITIES: Record<Severity, {
 }> = {
   minor: { rank: 1, dueDays: 5, angerPerDayLate: 2 },
   moderate: { rank: 2, dueDays: 3, angerPerDayLate: 5 },
-  severe: { rank: 3, dueDays: 1, angerPerDayLate: 15 },
+  severe: { rank: 3, dueDays: 1, angerPerDayLate: 25 },
 };
 
 /** A badly repaired issue comes back this many days later. The chance is in STARS. */
@@ -263,7 +263,7 @@ export const PRICING = {
 export const PROPOSALS = {
   /** Requests per day = 1 / baseIntervalDays * (rateReputationOffset + reputation / rateReputationDivisor). */
   baseIntervalDays: 5,
-  rateReputationOffset: 0.5,
+  rateReputationOffset: 0.1,
   rateReputationDivisor: 100,
   maxOpen: 3,
   /** Buildings managed before requests of this size appear. */

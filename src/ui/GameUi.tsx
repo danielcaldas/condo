@@ -96,7 +96,7 @@ function Desktop({ desk, viewport, dispatch }: ReturnType<typeof useDesk>) {
     // A meeting takes over the screen: nothing under it may be used.
     <HideLayer when={inMeeting}>
       <div inert={inMeeting}>
-        {choosing ? <FirstShop /> : <Computer on={on} onToggle={() => setOn(!on)} open={desk.open} />}
+        {choosing ? <FirstShop /> : <Computer on={on} onToggle={() => setOn(!on)} open={desk.open} front={desk.stack.at(-1)} />}
         {!choosing && <PlayerStatus />}
         <div className="windows">
           {desk.open.map((id) => {

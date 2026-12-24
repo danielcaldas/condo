@@ -202,52 +202,97 @@ describe('many at once', () => {
   });
 });
 
-it('step aside from the window in front, but not from under the keyboard', () => {
-  const game = calm();
-  breakdown(game, 0);
-  game.clickOnMap('b1');
-  const front = screen.getByRole('dialog', { name: AT[1] });
-  const place = vi.spyOn(front, 'getBoundingClientRect');
-  const put = (left: number) => {
-    place.mockReturnValue({ left, right: left + 440 } as DOMRect);
-    wait(game, 1);
+describe('the place of a notice', () => {
+  /** What is in each of the three places, from the left. */
+  const places = () => [1, 2, 3].map((place) =>
+    within(list()).queryAllByRole('listitem').find(({ style }) => style.gridColumn === String(place))?.textContent ?? null);
+  const promise = (building: 0 | 1 | 2 | 3) => t('ui.alert.promise', { building: AT[building], anger: 40 });
+  const request = 'Novo pedido de proposta: Ana Ribeiro';
+  const meeting = (building: 0 | 1 | 2 | 3) => `Assembleia: ${AT[building]}. ${TOMORROW}.`;
+  const withRequest = () => {
+    const game = calm((state) => { state.proposals = [{ id: 'p1', clientNameIndex: 0 }] as GameState['proposals']; });
+    game.emit({ type: 'proposalRequested', proposalId: 'p1' });
+    return game;
   };
-  // jsdom is 1024 wide.
-  put(560);
-  expect(list()).toHaveClass('left');
-  put(100);
-  expect(list()).toHaveClass('right');
-  act(() => notice(/./).focus());
-  put(560);
-  expect(list()).toHaveClass('right');
-});
+  let hovered: Element | null = null;
+  /** jsdom knows nothing of the pointer. */
+  function pointAt(element: Element | null) {
+    hovered = element?.closest('li') ?? null;
+    if (element) fireEvent.pointerEnter(list());
+  }
+  beforeEach(() => {
+    hovered = null;
+    const { matches } = Element.prototype;
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function on(this: Element, selector) {
+      return selector === ':hover' ? this === hovered : matches.call(this, selector);
+    });
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
 
-it('stay still under the pointer, but not in front of the window that one of them has just opened', async () => {
-  const game = calm();
-  breakdown(game, 0);
-  breakdown(game, 1);
-  game.clickOnMap('b2');
-  const at = (left: number, name: string) =>
-    vi.spyOn(screen.getByRole('dialog', { name }), 'getBoundingClientRect').mockReturnValue({ left, right: left + 440 } as DOMRect);
-  // jsdom knows nothing of the pointer.
-  const { matches } = Element.prototype;
-  const notes = list();
-  vi.spyOn(notes, 'matches').mockImplementation((selector) => selector === ':hover' || matches.call(notes, selector));
-  fireEvent.pointerEnter(list());
-  at(560, AT[2]);
-  wait(game, 200);
-  expect(list()).toHaveClass('right');
-  expect(notices()).toHaveLength(1);
-  await game.user.click(notice(/graves/));
-  breakdown(game, 3);
-  at(560, AT[0]);
-  wait(game, 1);
-  expect(list()).toHaveClass('left');
-  expect(notices()).toEqual([fire(3)]);
-  fireEvent.pointerEnter(list());
-  at(100, AT[0]);
-  wait(game, 1);
-  expect(list()).toHaveClass('left');
+  it('goes by importance, from the left', () => {
+    const game = withRequest();
+    expect(places()).toEqual([request, null, null]);
+    breakdown(game, 0);
+    expect(places()).toEqual([fire(0), request, null]);
+  });
+
+  it.each(['pointer', 'keyboard'])('does not change under the %s, whatever comes', (by) => {
+    const game = withRequest();
+    const mine = notice(/Ana Ribeiro/);
+    const release = () => (by === 'pointer' ? pointAt(null) : act(() => mine.blur()));
+    if (by === 'pointer') pointAt(mine);
+    else act(() => mine.focus());
+    breakdown(game, 0);
+    expect(places()).toEqual([request, fire(0), null]);
+    game.emit({ type: 'promiseBroken', buildingId: 'b3' });
+    callMeeting(game, 1);
+    // The least important of four, and still there.
+    expect(places()).toEqual([request, meeting(1), fire(0)]);
+    expect(notices()).toHaveLength(3);
+    game.emit({ type: 'commandRejected', command: 'hire', reason: 'notEnoughCash' });
+    expect(places()).toEqual([request, t('ui.reject.notEnoughCash'), meeting(1)]);
+    expect(notice(/Ana Ribeiro/)).toBe(mine);
+    if (by === 'keyboard') expect(mine).toHaveFocus();
+    release();
+    wait(game, 1);
+    expect(places()).toEqual([t('ui.reject.notEnoughCash'), meeting(1), fire(0)]);
+  });
+
+  it('stays the same in the middle, when the first one goes', () => {
+    const game = withRequest();
+    breakdown(game, 0);
+    callMeeting(game, 1);
+    pointAt(notice(/Aurora/));
+    game.change((state) => { state.tasks = state.tasks.filter(({ kind }) => kind !== 'meeting'); });
+    expect(places()).toEqual([request, fire(0), null]);
+  });
+
+  it('is given up when its notice goes away under the pointer', () => {
+    const game = withRequest();
+    breakdown(game, 0);
+    callMeeting(game, 1);
+    pointAt(notice(/Assembleia/));
+    game.emit({ type: 'promiseBroken', buildingId: 'b3' });
+    game.change((state) => { state.tasks = state.tasks.filter(({ kind }) => kind !== 'meeting'); });
+    expect(places()).toEqual([fire(0), promise(3), request]);
+  });
+
+  it('is kept past its time under the pointer, but not once the player has followed it', async () => {
+    const game = calm();
+    breakdown(game, 0);
+    breakdown(game, 1);
+    pointAt(notice(/graves/));
+    wait(game, 200);
+    expect(notices()).toHaveLength(1);
+    await game.user.click(notice(/graves/));
+    breakdown(game, 3);
+    wait(game, 1);
+    expect(notices()).toEqual([fire(3)]);
+    // The pointer comes back to another.
+    pointAt(notice(/Andorinha/));
+    wait(game, 200);
+    expect(notices()).toEqual([fire(3)]);
+  });
 });
 
 describe('other news', () => {

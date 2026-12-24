@@ -4,6 +4,7 @@ import { applyDailyAnger, loseMissedMeetings } from './anger.ts';
 import { arriveIssues } from './issues.ts';
 import { followMeeting, meetingCommand, openMeeting } from './meeting.ts';
 import { cutUnpaidSupplies, cutWaterWherePowerIsOff } from './outages.ts';
+import { settlePromises } from './promises.ts';
 import { arriveRelapses, scheduleRelapse } from './relapses.ts';
 
 export { possibleScore } from './meeting.ts';
@@ -13,6 +14,7 @@ export const troubleModule: EngineModule = {
   command: meetingCommand,
   tick(ctx) {
     loseMissedMeetings(ctx);
+    settlePromises(ctx);
     arriveRelapses(ctx);
     arriveIssues(ctx);
   },

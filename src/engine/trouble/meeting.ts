@@ -4,6 +4,7 @@ import type { Command, CommandResult, Ctx } from '../../contracts/api.ts';
 import type { AngerEntry, Building, Complaint, Id, MeetingResponse, OwnerId } from '../../contracts/types.ts';
 import { randomInt } from '../../rules/random.ts';
 import { loseBuilding } from '../helpers.ts';
+import { makePromise } from './promises.ts';
 
 const OWNERS = Object.keys(MEETING.scores) as OwnerId[];
 const RESPONSES = Object.keys(MEETING.scores[OWNERS[0]!]) as MeetingResponse[];
@@ -85,6 +86,7 @@ export function meetingCommand(ctx: Ctx, command: Command): CommandResult | unde
   } else {
     if (!RESPONSES.includes(command.response)) return { ok: false, reason: 'invalidValue' };
     meeting.score += scoreOf(complaint, command.response);
+    if (command.response === 'promise') makePromise(ctx, meeting.buildingId, complaint.taskId);
   }
   meeting.current += 1;
   const count = meeting.complaints.length;

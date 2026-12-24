@@ -114,7 +114,7 @@ export function taskRowProps(state: GameState, task: Task, travel: (task: Task) 
   const cut = cutText(state, task);
   const doing = player.job && state.tasks.find(({ id }) => id === player.job!.taskId);
   return {
-    kind: task.kind, name: taskName(task), building, buildingId: task.buildingId, severe, urgent,
+    kind: task.kind, issue: task.issue, name: taskName(task), building, buildingId: task.buildingId, severe, urgent,
     ...(cut && !promise ? { due: cut, tone: 'bad' as const } : countdown(promise?.dueTick ?? task.dueTick, tick, urgent)),
     // A promise has its own deadline, so the task may be late already.
     late, lateToo: promise && late ? cut ?? t('ui.due.late') : null,

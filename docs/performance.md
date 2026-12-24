@@ -33,7 +33,7 @@ has all of them. A cell is milliseconds of script in one frame, median / 95th pe
 - **First picture** of the huge town, after the art is loaded: 3.0 s before, 0.5 s after. What is in view is
   built first. The rest follows in spare time, some 160 frames that cost about 20 ms each here.
 - **Memory**, after collecting garbage: 261.4 MB at first and 262.2 MB after 5 minutes of panning and
-  zooming, with no growth in the last 3. The still town took 255 MB.
+  zooming, 0.1 MB of that in the last 3. The still town took 255 MB.
 - The slowest single frames (up to 95 ms here) were garbage collection where we looked into them.
 
 ## What keeps it fast

@@ -53,7 +53,8 @@ async function goTo(place: Place): Promise<void> {
     // From the closest the camera gets, at 1, to the street the game starts on or to all of a district.
     for (let i = 0; i < (place === 'street' ? 3 : 6); i += 1) wheel(0, 30, true);
   }
-  for (let i = 0; i < 3; i += 1) { await nextFrame(); view.render(state); }
+  // The camera glides there, and only then is it still.
+  for (let i = 0; i < 12; i += 1) { await nextFrame(); view.render(state); }
 }
 
 async function measure(place: Place, frames: number, moving: boolean): Promise<Measured> {

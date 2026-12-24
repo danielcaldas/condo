@@ -30,6 +30,8 @@ const GAP = 8;
 const MIN_HEIGHT = 180;
 /** As much of a title bar as it takes to read it and click it. */
 const ROOF = 46;
+/** The icon and the name on it. Hiding them costs more than any step down. */
+const NAME = { width: 200, weight: 60 };
 /** How far down a window may open to leave the titles under it in sight. Any lower, it would be too short. */
 const STEPS = [0, ROOF, 2 * ROOF];
 
@@ -61,7 +63,7 @@ export function maxHeight(def: Pick<WindowDef, 'height'>, viewport: Viewport, y 
 const shared = (from: number, to: number, otherFrom: number, otherTo: number) => Math.max(0, Math.min(to, otherTo) - Math.max(from, otherFrom));
 
 /**
- * Where it hides the least of the open windows: first of all their titles, then the one in use. Among places as
+ * Where it hides the least of the open windows: first of all their names, then the one in use. Among places as
  * good as each other, the nearest to where it was last time, or to where it likes to start.
  */
 export function startPlace(def: WindowDef, viewport: Viewport, desk: Desk): Place {
@@ -84,7 +86,9 @@ export function startPlace(def: WindowDef, viewport: Viewport, desk: Desk): Plac
     const height = maxHeight(def, viewport, y);
     const hidden = others.reduce((sum, { left, right, top, bottom, front }) => {
       const width = shared(x, x + def.width, left, right);
-      return sum + width * (shared(y, y + height, top, bottom) * (front ? 2 : 1) + shared(y, y + height, top, top + ROOF) * 4);
+      const name = shared(x, x + def.width, left, left + NAME.width);
+      const roof = shared(y, y + height, top, top + ROOF);
+      return sum + width * shared(y, y + height, top, bottom) * (front ? 2 : 1) + roof * (width * 4 + name * NAME.weight);
     }, 0);
     return hidden + def.width * (tallest - height) * 3 + Math.abs(x - wanted.x) + Math.abs(y - wanted.y);
   }

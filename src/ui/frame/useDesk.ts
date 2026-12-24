@@ -21,7 +21,7 @@ export function useViewport(): Viewport {
 export function useDesk() {
   const viewport = useViewport();
   const [desk, dispatch] = useReducer(deskReducer, emptyDesk);
-  /** What had the focus when each window opened. */
+  /** What had the focus when each window opened, or was given another building. */
   const openers = useRef(new Map<WindowId, Element>());
   const latest = useRef({ desk, viewport });
   useEffect(() => { latest.current = { desk, viewport }; });
@@ -30,7 +30,9 @@ export function useDesk() {
     const now = latest.current;
     const element = document.getElementById(windowElementId(id));
     const from = document.activeElement;
-    if (!element && from && from !== document.body) openers.current.set(id, from);
+    // A program that only brings its window forward opened nothing, and the one of the building goes away with it.
+    const raises = element && from?.closest('#programs');
+    if (from && from !== document.body && !element?.contains(from) && !raises) openers.current.set(id, from);
     const def = windows.find((other) => other.id === id)!;
     dispatch({ type: 'open', id, place: startPlace(def, now.viewport, now.desk) });
     // A window that is not there yet takes the focus itself when it appears.

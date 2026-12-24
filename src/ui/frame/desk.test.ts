@@ -60,6 +60,38 @@ describe('opening a window', () => {
     expect(overlap(boxOf(other, 'building', small), boxOf(other, 'inbox', small))).toBe(false);
   });
 
+  it('leaves the name of the older window in sight, whichever two are open at 1280 by 720', () => {
+    const wrong: string[] = [];
+    for (const { id: older } of windows) {
+      for (const { id: newer } of windows) {
+        if (older === newer) continue;
+        const desk = openAll([older, newer], small);
+        const { left, top } = boxOf(desk, older, small);
+        // The icon and the name take the first 200 px of the title bar, and 40 of its height.
+        const name = { left, right: left + 200, top, bottom: top + 40 };
+        if (overlap(name, boxOf(desk, newer, small))) wrong.push(`${newer} over ${older}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('leaves both names in sight when a building opens over two others', () => {
+    const desk = openAll(['finances', 'buildings', 'building'], small);
+    const opened = boxOf(desk, 'building', small);
+    for (const id of ['finances', 'buildings'] as const) {
+      const { left, top } = boxOf(desk, id, small);
+      expect(overlap(opened, { left, right: left + 200, top, bottom: top + 40 })).toBe(false);
+    }
+  });
+
+  it('counts a window where it is after the browser got smaller', () => {
+    let desk = openAll(['inbox'], wide);
+    // Far to the right on the wide screen: 660 to 1280 on the small one.
+    desk = deskReducer(desk, { type: 'move', id: 'inbox', place: { x: 1300, y: 88 } });
+    desk = open(desk, 'finances', small);
+    expect(desk.places.finances!.x + 440).toBeLessThanOrEqual(660);
+  });
+
   it('never makes a window too short to use, however many are open', () => {
     const desk = openAll(windows.map(({ id }) => id), small);
     for (const { id } of windows) {

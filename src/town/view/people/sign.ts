@@ -13,9 +13,8 @@ const HEIGHT = 46;
 const MODEL = 0.325;
 /** View pixels kept free along the edges, where the bars of the game are. */
 const EDGE = { left: 34, right: 34, top: 104, bottom: 130 };
-/** Notices lie over the bars at the bottom, on either side: how much higher they reach, how wide they are, and
- * over how many pixels beside them the pin makes way. */
-const NOTICES = { height: 160, width: 430, slope: 110 };
+/** Over the bars at the bottom there is a row of notices: how much higher the pin stays for it. */
+const NOTICES = 50;
 /** View pixels beyond the edge over which it turns to point outwards. */
 const TURN = 60;
 /** Seconds of one soft bounce, and its height in view pixels. */
@@ -29,8 +28,7 @@ export function pinPlace(target: Point, view: View): Point & { angle: number; aw
   const floor = view.height - EDGE.bottom;
   // Only for a player out of view, so that the pin never leaves one who can be seen.
   const out = clamp(Math.max(Math.abs(target.x - x), target.y - floor) / TURN, 0, 1);
-  const beside = clamp((NOTICES.width + NOTICES.slope - Math.min(x, view.width - x)) / NOTICES.slope, 0, 1);
-  const tip = { x, y: clamp(target.y, EDGE.top, Math.max(EDGE.top, floor - NOTICES.height * out * beside)) };
+  const tip = { x, y: clamp(target.y, EDGE.top, Math.max(EDGE.top, floor - NOTICES * out)) };
   const [dx, dy] = [target.x - tip.x, target.y - tip.y];
   const beyond = Math.hypot(dx, dy);
   if (beyond === 0) return { ...tip, angle: 0, away: false };

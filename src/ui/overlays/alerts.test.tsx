@@ -248,6 +248,7 @@ describe('the place of a notice', () => {
     callMeeting(game, 1);
     // The least important of four, and still there.
     expect(places()).toEqual([request, meeting(1), fire(0)]);
+    expect(notices()).toHaveLength(3);
     game.emit({ type: 'commandRejected', command: 'hire', reason: 'notEnoughCash' });
     expect(places()).toEqual([request, t('ui.reject.notEnoughCash'), meeting(1)]);
     expect(notice(/Ana Ribeiro/)).toBe(mine);
@@ -266,6 +267,16 @@ describe('the place of a notice', () => {
     expect(places()).toEqual([request, fire(0), null]);
   });
 
+  it('is given up when its notice goes away under the pointer', () => {
+    const game = withRequest();
+    breakdown(game, 0);
+    callMeeting(game, 1);
+    pointAt(notice(/Assembleia/));
+    game.emit({ type: 'promiseBroken', buildingId: 'b3' });
+    game.change((state) => { state.tasks = state.tasks.filter(({ kind }) => kind !== 'meeting'); });
+    expect(places()).toEqual([fire(0), promise(3), request]);
+  });
+
   it('is kept past its time under the pointer, but not once the player has followed it', async () => {
     const game = calm();
     breakdown(game, 0);
@@ -276,6 +287,10 @@ describe('the place of a notice', () => {
     await game.user.click(notice(/graves/));
     breakdown(game, 3);
     wait(game, 1);
+    expect(notices()).toEqual([fire(3)]);
+    // The pointer comes back to another.
+    pointAt(notice(/Andorinha/));
+    wait(game, 200);
     expect(notices()).toEqual([fire(3)]);
   });
 });

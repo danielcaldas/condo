@@ -20,13 +20,13 @@ describe('the pin of the player', () => {
     const above = pinPlace({ x: 600, y: -900 }, view);
     expect(above.y).toBe(104);
     expect(Math.cos(above.angle)).toBeCloseTo(-1);
-    expect(pinPlace({ x: 600, y: 3000 }, view)).toMatchObject({ y: 590, angle: 0, away: true });
+    expect(pinPlace({ x: 600, y: 3000 }, view)).toMatchObject({ y: 540, angle: 0, away: true });
   });
 
-  it('stays clear of the cards along the bottom and the notices over them, on both sides', () => {
-    // Computer and task begin 116 pixels from the bottom; three notices of 48 reach up to 280, 408 from the side.
-    for (const target of [{ x: 3000, y: 3000 }, { x: -3000, y: 3000 }, { x: 3000, y: 560 }, { x: 1000, y: 3000 }, { x: 300, y: 3000 }]) {
-      expect(pinPlace(target, view).y).toBeLessThanOrEqual(440);
+  it('stays clear of the cards along the bottom and the row of notices over them, from side to side', () => {
+    // The notices begin 163 pixels from the bottom. A pin on its side reaches some 15 below its tip.
+    for (const target of [{ x: 3000, y: 3000 }, { x: -3000, y: 3000 }, { x: 3000, y: 560 }, { x: 1000, y: 3000 }, { x: 640, y: 3000 }, { x: 300, y: 3000 }]) {
+      expect(pinPlace(target, view).y).toBeLessThanOrEqual(720 - 163 - 15);
     }
     // A player in view keeps the pin over the head, as far down as the cards allow.
     expect(pinPlace({ x: 1100, y: 580 }, view)).toMatchObject({ x: 1100, y: 580, angle: 0 });

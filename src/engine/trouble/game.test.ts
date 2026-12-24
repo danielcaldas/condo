@@ -1,31 +1,47 @@
-// Several weeks with the real core, trouble and business modules: one person, far too many buildings.
+// Four weeks with the real core, trouble and business modules, for a company that copes: helpers
+// take the routine work by automatic assignment and the player sees to meetings and inspections.
+// The helpers down tools for a while, which is what brings the trouble.
 import { describe, expect, it } from 'vitest';
+import { MEETING } from '../../config/balance.ts';
 import type { Command, GameEvent } from '../../contracts/api.ts';
 import type { GameState, Size } from '../../contracts/types.ts';
 import { checkState } from '../../testing/check.ts';
+import { makeWorker } from '../../testing/make.ts';
 import { businessModule } from '../business/index.ts';
 import { coreModule } from '../core/index.ts';
 import { createEngine } from '../engine.ts';
 import { addBuilding, isLotFree } from '../helpers.ts';
-import { troubleModule } from './index.ts';
+import { possibleScore, troubleModule } from './index.ts';
 
-const SIZES: Size[] = ['S', 'M', 'L', 'S', 'M', 'L', 'S', 'M', 'L', 'S', 'M', 'L', 'S', 'M'];
 const FOUR_WEEKS = 4 * 7 * 300;
+/** Added to the starter building. */
+const SIZES: Size[] = ['M', 'L', 'S', 'M', 'L'];
+const HELPERS = 4;
+const STRIKE = { from: 7 * 300, to: 16 * 300 };
 
 /**
- * The player goes to any called meeting, and otherwise does the oldest open task. Meetings are
- * answered in turn with all promises, all apologies and silence.
+ * Promises whenever the meeting can still be won, and otherwise gives the owner's favourite answer.
+ * The second meeting gets silence, so that one is lost.
  */
+function answer(state: GameState, meetings: number): Command {
+  if (meetings === 1) return { type: 'meetingTimeout' };
+  const { complaints, current, score } = state.meeting!;
+  const { owner } = complaints[current]!;
+  const best = score + MEETING.scores[owner].promise + possibleScore(complaints.slice(current + 1));
+  if (best >= complaints.length + 1) return { type: 'answerComplaint', response: 'promise' };
+  const favourite = { amelia: 'apologise', fonseca: 'evidence', vasconcelos: 'promise', cardoso: 'blame' } as const;
+  return { type: 'answerComplaint', response: favourite[owner] };
+}
+
+/** The player goes to any called meeting, and otherwise inspects, or does the oldest open task. */
 function nextCommand(state: GameState, meetings: number): Command | undefined {
-  if (state.meeting) {
-    if (meetings % 3 === 2) return { type: 'meetingTimeout' };
-    return { type: 'answerComplaint', response: meetings % 3 === 0 ? 'promise' : 'apologise' };
-  }
+  if (state.meeting) return answer(state, meetings);
   const open = state.tasks.filter(({ blockedBy, assignee }) => blockedBy === null && assignee === null);
   const current = state.tasks.find(({ id }) => id === state.player.job?.taskId);
   const meeting = open.find(({ kind }) => kind === 'meeting');
   if (meeting && current?.kind !== 'meeting') return { type: 'startTask', taskId: meeting.id };
-  if (!state.player.job && open[0]) return { type: 'startTask', taskId: open[0].id };
+  const next = open.find(({ kind }) => kind === 'inspection') ?? open[0];
+  if (!state.player.job && next) return { type: 'startTask', taskId: next.id };
   return undefined;
 }
 
@@ -38,26 +54,31 @@ function play(seed: number) {
     const lot = lots().find((entry) => entry.kind === 'building' && isLotFree(state, entry.id))!;
     addBuilding({ state, emit: () => {} }, { lotId: lot.id, size, weeklyFeeCents: 10_000 });
   }
+  for (let i = 0; i < HELPERS; i += 1) {
+    state.workers.push(makeWorker({ id: `helper-${i}`, pos: { ...state.player.pos }, speedLevel: 3 }));
+  }
 
   const seen = new Set<string>();
   const events: GameEvent[] = [];
   let meetings = 0;
   for (let step = 0; state.tick < FOUR_WEEKS; step += 1) {
     if (step > 2 * FOUR_WEEKS) throw new Error(`The clock is stuck at tick ${state.tick}`);
+    const striking = state.tick >= STRIKE.from && state.tick < STRIKE.to;
+    for (const worker of state.workers) {
+      worker.departments = striking ? [] : ['office', 'cleaning', 'maintenance'];
+    }
     const command = nextCommand(state, meetings);
-    const promises = state.promises;
+    const promised = state.promises.map(({ taskId }) => taskId);
     const emitted = engine.advance(state, command ? [command] : []);
     for (const event of emitted) {
       seen.add(event.type);
+      if (event.type === 'commandRejected') throw new Error(`Rejected ${event.command}: ${event.reason}`);
       if (event.type === 'meetingEnded') {
         meetings += 1;
         seen.add(event.won ? 'won' : 'lost');
       }
-      if (event.type === 'commandRejected') throw new Error(`Rejected ${event.command}: ${event.reason}`);
       if (event.type === 'taskCreated' && event.kind === 'inspection') seen.add('inspection');
-      if (event.type === 'taskCompleted' && promises.some(({ taskId }) => taskId === event.taskId)) {
-        seen.add('promiseKept');
-      }
+      if (event.type === 'taskCompleted' && promised.includes(event.taskId)) seen.add('promiseKept');
     }
     events.push(...emitted);
     const news = emitted.some(({ type }) => type.startsWith('meeting') || type.startsWith('promise'));
@@ -67,14 +88,22 @@ function play(seed: number) {
   return { state, events, seen };
 }
 
+const OUTCOMES = [
+  'meetingCalled', 'won', 'lost', 'inspection', 'promiseKept', 'promiseBroken', 'buildingLost',
+  'proposalRequested',
+];
+
 describe('weeks of the whole engine', () => {
-  it('keeps a sound state through meetings and promises, the same for the same seed', () => {
-    const first = play(3);
-    expect([...first.seen]).toEqual(expect.arrayContaining([
-      'meetingCalled', 'won', 'lost', 'inspection', 'promiseKept', 'promiseBroken', 'buildingLost',
-      'proposalRequested',
-    ]));
-    const again = play(3);
+  it.each([1, 2, 3])('keeps most buildings through meetings and promises, seed %i', (seed) => {
+    const { state, seen } = play(seed);
+    expect([...seen]).toEqual(expect.arrayContaining(OUTCOMES));
+    // Six at the start, and one meeting is thrown away.
+    expect(state.buildings.length).toBeGreaterThanOrEqual(5);
+  }, 60_000);
+
+  it('gives the same game for the same seed', () => {
+    const first = play(1);
+    const again = play(1);
     expect(again.events).toEqual(first.events);
     expect(again.state).toStrictEqual(first.state);
   }, 60_000);

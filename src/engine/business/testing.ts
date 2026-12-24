@@ -1,10 +1,13 @@
 /** Small stand-ins and set-up steps shared by the business tests. */
 import { expect } from 'vitest';
 import type { Command, EngineModule, GameEvent } from '../../contracts/api.ts';
-import type { GameState, Id, Lot, Proposal, ProposalLines } from '../../contracts/types.ts';
+import type {
+  Candidate, GameState, Id, Lot, Proposal, ProposalLines, Worker,
+} from '../../contracts/types.ts';
+import { makeWorker } from '../../testing/make.ts';
 import { generateDistrict } from '../../town/generator.ts';
 import { createEngine } from '../engine.ts';
-import { addTask, isLotFree } from '../helpers.ts';
+import { addTask, isLotFree, lotById } from '../helpers.ts';
 import { businessModule } from './index.ts';
 
 /**
@@ -110,4 +113,24 @@ export function sentProposal(state: GameState, total: number, id = 'proposal-tes
     expiresTick: state.tick + 1200, suggested: lines(4000, 3000, 2000, 1000), lines: lines(total),
     answerTick: state.tick,
   };
+}
+
+/** Jumps to the last tick before `day` and runs it, so that the day starts. */
+export function startDay({ state, send }: ReturnType<typeof newCompany>, day: number): GameEvent[] {
+  state.tick = day * 300 - 1;
+  return send();
+}
+
+/** A worker standing at the first shop, without going through the marketplace. */
+export function addWorker(state: GameState, overrides: Partial<Worker> = {}): Worker {
+  const pos = { ...lotById(state, state.shops[0]!.lotId).access };
+  const worker = makeWorker({ id: `worker-test-${state.workers.length}`, pos, ...overrides });
+  state.workers.push(worker);
+  return worker;
+}
+
+export function candidate(
+  office: number, cleaning: number, maintenance: number, overrides: Partial<Candidate> = {},
+): Candidate {
+  return { id: 'candidate-test', nameIndex: 0, stars: { office, cleaning, maintenance }, trait: null, ...overrides };
 }

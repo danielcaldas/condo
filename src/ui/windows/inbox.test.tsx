@@ -129,6 +129,9 @@ describe('while the pointer is on the list', () => {
     const rows = within(list).getAllByRole('listitem');
     expect(rows).toHaveLength(4);
     expect(rows[0]).toHaveTextContent('Resolvido');
+    // As many lines as before, though hidden: the row must stay as high.
+    expect(rows[0]!.querySelectorAll('.task-line')).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('Em atraso');
     expect(within(rows[0]!).queryByRole('button')).toBeNull();
     expect(rows[1]).toBe(middle);
     expect(within(middle!).getAllByRole('button')[0]).toHaveTextContent('Entregue');

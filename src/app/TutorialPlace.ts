@@ -1,7 +1,7 @@
 /** Where the guide points and where its card goes. It looks at the page as it is, so it can never point at something that is not there. */
 import type { Box } from '../contracts/view.ts';
 import type { Spot, Step } from './TutorialAdvice.ts';
-import { boxOf, isInSight, overlap, wholeWindow } from './screen.ts';
+import { areaOf, boxOf, isInSight, overlap, wholeWindow } from './screen.ts';
 import type { TownMapHolder } from './townMap.ts';
 
 const middle = ({ left, top, right, bottom }: Box) => [(left + right) / 2, (top + bottom) / 2] as const;
@@ -22,7 +22,7 @@ const scrolledTo = new WeakSet<Element>();
 function boxOfElement(element: Element): Box | null {
   const box = boxOf(element);
   const body = element.closest('.window-body');
-  if (body && overlap(box, boxOf(body)) === 0) {
+  if (body && overlap(box, boxOf(body)) < 0.9 * areaOf(box)) {
     if (!scrolledTo.has(element)) element.scrollIntoView({ block: 'center' });
     scrolledTo.add(element);
   }

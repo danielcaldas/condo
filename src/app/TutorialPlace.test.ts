@@ -24,6 +24,12 @@ afterEach(() => {
 describe('finding what to point at', () => {
   const ROW = '<div class="window"><div class="window-body"><b class="row"><i>text</i></b></div></div>';
 
+  it('sees nothing of a row that is scrolled away', () => {
+    page(ROW, { '.window-body': [100, 100, 300, 200], '.row': [120, 400, 80, 40] });
+    document.querySelector('.row')!.scrollIntoView = () => {};
+    expect(find({ css: '.row' }, nowhere)).toBeNull();
+  });
+
   it('sees a control on the page, and no other', () => {
     page('<b class="go"></b>', { '.go': [10, 100, 80, 40] });
     expect(find({ css: '.go' }, nowhere)).toEqual({ box: at([10, 100, 80, 40]), arrow: true });
@@ -48,16 +54,17 @@ describe('finding what to point at', () => {
 
   it('points at the part of a row that its window shows, with no arrow over the text', () => {
     page(ROW, { '.window-body': [100, 100, 300, 200], '.row': [120, 280, 80, 40] });
+    document.querySelector('.row')!.scrollIntoView = () => {};
     expect(find({ css: '.row' }, nowhere)).toEqual({ box: at([120, 280, 80, 20]), arrow: false });
   });
 
-  it('brings a row into view once, and then leaves the scrolling to the player', () => {
-    page(ROW, { '.window-body': [100, 100, 300, 200], '.row': [120, 400, 80, 40] });
+  it.each([['hidden', 400, 1], ['cut off', 280, 1], ['whole', 200, 0]])('brings a row that is %s into view once at most: then the player scrolls', (_, top, times) => {
+    page(ROW, { '.window-body': [100, 100, 300, 200], '.row': [120, top, 80, 40] });
     const row = document.querySelector('.row')!;
     row.scrollIntoView = vi.fn<Element['scrollIntoView']>();
-    expect(find({ css: '.row' }, nowhere)).toBeNull();
-    expect(find({ css: '.row' }, nowhere)).toBeNull();
-    expect(row.scrollIntoView).toHaveBeenCalledTimes(1);
+    find({ css: '.row' }, nowhere);
+    find({ css: '.row' }, nowhere);
+    expect(row.scrollIntoView).toHaveBeenCalledTimes(times);
   });
 
   it('sees a building only when the map shows it', () => {

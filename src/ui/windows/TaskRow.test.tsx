@@ -39,7 +39,7 @@ describe('a task', () => {
     task('issue', 18, pipe);
     task('email', 4, { place: 'mid', dueTick: TODAY + 900 });
     const { row } = show();
-    // 12 tiles at 4 a second.
+    // 12 tiles at 5 a second.
     expect(row('Cano a pingar')).toHaveTextContent(`${t('ui.task.site', { travel: 3 })}, trabalho 18 s`);
     expect(row('Responder a email')).toHaveTextContent(`${t('ui.task.atShop')}, trabalho 4 s`);
   });
@@ -54,10 +54,10 @@ describe('a task', () => {
     // To the second shop, 2 tiles away.
     expect(row('Responder a email')).toHaveTextContent('Loja a 1 s');
     change(() => { state.player.pos = { x: 32, y: 0 }; });
-    expect(row('Cano a pingar')).toHaveTextContent(t('ui.task.site', { travel: 5 }));
-    // 20 tiles at 4 * 1.5 a second is 3.3 seconds.
-    change(() => { state.vehicleLevel = 2; });
+    // 20 tiles at 5 a second, and at 5 * 1.5.
     expect(row('Cano a pingar')).toHaveTextContent(t('ui.task.site', { travel: 4 }));
+    change(() => { state.vehicleLevel = 2; });
+    expect(row('Cano a pingar')).toHaveTextContent(t('ui.task.site', { travel: 3 }));
   });
 
   it('measures the trip again once there is a shop closer by', () => {
@@ -67,7 +67,7 @@ describe('a task', () => {
     state.player.pos = { x: 28, y: 0 };
     task('email', 4, { place: 'mid', dueTick: TODAY + 900 });
     const { row, change } = show();
-    expect(row('Responder a email')).toHaveTextContent('Loja a 7 s');
+    expect(row('Responder a email')).toHaveTextContent('Loja a 6 s');
     change(() => { state.shops = [first!, second!]; });
     expect(row('Responder a email')).toHaveTextContent('Loja a 1 s');
   });
@@ -75,9 +75,9 @@ describe('a task', () => {
   it('takes 10 seconds for a bill that is late, or will be on arrival', () => {
     const { state, task, show } = setUp();
     state.player.pos = { x: 12, y: 0 };
-    // The shop is 30 ticks away.
-    task('bill', 5, { place: 'mid', utility: 'power', dueTick: TODAY + 31 });
-    task('bill', 5, { place: 'mid', utility: 'water', dueTick: TODAY + 30 });
+    // The shop is 24 ticks away.
+    task('bill', 5, { place: 'mid', utility: 'power', dueTick: TODAY + 25 });
+    task('bill', 5, { place: 'mid', utility: 'water', dueTick: TODAY + 24 });
     const { row } = show();
     expect(row('Pagar conta da luz')).toHaveTextContent('trabalho 5 s');
     expect(row(t('ui.task.bill.water'))).toHaveTextContent('trabalho 10 s');
@@ -104,9 +104,9 @@ describe('a task', () => {
     expect(show().row(t('ui.task.meeting'))).toHaveTextContent(`${t('ui.task.site', { travel: 3 })}, ${t('ui.task.playerOnly')}`);
   });
 
-  it.each([[30, true], [28, false]])('says whether a meeting due in %i ticks can still be reached: %s', async (left, reachable) => {
+  it.each([[24, true], [22, false]])('says whether a meeting due in %i ticks can still be reached: %s', async (left, reachable) => {
     const { state, task, show } = setUp();
-    // 12 tiles are 30 ticks.
+    // 12 tiles are 24 ticks.
     task('meeting', 0, { place: 'mid', dueTick: TODAY + left });
     const { row, start, user, tick } = show();
     const lost = t('ui.task.tooFar', { travel: 3 });
@@ -134,7 +134,7 @@ describe('a task', () => {
     task('issue', 8, { place: 'mid', issue: 'brokenGlass', dueTick: TODAY + 1_000 });
     const { row, change } = show();
     expect(row(FIRE)).toHaveTextContent('Grave');
-    expect(row(FIRE)).toHaveTextContent(t('ui.task.dailyIfLate', { anger: 15 }));
+    expect(row(FIRE)).toHaveTextContent(t('ui.task.dailyIfLate', { anger: 25 }));
     expect(row(FIRE)).toHaveTextContent('Prazo: 40 s');
     expect(row('Vidro partido')).not.toHaveTextContent('Grave');
     expect(row('Vidro partido')).toHaveTextContent(t('ui.task.dailyIfLate', { anger: 2 }));
@@ -153,11 +153,11 @@ describe('a task', () => {
     const name = nameAt(peopleNames, 3);
     const { row, store, tick, start, user } = show();
     store.send({ type: 'assignWorker', workerId: ana.id, taskId: state.tasks[0]!.id });
-    tick(15);
-    // Half of the 30 ticks of the trip.
+    tick(12);
+    // Half of the 24 ticks of the trip.
     expect(row('Cano a pingar')).toHaveTextContent(`${name}: a caminho`);
     expect(within(row('Cano a pingar')).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
-    tick(15 + 36);
+    tick(12 + 36);
     expect(row('Cano a pingar')).toHaveTextContent(`${name}: a trabalhar`);
     expect(within(row('Cano a pingar')).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '20');
     for (const button of within(row('Cano a pingar')).getAllByRole('button')) {
@@ -184,7 +184,7 @@ describe('a task that waits for another', () => {
     const { bill, ui } = outage();
     expect(ui.row(name)).toHaveTextContent(t('ui.task.waiting', { task: 'Pagar conta da luz' }));
     expect(ui.row(name)).toHaveTextContent(`${t('ui.task.atShop')}, trabalho 10 s`);
-    expect(ui.row(name)).toHaveTextContent(t('ui.task.dailyIfLate', { anger: 15 }));
+    expect(ui.row(name)).toHaveTextContent(t('ui.task.dailyIfLate', { anger: 25 }));
     expect(ui.row('Pagar conta da luz')).not.toHaveTextContent(t('ui.task.waiting', { task: '' }).trim());
     await ui.user.click(ui.start(name));
     expect(ui.store.sent).toEqual([{ type: 'startTask', taskId: bill.id }]);

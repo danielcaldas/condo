@@ -10,7 +10,7 @@ describe('balance: time, travel, shops and town (spec 4 and 5)', () => {
   });
 
   it('keeps travel, shops and vehicles', () => {
-    expect(b.TRAVEL.tilesPerSecond).toBe(4);
+    expect(b.TRAVEL.tilesPerSecond).toBe(5);
     expect(b.SHOPS).toMatchObject({
       firstShopChoices: 3, extraShopBaseCents: 150_000, extraShopGrowth: 1.8, weeklyRentCents: 5_000,
     });
@@ -46,13 +46,13 @@ describe('balance: tasks and issues (spec 6 and 7)', () => {
       perWeek: { S: 2, M: 3, L: 4 }, weekday: 0, utilities: ['power', 'water'], cutAfterDaysOverdue: 3,
     });
     expect(email).toMatchObject({
-      place: 'shop', department: 'office', seconds: 4, dueDays: 3, angerPerDayLate: 3, perWeek: { S: 2, M: 4, L: 8 },
+      place: 'shop', department: 'office', seconds: 4, dueDays: 3, angerPerDayLate: 3, perWeek: { S: 1, M: 4, L: 8 },
     });
     expect(cleaning).toMatchObject({
-      place: 'site', department: 'cleaning', seconds: { S: 10, M: 20, L: 40 }, weekdays: [1, 4], dueDays: 3,
+      place: 'site', department: 'cleaning', seconds: { S: 7, M: 20, L: 40 }, weekdays: [1, 4], dueDays: 3,
       angerPerDayLate: 3,
     });
-    expect(issue).toMatchObject({ place: 'site', department: 'maintenance', perWeek: { S: 1, M: 1.8, L: 3 } });
+    expect(issue).toMatchObject({ place: 'site', department: 'maintenance', perWeek: { S: 0.7, M: 3, L: 6 } });
     expect(proposal).toMatchObject({
       place: 'shop', department: 'office', seconds: { S: 10, M: 20, L: 35 }, dueDays: 4, angerPerDayLate: 0,
     });
@@ -89,7 +89,7 @@ describe('balance: tasks and issues (spec 6 and 7)', () => {
     expect(b.SEVERITIES).toEqual({
       minor: { rank: 1, dueDays: 5, angerPerDayLate: 2 },
       moderate: { rank: 2, dueDays: 3, angerPerDayLate: 5 },
-      severe: { rank: 3, dueDays: 1, angerPerDayLate: 15 },
+      severe: { rank: 3, dueDays: 1, angerPerDayLate: 25 },
     });
     expect(b.RELAPSE_DELAY_DAYS).toEqual({ min: 3, max: 14 });
   });
@@ -124,7 +124,7 @@ describe('balance: contracts and money (spec 9)', () => {
 
   it('keeps proposals', () => {
     expect(b.PROPOSALS).toEqual({
-      baseIntervalDays: 5, rateReputationOffset: 0.5, rateReputationDivisor: 100, maxOpen: 3,
+      baseIntervalDays: 5, rateReputationOffset: 0.1, rateReputationDivisor: 100, maxOpen: 3,
       unlockAtBuildings: { S: 0, M: 3, L: 6 }, answerDelayDays: 1, defaultAutoPricePercent: 100,
       autoPricePercent: { min: 1, max: 500 },
     });

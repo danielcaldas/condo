@@ -1,9 +1,9 @@
-/** Supplies cut for unpaid bills. */
+/** Supplies that are off: cut for unpaid bills, or water that has no power to pump it. */
 import { TASKS } from '../../config/balance.ts';
 import type { Ctx } from '../../contracts/api.ts';
 import type { IssueType, Task } from '../../contracts/types.ts';
 import { days } from '../../rules/time.ts';
-import { isIssueOpen, openIssue } from './issues.ts';
+import { addIssue, isIssue, openIssue } from './issues.ts';
 
 const OUTAGES: Record<NonNullable<Task['utility']>, IssueType> = {
   power: 'powerFailure',
@@ -18,15 +18,29 @@ const OUTAGES: Record<NonNullable<Task['utility']>, IssueType> = {
 export function cutUnpaidSupplies(ctx: Ctx): void {
   const { state } = ctx;
   const cutBefore = state.tick - days(TASKS.bill.cutAfterDaysOverdue);
-  // Most overdue bills have cut their supply already; this spares them a search through every task.
-  const openBefore = new Set(state.tasks.filter((task) => task.issue).map((task) => `${task.buildingId} ${task.issue}`));
+  const key = (task: Task) => `${task.buildingId} ${task.issue}`;
+  const open = new Set(state.tasks.filter(isIssue).map(key));
   for (const bill of state.tasks.filter((task) => task.kind === 'bill' && task.dueTick <= cutBefore)) {
     const { utility, buildingId } = bill;
-    if (!utility || openBefore.has(`${buildingId} ${OUTAGES[utility]}`)) continue;
+    if (!utility || open.has(`${buildingId} ${OUTAGES[utility]}`)) continue;
     const building = state.buildings.find(({ id }) => id === buildingId);
-    // Asked again, because this loop opens outages itself.
-    if (!building || isIssueOpen(state, building.id, OUTAGES[utility])) continue;
-    openIssue(ctx, building, OUTAGES[utility], bill.id);
+    if (!building) continue;
+    for (const added of openIssue(ctx, building, OUTAGES[utility], bill.id)) open.add(key(added));
     ctx.emit({ type: 'utilityCut', buildingId: building.id, utility });
+  }
+}
+
+/**
+ * For the start of a day, after the bill cuts. With a pump there is no water without power, but the
+ * water may be back: repaired during the power cut, or its own bill paid. It goes off again until
+ * the power failure is gone. No utilityCut, as no bill of its own is behind it.
+ */
+export function cutWaterWherePowerIsOff(ctx: Ctx): void {
+  const issues = ctx.state.tasks.filter(isIssue);
+  const dry = new Set(issues.filter((task) => task.issue === 'waterFailure').map((task) => task.buildingId));
+  for (const power of issues) {
+    if (power.issue !== 'powerFailure' || dry.has(power.buildingId)) continue;
+    const building = ctx.state.buildings.find(({ id }) => id === power.buildingId);
+    if (building?.features.includes('pump')) addIssue(ctx, building, 'waterFailure', power.id);
   }
 }

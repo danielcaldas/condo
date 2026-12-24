@@ -94,6 +94,11 @@ export function fakeTask(state: GameState, spec: Partial<Task>): Task {
   return task;
 }
 
+/** A follow-up visit about an issue: it names the issue but is not one. */
+export function fakeInspection(state: GameState, buildingId: string, issue: IssueType): Task {
+  return fakeTask(state, { kind: 'inspection', department: null, buildingId, issue });
+}
+
 export function fakeWorker(state: GameState, spec: Partial<Worker> & { maintenance: number }): Worker {
   const { maintenance, ...rest } = spec;
   const worker: Worker = {

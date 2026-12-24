@@ -7,11 +7,17 @@ import { pickWeighted } from '../../rules/random.ts';
 import { days } from '../../rules/time.ts';
 import { addTask, districtTypeOfLot } from '../helpers.ts';
 
-export function isIssueOpen(state: GameState, buildingId: Id, issue: IssueType): boolean {
-  return state.tasks.some((task) => task.buildingId === buildingId && task.issue === issue);
+/** An inspection names an issue too, without being one. */
+export function isIssue(task: Task): task is Task & { issue: IssueType } {
+  return task.kind === 'issue' && task.issue !== null;
 }
 
-function addIssue(ctx: Ctx, building: Building, issue: IssueType, blockedBy: Id | null): Task {
+export function isIssueOpen(state: GameState, buildingId: Id, issue: IssueType): boolean {
+  return state.tasks.some((task) => isIssue(task) && task.buildingId === buildingId && task.issue === issue);
+}
+
+/** Just the task: use openIssue unless the pump rule is already taken care of. */
+export function addIssue(ctx: Ctx, building: Building, issue: IssueType, blockedBy: Id | null): Task {
   const { severity, seconds } = ISSUES[issue];
   return addTask(ctx, {
     kind: 'issue',
@@ -27,12 +33,13 @@ function addIssue(ctx: Ctx, building: Building, issue: IssueType, blockedBy: Id 
  * Adds the issue's task. The caller checks that this type is not open in the building already.
  * With a pump, a power failure also cuts the water, unless that is off already. The water comes back
  * with whatever brings the power back: `blockedBy` if given, or else fixing the power.
+ * Returns the tasks it added.
  */
-export function openIssue(ctx: Ctx, building: Building, issue: IssueType, blockedBy: Id | null = null): void {
+export function openIssue(ctx: Ctx, building: Building, issue: IssueType, blockedBy: Id | null = null): Task[] {
   const task = addIssue(ctx, building, issue, blockedBy);
-  if (issue !== 'powerFailure' || !building.features.includes('pump')) return;
-  if (isIssueOpen(ctx.state, building.id, 'waterFailure')) return;
-  addIssue(ctx, building, 'waterFailure', blockedBy ?? task.id);
+  if (issue !== 'powerFailure' || !building.features.includes('pump')) return [task];
+  if (isIssueOpen(ctx.state, building.id, 'waterFailure')) return [task];
+  return [task, addIssue(ctx, building, 'waterFailure', blockedBy ?? task.id)];
 }
 
 /** An independent chance per building and tick; what arrives is only worked out when it does. */

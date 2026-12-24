@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { EngineModule } from '../../contracts/api.ts';
 import type { IssueType, Relapse, Task, Worker } from '../../contracts/types.ts';
 import { loseBuilding } from '../helpers.ts';
-import { addBuildings, fakeTask, fakeWorker, game, issuesOf } from './testkit.ts';
+import { addBuildings, fakeInspection, fakeTask, fakeWorker, game, issuesOf } from './testkit.ts';
 
 /** Day 5 is a Saturday. */
 const SATURDAY = 1500;
@@ -22,27 +22,40 @@ function finishMany(play: Play, count: number, actorId: string, spec: Partial<Ta
   play.send(...tasks.map(({ id }) => ({ type: 'assignWorker' as const, workerId: actorId, taskId: id })));
 }
 
-function relapseShare(actor: (play: Play) => Partial<Worker> & { maintenance: number } | null, tick = 0): number {
+function relapseShare(
+  repairs: number, spec: Partial<Worker> & { maintenance: number } | null, tick: number,
+): number {
   const play = setup();
-  const spec = actor(play);
   const actorId = spec ? fakeWorker(play.state, spec).id : 'player';
   play.state.tick = tick;
-  finishMany(play, 4000, actorId, { issue: 'leakingPipe' });
-  return play.state.relapses.length / 4000;
+  // In batches, because finishing a task searches all the open ones.
+  for (let done = 0; done < repairs; done += 1000) finishMany(play, 1000, actorId, { issue: 'leakingPipe' });
+  return play.state.relapses.length / repairs;
 }
 
 describe('a repaired issue', () => {
+  // The rarer the return, the more repairs it takes to measure it.
   it.each([
-    ['the player', null, 0, 0.1],
-    ['a worker with no maintenance stars', { maintenance: 0 }, 0, 0.4],
-    ['a worker with 3 stars', { maintenance: 3 }, 0, 0.05],
-    ['a water specialist', { maintenance: 2, specialty: 'water' }, 0, 0.02],
+    ['the player', null, 0, 0.1, 20_000, 0.12],
+    ['a worker with no maintenance stars', { maintenance: 0 }, 0, 0.4, 10_000, 0.12],
+    ['a worker with 3 stars', { maintenance: 3 }, 0, 0.05, 20_000, 0.12],
+    ['a water specialist', { maintenance: 2, specialty: 'water' }, 0, 0.02, 20_000, 0.2],
     // Half of 3 stars, rounded down, is 1.
-    ['a worker with 3 stars at the weekend', { maintenance: 3 }, SATURDAY, 0.25],
-  ] as const)('comes back as often as expected after %s', (_, worker, tick, chance) => {
-    const share = relapseShare(() => worker, tick);
-    expect(share).toBeGreaterThan(chance * 0.75);
-    expect(share).toBeLessThan(chance * 1.25);
+    ['a worker with 3 stars at the weekend', { maintenance: 3 }, SATURDAY, 0.25, 10_000, 0.12],
+  ] as const)('comes back as often as expected after %s', (_, worker, tick, chance, repairs, tolerance) => {
+    const share = relapseShare(repairs, worker, tick);
+    expect(share).toBeGreaterThan(chance * (1 - tolerance));
+    expect(share).toBeLessThan(chance * (1 + tolerance));
+  }, 30_000);
+
+  it('comes back after a water failure that nothing was blocking', () => {
+    const play = setup();
+    const worker = fakeWorker(play.state, { maintenance: 0 });
+    finishMany(play, 1000, worker.id, { issue: 'waterFailure' });
+    // 40% of 1,000.
+    expect(play.state.relapses.length).toBeGreaterThan(350);
+    expect(play.state.relapses.length).toBeLessThan(450);
+    expect(play.state.relapses.every((relapse) => relapse.issue === 'waterFailure')).toBe(true);
   });
 
   it('comes back 3 to 14 whole days after the repair, any of them', () => {
@@ -69,6 +82,7 @@ describe('a repaired issue', () => {
     const worker = fakeWorker(play.state, { maintenance: 0 });
     finishMany(play, 100, worker.id, { kind: 'cleaning', department: 'cleaning' });
     finishMany(play, 100, worker.id, { kind: 'bill', department: 'office', utility: 'power' });
+    finishMany(play, 100, worker.id, { kind: 'inspection', department: null, issue: 'leakingPipe' });
     expect(play.state.relapses).toEqual([]);
   });
 
@@ -143,6 +157,14 @@ describe('a due relapse', () => {
     expect(play.state.relapses).toEqual([]);
     play.complete(open.id);
     expect(issuesOf(play.state, play.id)).toEqual(['stuckDoor']);
+  });
+
+  it('still happens when only an inspection names that type', () => {
+    const play = setup();
+    fakeInspection(play.state, play.id, 'leakingPipe');
+    play.state.relapses = [relapse(play, 'leakingPipe')];
+    play.send();
+    expect(play.state.tasks.map((task) => task.kind)).toEqual(['inspection', 'issue']);
   });
 
   it('creates one issue when two of the same type are due', () => {

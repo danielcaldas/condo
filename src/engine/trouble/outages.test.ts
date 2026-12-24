@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { GameState, IssueType, Task } from '../../contracts/types.ts';
-import { addBuildings, fakeTask, game, issuesOf } from './testkit.ts';
+import type { Feature, GameState, IssueType, Task } from '../../contracts/types.ts';
+import { addBuildings, fakeInspection, fakeTask, game, issuesOf } from './testkit.ts';
 
 /** Day 10 starts at this tick. */
 const DAY_10 = 3000;
@@ -17,9 +17,9 @@ function bill(state: GameState, buildingId: string, utility: Task['utility'], ov
 }
 
 /** One building: large ones have a pump, small ones do not. */
-function setup(size: 'S' | 'L') {
+function setup(size: 'S' | 'M' | 'L', features?: Feature[]) {
   const play = game();
-  const [building] = addBuildings(play.state, 1, size);
+  const [building] = addBuildings(play.state, 1, size, 'oldQuarter', features);
   return { ...play, id: building!.id };
 }
 
@@ -116,6 +116,40 @@ describe('unpaid power and water bills', () => {
     expect(issue(play.state, play.id, 'waterFailure')!.blockedBy).toBe(unpaid.id);
   });
 
+  it('cut both supplies for two unpaid bills', () => {
+    const play = setup('S');
+    const power = bill(play.state, play.id, 'power', THREE_DAYS);
+    const water = bill(play.state, play.id, 'water', THREE_DAYS);
+    const events = play.startDay(10);
+    expect(issue(play.state, play.id, 'powerFailure')!.blockedBy).toBe(power.id);
+    expect(issue(play.state, play.id, 'waterFailure')!.blockedBy).toBe(water.id);
+    expect(events.filter((event) => event.type === 'utilityCut')).toEqual([
+      { type: 'utilityCut', buildingId: play.id, utility: 'power' },
+      { type: 'utilityCut', buildingId: play.id, utility: 'water' },
+    ]);
+  });
+
+  it('cut again for a second unpaid bill once the first is paid', () => {
+    const play = setup('S');
+    const first = bill(play.state, play.id, 'power', THREE_DAYS);
+    const second = bill(play.state, play.id, 'power', THREE_DAYS);
+    const events = play.startDay(10);
+    expect(events.filter((event) => event.type === 'utilityCut')).toHaveLength(1);
+    expect(issuesOf(play.state, play.id)).toEqual(['powerFailure']);
+    expect(issue(play.state, play.id, 'powerFailure')!.blockedBy).toBe(first.id);
+    play.complete(first.id);
+    expect(issuesOf(play.state, play.id)).toEqual([]);
+    expect(play.startDay(11)).toContainEqual({ type: 'utilityCut', buildingId: play.id, utility: 'power' });
+    expect(issue(play.state, play.id, 'powerFailure')!.blockedBy).toBe(second.id);
+  });
+
+  it('cut the supply although an inspection names the outage', () => {
+    const play = setup('S');
+    bill(play.state, play.id, 'power', THREE_DAYS);
+    fakeInspection(play.state, play.id, 'powerFailure');
+    expect(play.startDay(10)).toContainEqual({ type: 'utilityCut', buildingId: play.id, utility: 'power' });
+  });
+
   it('give the supply back once paid', () => {
     const play = setup('S');
     const unpaid = bill(play.state, play.id, 'power', THREE_DAYS);
@@ -188,10 +222,111 @@ describe('power and pumps', () => {
     expect(failures).toBeGreaterThan(5);
   }, 30_000);
 
+  it('cut both, each for its own bill, when the water bill comes first in the list', () => {
+    const play = setup('L');
+    const water = bill(play.state, play.id, 'water', THREE_DAYS);
+    const power = bill(play.state, play.id, 'power', THREE_DAYS);
+    const events = play.startDay(10);
+    expect(issuesOf(play.state, play.id)).toEqual(['waterFailure', 'powerFailure']);
+    expect(issue(play.state, play.id, 'waterFailure')!.blockedBy).toBe(water.id);
+    expect(issue(play.state, play.id, 'powerFailure')!.blockedBy).toBe(power.id);
+    expect(events.filter((event) => event.type === 'utilityCut')).toHaveLength(2);
+  });
+
+  it('cut the water with the power in a medium building with a pump', () => {
+    const play = setup('M', ['elevator', 'pump']);
+    const unpaid = bill(play.state, play.id, 'power', THREE_DAYS);
+    play.startDay(10);
+    expect(issuesOf(play.state, play.id)).toEqual(['powerFailure', 'waterFailure']);
+    // Cut together with the power, by the bill, not put right afterwards.
+    expect(issue(play.state, play.id, 'waterFailure')!.blockedBy).toBe(unpaid.id);
+    play.complete(unpaid.id);
+    expect(play.state.tasks).toEqual([]);
+  });
+
+  it('cut the water again the next day if it is repaired during a power cut', () => {
+    const play = setup('L');
+    const unpaid = bill(play.state, play.id, 'power', THREE_DAYS);
+    const water = fakeTask(play.state, { buildingId: play.id, issue: 'waterFailure' });
+    play.startDay(10);
+    play.complete(water.id);
+    play.state.relapses = [];
+    expect(issuesOf(play.state, play.id)).toEqual(['powerFailure']);
+    const events = play.startDay(11);
+    const power = issue(play.state, play.id, 'powerFailure')!;
+    const off = issue(play.state, play.id, 'waterFailure')!;
+    // Day 11 starts at tick 3300; a severe outage is due 1 day later.
+    expect(off).toMatchObject({ blockedBy: power.id, baseSeconds: 35, createdTick: 3300, dueTick: 3600 });
+    expect(events).toEqual([
+      { type: 'dayStarted', day: 11 },
+      { type: 'taskCreated', taskId: off.id, kind: 'issue', buildingId: play.id },
+    ]);
+    play.startDay(12);
+    expect(issuesOf(play.state, play.id)).toEqual(['powerFailure', 'waterFailure']);
+    play.complete(unpaid.id);
+    expect(play.state.tasks).toEqual([]);
+  });
+
+  it('cut the water again if a water bill that came first is paid first', () => {
+    const play = setup('L');
+    const water = bill(play.state, play.id, 'water', THREE_DAYS);
+    // Reaches 3 days overdue a day after the water bill.
+    const power = bill(play.state, play.id, 'power', THREE_DAYS - 300);
+    play.startDay(10);
+    expect(issuesOf(play.state, play.id)).toEqual(['waterFailure']);
+    play.startDay(11);
+    play.complete(water.id);
+    expect(issuesOf(play.state, play.id)).toEqual(['powerFailure']);
+    const events = play.startDay(12);
+    expect(issue(play.state, play.id, 'waterFailure')!.blockedBy)
+      .toBe(issue(play.state, play.id, 'powerFailure')!.id);
+    expect(events.map((event) => event.type)).toEqual(['dayStarted', 'taskCreated']);
+    play.complete(power.id);
+    expect(play.state.tasks).toEqual([]);
+  });
+
+  it.each([
+    ['large', 'L', undefined],
+    ['medium', 'M', ['elevator', 'pump']],
+  ] as const)(
+    'keep the water off in a %s pump building while the power has failed, until it is fixed',
+    (_, size, features) => {
+      const play = setup(size, features && [...features]);
+      const power = fakeTask(play.state, { buildingId: play.id, issue: 'powerFailure' });
+      play.startDay(10);
+      expect(issue(play.state, play.id, 'waterFailure')!.blockedBy).toBe(power.id);
+      play.complete(power.id);
+      play.state.relapses = [];
+      expect(issuesOf(play.state, play.id)).toEqual([]);
+    },
+  );
+
+  it('cut the water for its own unpaid bill before cutting it for the power', () => {
+    const play = setup('L');
+    fakeTask(play.state, { buildingId: play.id, issue: 'powerFailure' });
+    const unpaid = bill(play.state, play.id, 'water', THREE_DAYS);
+    const events = play.startDay(10);
+    expect(issue(play.state, play.id, 'waterFailure')!.blockedBy).toBe(unpaid.id);
+    expect(events).toContainEqual({ type: 'utilityCut', buildingId: play.id, utility: 'water' });
+  });
+
+  it('take no notice of inspections that name an outage', () => {
+    const play = setup('L');
+    fakeInspection(play.state, play.id, 'powerFailure');
+    play.startDay(10);
+    expect(play.state.tasks).toHaveLength(1);
+    fakeTask(play.state, { buildingId: play.id, issue: 'powerFailure' });
+    fakeInspection(play.state, play.id, 'waterFailure');
+    play.startDay(11);
+    expect(play.state.tasks.filter((task) => task.kind === 'issue').map((task) => task.issue))
+      .toEqual(['powerFailure', 'waterFailure']);
+  });
+
   it('leave the water alone in a building without a pump', () => {
     const play = setup('S');
     bill(play.state, play.id, 'power', THREE_DAYS);
     play.startDay(10);
+    play.startDay(11);
     expect(issuesOf(play.state, play.id)).toEqual(['powerFailure']);
   });
 });

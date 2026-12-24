@@ -1,7 +1,7 @@
 /** The trouble module. Each concern has its own file; this one only wires the hooks. */
 import type { EngineModule } from '../../contracts/api.ts';
 import { arriveIssues } from './issues.ts';
-import { cutUnpaidSupplies } from './outages.ts';
+import { cutUnpaidSupplies, cutWaterWherePowerIsOff } from './outages.ts';
 import { arriveRelapses, scheduleRelapse } from './relapses.ts';
 
 export const troubleModule: EngineModule = {
@@ -15,5 +15,6 @@ export const troubleModule: EngineModule = {
   },
   dayStart(ctx) {
     cutUnpaidSupplies(ctx);
+    cutWaterWherePowerIsOff(ctx);
   },
 };

@@ -5,13 +5,14 @@ import type { Id, Task } from '../../contracts/types.ts';
 import { randomInt } from '../../rules/random.ts';
 import { days } from '../../rules/time.ts';
 import { relapseChance } from '../../rules/work.ts';
-import { isIssueOpen, openIssue } from './issues.ts';
+import { isIssue, isIssueOpen, openIssue } from './issues.ts';
 
 /** For a finished task. Only the task somebody worked on gets here, not those removed with it. */
 export function scheduleRelapse(ctx: Ctx, task: Task, actorId: Id): void {
   const { state } = ctx;
+  if (!isIssue(task)) return;
   const { issue, buildingId } = task;
-  if (!issue || !state.buildings.some(({ id }) => id === buildingId)) return;
+  if (!state.buildings.some(({ id }) => id === buildingId)) return;
   const worker = state.workers.find(({ id }) => id === actorId) ?? null;
   if (ctx.random() >= relapseChance(issue, worker, state.tick)) return;
   const wait = randomInt(ctx.random, RELAPSE_DELAY_DAYS.min, RELAPSE_DELAY_DAYS.max);

@@ -187,3 +187,10 @@ Ruling (i2): Dona Amélia is the guide; quiet cards fold after 8 s; a red house 
 Contract change: TownView gains `Box`, `frame` and `boxOf` (framing lots, pointing at things) — contracts doc to be updated in the tidy pass.
 i3 tuning (7.6): done with numbers alone, five conditions pass on 3 x 200 seeds (d0e56db); opening pace being measured before the review. m4-trouble (5.4, 5.6): review FIX FIRST (ground drawing order, test gaps).
 i4-play (7.7): first playtest and PT-PT read-through starts on main.
+i3-bots (7.5, 7.6): complete (..7d7f4e4, two Sonnet reviews), merged fdda918. sim:full passes: 6.1x, solo 3 buildings, first hire week 4 (67% in weeks 3 to 6), fair prices 35 to 46 k EUR against 3 and 5, no early ends.
+Ruling (7.6): balance passes with numbers alone, no rule changed: travel 4 to 5 tiles/s; small cleaning 10 to 7 s; small emails 2 to 1 and issues 1 to 0.7 a week; medium and large issues 1.8/3 to 3/6; severe anger 15 to 25 a day; request rate offset 0.5 to 0.1 — cost: the first two weeks are emptier (no open task 68% of the time, was 45%); no set tried cured it.
+Ruling: a fast-forward for idle moments (i5-forward), stopping by itself when the player is needed — bots and playtest agree the first weeks are quiet, and numbers can't fix it — app only, no engine rule; one commit, easy to undo.
+m4-trouble (5.4, 5.6): complete (..3c5af12, Sonnet review + re-check), merged 8f763a0; main 2,446 tests.
+Ruling (m4): one sign per building: meeting, severe, moderate, late paperwork, minor; blocked issues show effects but are not counted; crowded signs shrink or hide, severe ones win; effects stop far out and in pauses; the trouble atlas is baked at 160 samples (a full bake takes over 40 min here) — cost: cheap to undo.
+Known: script per drawn frame about 6 ms with the whole 26-district town in view; real GPU frame rate unmeasured: `node src/town/view/dev/measure.ts --gpu` on Daniel's Mac.
+i4-play (7.7): review FIX FIRST (two test gaps), fixed. Broad final review started on 8f763a0: part A spec and engine, part B app, UI, map (both Opus).

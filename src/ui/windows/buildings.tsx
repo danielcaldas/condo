@@ -5,6 +5,7 @@ import { isOverdue } from '../../rules/time.ts';
 import { Badge, EmptyState, List, ListRow, ProgressBar } from '../clay/index.ts';
 import { angerTone, buildingName } from '../format.ts';
 import { useGame, useGameAccess } from '../game.tsx';
+import { BuildingPicture } from '../pictures/index.ts';
 import type { WindowDef } from './types.ts';
 import './buildings.css';
 
@@ -13,7 +14,7 @@ const Row = memo(({ id, name, size, feeCents, anger, open, late, onOpen }: {
   id: Id; name: string; size: Size; feeCents: number; anger: number; open: number; late: number; onOpen(id: Id): void;
 }) => (
   <ListRow
-    icon="buildings" title={name} onSelect={() => onOpen(id)}
+    picture={<BuildingPicture id={id} size={size} />} title={name} onSelect={() => onOpen(id)}
     detail={(
       <>
         {t(`ui.size.${size}`)}, {t('ui.perWeek', { amount: formatMoney(feeCents) })}

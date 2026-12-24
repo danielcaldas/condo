@@ -7,7 +7,7 @@
 .clay-root button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
 .clay-root button[aria-disabled=true] { cursor: not-allowed; }
 .clay-root :focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; box-shadow: 0 0 0 3px var(--cream-light); }
-.clay-icon { flex: none; display: block; overflow: visible; }
+.clay-icon, .portrait, .building-picture { flex: none; display: block; overflow: visible; }
 .clay-layer { position: absolute; inset: 0; z-index: 50; }
 
 /* Button: a slab you push down */

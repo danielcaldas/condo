@@ -5,6 +5,7 @@ import { peopleNames } from '../../copy/names.ts';
 import { EmptyState, List, ListRow } from '../clay/index.ts';
 import { taskName } from '../format.ts';
 import { useGame } from '../game.tsx';
+import { Portrait } from '../pictures/index.ts';
 import { Skills } from './Skills.tsx';
 import type { WindowDef } from './types.ts';
 import './workers.css';
@@ -16,11 +17,11 @@ function doing(worker: Worker, tasks: ReadonlyMap<Id, Task>): string {
   return t(worker.job!.phase === 'travel' ? 'ui.workers.travelling' : 'ui.workers.working', { task: taskName(task) });
 }
 
-const Row = memo(({ name, status, office, cleaning, maintenance }: {
-  name: string; status: string;
+const Row = memo(({ nameIndex, status, office, cleaning, maintenance }: {
+  nameIndex: number; status: string;
 } & Record<Department, number>) => (
   <ListRow
-    icon="workers" title={name}
+    picture={<Portrait nameIndex={nameIndex} size={60} />} title={nameAt(peopleNames, nameIndex)}
     detail={<>{status}<Skills office={office} cleaning={cleaning} maintenance={maintenance} /></>}
   />
 ));
@@ -35,7 +36,7 @@ function Content() {
     <List label={t('ui.workers.title')}>
       {team.map((worker) => (
         <Row
-          key={worker.id} name={nameAt(peopleNames, worker.nameIndex)} status={doing(worker, byId)} {...worker.stars}
+          key={worker.id} nameIndex={worker.nameIndex} status={doing(worker, byId)} {...worker.stars}
         />
       ))}
     </List>

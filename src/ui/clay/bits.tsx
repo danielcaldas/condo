@@ -37,12 +37,15 @@ export function List({ label, children }: { label?: string; children: ReactNode 
 }
 
 /** With `onSelect` the whole row is one button; what is in `end` stays separate. */
-export function ListRow({ icon, title, detail, end, onSelect }: {
-  icon?: IconName; title: string; detail?: ReactNode; end?: ReactNode; onSelect?: () => void;
+export function ListRow({ icon, picture, title, detail, end, onSelect }: {
+  icon?: IconName;
+  /** Instead of an icon: a portrait or a building. */
+  picture?: ReactNode;
+  title: string; detail?: ReactNode; end?: ReactNode; onSelect?: () => void;
 }) {
   return (
     <li className={onSelect ? 'clay-row pickable' : 'clay-row'}>
-      {icon && <Icon name={icon} size={34} />}
+      {picture ?? (icon && <Icon name={icon} size={34} />)}
       <div className="clay-row-text">
         {onSelect ? <button type="button" onClick={onSelect}>{title}</button> : <strong>{title}</strong>}
         {detail && <div className="clay-row-detail">{detail}</div>}

@@ -1,10 +1,13 @@
 /** Every clay component in its states, for looking at. The texts are borrowed from the game's copy. */
 import { type ReactNode, useState } from 'react';
+import type { OwnerId } from '../../contracts/types.ts';
 import { t } from '../../copy/index.ts';
+import { buildingNames, ownerNames, peopleNames } from '../../copy/names.ts';
 import {
   Badge, Button, ClayRoot, ConfirmDialog, EmptyState, Hint, Icon, iconNames, List, ListRow, MoneyField, NumberField,
   ProgressBar, Stars, Switch, Tabs,
 } from '../clay/index.ts';
+import { BuildingPicture, OwnerPortrait, Portrait } from '../pictures/index.ts';
 
 const nothing = () => {};
 
@@ -19,6 +22,40 @@ function Panel({ children, width = 380 }: { children: ReactNode; width?: number 
 const Line = ({ children }: { children: ReactNode }) => (
   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14 }}>{children}</div>
 );
+
+const MOODS = ['calm', 'pleased', 'cross'] as const;
+
+/** Faces and buildings. */
+export function Pictures() {
+  return (
+    <ClayRoot>
+      <div style={{ display: 'flex', gap: 14, padding: 14, height: '100%', overflow: 'auto', pointerEvents: 'auto' }}>
+        <Panel width={610}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '4px 10px', justifyItems: 'center' }}>
+            {MOODS.flatMap((mood) => (Object.keys(ownerNames) as OwnerId[]).map((owner) => (
+              <OwnerPortrait key={mood + owner} owner={owner} mood={mood} size={136} />
+            )))}
+            {Object.values(ownerNames).map((name) => <strong key={name}>{name}</strong>)}
+          </div>
+          <Line>
+            {(['S', 'M', 'L'] as const).flatMap((size) => [1, 2, 3].map((n) => (
+              <BuildingPicture key={size + n} id={`building-${n}`} size={size} width={46} height={100} />
+            )))}
+          </Line>
+        </Panel>
+        <Panel width={620}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: '24px 0' }}>
+            {peopleNames.map((name, i) => (
+              <div key={name} style={{ display: 'grid', justifyItems: 'center', fontSize: 13 }}>
+                <Portrait nameIndex={i} size={70} />{name.split(' ')[0]}
+              </div>
+            ))}
+          </div>
+        </Panel>
+      </div>
+    </ClayRoot>
+  );
+}
 
 export function Sheet() {
   const [on, setOn] = useState(true);
@@ -72,7 +109,11 @@ export function Sheet() {
         </Panel>
         <Panel width={400}>
           <EmptyState icon="inbox" title={t('ui.inbox.empty')}>{t('ui.inbox.emptyDetail')}</EmptyState>
-          <Line>{iconNames.map((name) => <Icon key={name} name={name} size={56} />)}</Line>
+          <List>
+            <ListRow title={peopleNames[3]!} detail={t('ui.workers.free')} picture={<Portrait nameIndex={3} size={60} />} />
+            <ListRow title={buildingNames[0]!} detail={t('ui.size.M')} picture={<BuildingPicture id="building-1" size="M" />} />
+          </List>
+          <Line>{iconNames.map((name) => <Icon key={name} name={name} size={44} />)}</Line>
         </Panel>
       </div>
       {asking && (

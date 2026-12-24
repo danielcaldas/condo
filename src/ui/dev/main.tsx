@@ -1,13 +1,13 @@
 /**
  * The interface on its own: run `npm run dev` and open /src/ui/dev/index.html. Options in the address:
- * ?start=new|early|busy|huge, &speed=0|1|4|20, &bare hides the buttons, &sheet shows every component, &background=<image address>.
+ * ?start=new|early|busy|huge, &speed=0|1|4|20, &bare hides the buttons, &sheet shows every component, &pictures the faces and buildings, &background=<image address>.
  */
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Id } from '../../contracts/types.ts';
 import { GameUi } from '../index.ts';
 import { createFakeStore, type FakeStore, type Start } from '../testing/fakeStore.ts';
-import { Sheet } from './Sheet.tsx';
+import { Pictures, Sheet } from './Sheet.tsx';
 
 const options = new URLSearchParams(location.search);
 const store = createFakeStore((options.get('start') ?? 'early') as Start);
@@ -32,6 +32,7 @@ function Workshop() {
   }, [speed]);
 
   if (options.has('sheet')) return <Sheet />;
+  if (options.has('pictures')) return <Pictures />;
   return (
     <>
       <GameUi store={store} focusOn={focusOn} highlightLots={highlightLots} selectedBuildingId={selected} onSelectBuilding={setSelected} />

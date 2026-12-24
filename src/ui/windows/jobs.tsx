@@ -3,6 +3,7 @@ import { peopleNames } from '../../copy/names.ts';
 import { weeklyWageCents } from '../../rules/money.ts';
 import { EmptyState, List, ListRow } from '../clay/index.ts';
 import { CommandButton, useGame } from '../game.tsx';
+import { Portrait } from '../pictures/index.ts';
 import { Skills } from './Skills.tsx';
 import type { WindowDef } from './types.ts';
 import './jobs.css';
@@ -19,7 +20,7 @@ function Content() {
         const wage = weeklyWageCents(candidate);
         return (
           <ListRow
-            key={candidate.id} icon="workers" title={name}
+            key={candidate.id} picture={<Portrait nameIndex={candidate.nameIndex} size={60} />} title={name}
             detail={<>{t('ui.perWeek', { amount: formatMoney(wage) })}<Skills {...candidate.stars} /></>}
             end={(
               <CommandButton

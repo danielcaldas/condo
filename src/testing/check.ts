@@ -1,0 +1,302 @@
+// What must hold in any GameState, sample or real. Throws one error listing everything that is wrong.
+// Anger logs may name finished tasks, so their task ids are not checked.
+import {
+  ANGER, HIRING, MEETING, REPUTATION, SPECIALIZATION, TASKS, UPGRADES, VEHICLES, ISSUES,
+} from '../config/balance.ts';
+import type {
+  Actor, Candidate, Feature, GameState, Lot, Size, Task, Tile, DistrictType,
+} from '../contracts/types.ts';
+import { featuresFor } from '../engine/helpers.ts';
+import { dayOf } from '../rules/time.ts';
+
+type Report = (problem: string) => void;
+
+const key = ({ x, y }: Tile) => `${x},${y}`;
+const whole = (value: number, min: number, max = Number.MAX_SAFE_INTEGER) =>
+  Number.isInteger(value) && value >= min && value <= max;
+
+/** Anything JSON would drop or change. */
+function findUnsaveable(value: unknown, path: string, report: Report): void {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) report(`${path} is ${value}, which JSON cannot hold`);
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((entry, i) => findUnsaveable(entry, `${path}[${i}]`, report));
+    return;
+  }
+  if (typeof value !== 'object') {
+    report(`${path} is ${typeof value}, which JSON cannot hold`);
+    return;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) {
+    report(`${path} is not a plain object, so it would not survive JSON`);
+    return;
+  }
+  for (const [name, entry] of Object.entries(value)) findUnsaveable(entry, `${path}.${name}`, report);
+}
+
+export function checkState(state: GameState): void {
+  const problems: string[] = [];
+  const report: Report = (problem) => void problems.push(problem);
+  const fail = () => {
+    if (problems.length) throw new Error(`Broken game state:\n- ${problems.join('\n- ')}`);
+  };
+
+  findUnsaveable(state, 'state', report);
+  fail();
+
+  const lots = new Map<string, Lot & { district: DistrictType }>();
+  const roads = new Set<string>();
+  for (const district of state.town.districts) {
+    for (const road of district.roads) roads.add(key(road));
+    for (const lot of district.lots) lots.set(lot.id, { ...lot, district: district.type });
+  }
+  const buildings = new Map(state.buildings.map((building) => [building.id, building]));
+  const tasks = new Map(state.tasks.map((task) => [task.id, task]));
+  const proposals = new Map(state.proposals.map((proposal) => [proposal.id, proposal]));
+  const actors = new Map<string, Actor>([state.player, ...state.workers].map((actor) => [actor.id, actor]));
+  const shopTiles = new Set(state.shops.flatMap((shop) => {
+    const lot = lots.get(shop.lotId);
+    return lot ? [key(lot.access)] : [];
+  }));
+  const today = dayOf(state.tick);
+
+  checkIds();
+  checkLots();
+  checkTasks();
+  checkActor(state.player, 'player');
+  for (const worker of state.workers) checkActor(worker, worker.id);
+  checkLinks();
+  checkValues();
+  fail();
+
+  function checkIds(): void {
+    const seen = new Set<string>();
+    const entries = [
+      ...state.town.districts.flatMap((district) => district.lots),
+      ...state.shops, ...state.buildings, ...state.tasks, state.player, ...state.workers,
+      ...state.candidates, ...state.proposals,
+    ];
+    for (const { id } of entries) {
+      if (seen.has(id)) report(`duplicate id "${id}"`);
+      seen.add(id);
+      // Lot ids come from the town generator, not from newId.
+      const number = id.startsWith('lot-') ? null : /-(\d+)$/.exec(id);
+      if (number && Number(number[1]) >= state.nextId) report(`id "${id}" is not below nextId ${state.nextId}`);
+    }
+  }
+
+  function checkFeatures(who: string, lotId: string, size: Size, features: Feature[]): void {
+    const lot = lots.get(lotId);
+    if (!lot) return;
+    const expected = featuresFor(size, lot.district);
+    if ([...features].sort().join() !== [...expected].sort().join()) {
+      report(`${who}: features [${features.join()}] should be [${expected.join()}] for size ${size} in ${lot.district}`);
+    }
+  }
+
+  function checkLots(): void {
+    const used = new Map<string, string>();
+    const occupy = (who: string, lotId: string, kind: Lot['kind']) => {
+      const lot = lots.get(lotId);
+      if (!lot) return report(`${who}: no lot "${lotId}" in the open districts`);
+      if (lot.kind !== kind) report(`${who}: lot ${lotId} is a ${lot.kind} lot`);
+      const other = used.get(lotId);
+      if (other) report(`lot ${lotId} is used by both ${other} and ${who}`);
+      used.set(lotId, who);
+    };
+    for (const shop of state.shops) occupy(shop.id, shop.lotId, 'shop');
+    for (const building of state.buildings) {
+      occupy(building.id, building.lotId, 'building');
+      checkFeatures(building.id, building.lotId, building.size, building.features);
+    }
+    for (const proposal of state.proposals) {
+      occupy(proposal.id, proposal.lotId, 'building');
+      checkFeatures(proposal.id, proposal.lotId, proposal.size, proposal.features);
+    }
+    for (const lot of lots.values()) {
+      if (!roads.has(key(lot.access))) report(`${lot.id}: access ${key(lot.access)} is not a road`);
+    }
+  }
+
+  function checkTask(task: Task): void {
+    const { id, kind } = task;
+    const { place, department } = TASKS[kind];
+    if (task.place !== place) report(`${id}: place of a ${kind} is "${place}", not "${task.place}"`);
+    if (task.department !== department) report(`${id}: department of a ${kind} is ${department}, not ${task.department}`);
+    if ((kind === 'issue') !== (task.issue !== null)) report(`${id}: a ${kind} has issue type ${task.issue}`);
+    if (task.utility !== null && kind !== 'bill') report(`${id}: only a bill pays for a utility`);
+    if (kind === 'proposal') {
+      if (task.buildingId !== null) report(`${id}: a proposal task has no building`);
+      if (!proposals.has(task.proposalId!)) report(`${id}: no proposal "${task.proposalId}"`);
+    } else {
+      if (task.proposalId !== null) report(`${id}: only a proposal task has a proposalId`);
+      if (task.buildingId === null) report(`${id}: a ${kind} needs a building`);
+      else if (!buildings.has(task.buildingId)) report(`${id}: no building "${task.buildingId}"`);
+    }
+    const needs = task.issue && ISSUES[task.issue].needs;
+    const building = buildings.get(task.buildingId!);
+    if (needs && building && !building.features.includes(needs)) {
+      report(`${id}: ${task.issue} needs a ${needs}, which ${building.id} has not`);
+    }
+    if (task.blockedBy !== null) {
+      const blocker = tasks.get(task.blockedBy);
+      if (task.blockedBy === id) report(`${id}: blocks itself`);
+      else if (!blocker) report(`${id}: blockedBy "${task.blockedBy}", which is not a task`);
+      else if (blocker.buildingId !== task.buildingId) report(`${id}: blockedBy a task of another building`);
+      if (task.assignee !== null) report(`${id}: is blocked but assigned to ${task.assignee}`);
+    }
+    if (task.assignee !== null) {
+      const actor = actors.get(task.assignee);
+      if (!actor) report(`${id}: assignee: no one with id "${task.assignee}"`);
+      else if (actor.job?.taskId !== id) report(`${id}: is assigned to ${actor.id}, whose job is ${actor.job?.taskId}`);
+      if (kind === 'meeting' && task.assignee !== state.player.id) report(`${id}: only the player can attend a meeting`);
+    }
+    if (!whole(task.createdTick, 0, state.tick)) report(`${id}: createdTick ${task.createdTick} is not in 0..${state.tick}`);
+    if (!whole(task.dueTick, task.createdTick)) report(`${id}: dueTick ${task.dueTick} is before createdTick`);
+    if (!(task.baseSeconds >= 0)) report(`${id}: baseSeconds ${task.baseSeconds}`);
+  }
+
+  function checkTasks(): void {
+    const openIssues = new Set<string>();
+    for (const task of state.tasks) {
+      checkTask(task);
+      if (task.issue === null) continue;
+      const open = `${task.buildingId} ${task.issue}`;
+      if (openIssues.has(open)) report(`${task.id}: ${task.buildingId} already has an open ${task.issue}`);
+      openIssues.add(open);
+    }
+  }
+
+  function checkProgress(who: string, what: string, elapsed: number, total: number): void {
+    if (!whole(total, 0) || !whole(elapsed, 0, total)) report(`${who}: ${what} elapsedTicks ${elapsed} of ${total}`);
+  }
+
+  function checkRoute(actor: Actor, who: string): void {
+    const { route: { path, teleportAfter, distance }, elapsedTicks, totalTicks } = actor.movement!;
+    checkProgress(who, 'movement', elapsedTicks, totalTicks);
+    if (path.length === 0) return report(`${who}: empty route`);
+    if (teleportAfter !== null) {
+      if (actor.id === state.player.id) report(`${who}: the player cannot teleport`);
+      if (!whole(teleportAfter, 0, path.length - 2)) {
+        report(`${who}: teleportAfter ${teleportAfter} is outside the path`);
+      } else if (!shopTiles.has(key(path[teleportAfter]!)) || !shopTiles.has(key(path[teleportAfter + 1]!))) {
+        report(`${who}: the teleport is not between shops`);
+      }
+    }
+    path.forEach((tile, i) => {
+      if (!roads.has(key(tile))) report(`${who}: route tile ${key(tile)} is not a road`);
+      const before = path[i - 1];
+      if (before && i - 1 !== teleportAfter && Math.abs(tile.x - before.x) + Math.abs(tile.y - before.y) !== 1) {
+        report(`${who}: route tile ${key(tile)} is not next to ${key(before)}`);
+      }
+    });
+    const walked = path.length - 1 - (teleportAfter === null ? 0 : 1);
+    if (distance !== walked) report(`${who}: route distance ${distance}, but its path walks ${walked} tiles`);
+  }
+
+  function checkActor(actor: Actor, who: string): void {
+    if (!roads.has(key(actor.pos))) report(`${who}: position ${key(actor.pos)} is not a road`);
+    if (actor.movement) checkRoute(actor, who);
+    const { job } = actor;
+    if (!job) return;
+    checkProgress(who, 'job', job.elapsedTicks, job.totalTicks);
+    if (job.attempt !== 1 && job.attempt !== 2) report(`${who}: attempt ${job.attempt}`);
+    if (job.phase === 'travel' && !actor.movement) report(`${who}: travelling without a route`);
+    if (job.phase === 'work' && actor.movement) report(`${who}: working while moving`);
+    const task = tasks.get(job.taskId);
+    if (!task) report(`${who}: job: no task "${job.taskId}"`);
+    else if (task.assignee !== actor.id) report(`${who}: works on ${task.id}, whose assignee is ${task.assignee}`);
+  }
+
+  function checkLinks(): void {
+    const needBuilding = (who: string, id: string) => {
+      if (!buildings.has(id)) report(`${who}: no building "${id}"`);
+    };
+    for (const promise of state.promises) {
+      needBuilding('promise', promise.buildingId);
+      const task = tasks.get(promise.taskId);
+      if (!task) report(`promise: no task "${promise.taskId}"`);
+      else if (task.buildingId !== promise.buildingId) {
+        report(`promise: ${task.id} belongs to ${task.buildingId}, not ${promise.buildingId}`);
+      }
+    }
+    for (const relapse of state.relapses) needBuilding('relapse', relapse.buildingId);
+
+    for (const proposal of state.proposals) {
+      const count = state.tasks.filter((task) => task.proposalId === proposal.id).length;
+      const expected = proposal.status === 'open' ? 1 : 0;
+      if (count !== expected) report(`${proposal.id}: is ${proposal.status} but has ${count} task(s)`);
+      if ((proposal.status === 'sent') !== (proposal.answerTick !== null)) {
+        report(`${proposal.id}: is ${proposal.status} with answerTick ${proposal.answerTick}`);
+      }
+    }
+
+    const { meeting } = state;
+    if (!meeting) return;
+    needBuilding('meeting', meeting.buildingId);
+    const { complaints, current } = meeting;
+    if (!whole(complaints.length, 1, MEETING.maxComplaints)) report(`meeting: ${complaints.length} complaints`);
+    if (!whole(current, 0, complaints.length - 1)) report(`meeting: current complaint ${current}`);
+    if (new Set(complaints.map((c) => c.owner)).size !== complaints.length) report('meeting: an owner complains twice');
+    for (const { taskId, resolved } of complaints) {
+      const open = tasks.get(taskId)?.buildingId === meeting.buildingId;
+      if (!resolved && !open) report(`meeting: unresolved complaint about "${taskId}", not an open task there`);
+      if (resolved && open) report(`meeting: ${taskId} is marked resolved but is still open`);
+    }
+  }
+
+  function checkStars(who: string, { stars }: Candidate): void {
+    const { starsPerDepartment: each, totalStars: total } = HIRING;
+    const values = [stars.office, stars.cleaning, stars.maintenance];
+    const sum = values.reduce((a, b) => a + b, 0);
+    if (!values.every((v) => whole(v, each.min, each.max)) || !whole(sum, total.min, total.max)) {
+      report(`${who}: stars ${values.join('/')}`);
+    }
+  }
+
+  function checkValues(): void {
+    const range = (name: string, value: number, min: number, max?: number) => {
+      if (!whole(value, min, max)) report(`${name} is ${value}`);
+    };
+    range('tick', state.tick, 0);
+    // Reputation moves in halves.
+    const { reputation } = state;
+    if (reputation < REPUTATION.min || reputation > REPUTATION.max) report(`reputation is ${reputation}`);
+    range('cashCents', state.cashCents, -Number.MAX_SAFE_INTEGER);
+    range('vehicleLevel', state.vehicleLevel, 0, VEHICLES.levels.length);
+    range('autoPricePercent', state.autoPricePercent, 0);
+    range('overtimeCents', state.overtimeCents, 0);
+    range('weekCommissionCents', state.weekCommissionCents, 0);
+    if (state.weeklyProfitCents.length > 4 || !state.weeklyProfitCents.every(Number.isInteger)) {
+      report(`weeklyProfitCents [${state.weeklyProfitCents.join()}] is not at most 4 whole amounts`);
+    }
+    if (state.phase === 'running' && state.shops.length === 0) report('the game is running with no shop');
+
+    for (const building of state.buildings) {
+      range(`${building.id}: anger`, building.anger, ANGER.min, ANGER.max);
+      range(`${building.id}: weeklyFeeCents`, building.weeklyFeeCents, 0);
+      range(`${building.id}: nameIndex`, building.nameIndex, 0);
+      for (const { day, amount } of building.angerLog) {
+        if (!whole(day, 0, today) || !(amount > 0)) report(`${building.id}: angerLog day ${day}, amount ${amount}`);
+      }
+    }
+    for (const candidate of state.candidates) checkStars(candidate.id, candidate);
+    for (const worker of state.workers) {
+      checkStars(worker.id, worker);
+      range(`${worker.id}: speedLevel`, worker.speedLevel, 1, UPGRADES.maxLevel);
+      range(`${worker.id}: accuracyLevel`, worker.accuracyLevel, 1, UPGRADES.maxLevel);
+      if (new Set(worker.departments).size !== worker.departments.length) report(`${worker.id}: repeated department`);
+      if (worker.specialty && worker.stars.maintenance < SPECIALIZATION.minMaintenanceStars) {
+        report(`${worker.id}: specialist with ${worker.stars.maintenance} maintenance stars`);
+      }
+    }
+    for (const proposal of state.proposals) {
+      const amounts = [...Object.values(proposal.lines), ...Object.values(proposal.suggested)];
+      if (!amounts.every((amount) => whole(amount, 0))) report(`${proposal.id}: lines must be whole cents, 0 or more`);
+    }
+  }
+}

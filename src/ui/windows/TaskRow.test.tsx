@@ -93,7 +93,7 @@ describe('a task', () => {
     change((state) => { state.tick = dueTick; });
     // Red from the first tick, like the words.
     expect(within(row(name)).getByText('Em atraso')).toHaveClass('bad');
-    expect(row(name)).not.toHaveTextContent('Se atrasar');
+    expect(row(name)).not.toHaveTextContent('Fora do prazo');
     expect(row(name)).toHaveTextContent(t('ui.task.daily', { anger }));
     expect(row(name)).toHaveTextContent('Em atraso');
   });
@@ -227,7 +227,7 @@ describe('one click', () => {
     await user.click(start('Cano a pingar'));
     tick();
     expect(start('Limpeza das escadas')).toHaveTextContent('e mudas de rumo');
-    expect(start('Limpeza das escadas')).toHaveAccessibleName('Tratar e deixar a meio a viagem: Cano a pingar: Limpeza das escadas');
+    expect(start('Limpeza das escadas')).toHaveAccessibleName('Tratar e largar a viagem (\u00abCano a pingar\u00bb): Limpeza das escadas');
     tick(40);
     expect(start('Limpeza das escadas')).toHaveTextContent('e perdes trabalho');
     expect(start('Limpeza das escadas')).toHaveAccessibleName(`${t('ui.start.loseFrom', { task: 'Cano a pingar' })}: Limpeza das escadas`);

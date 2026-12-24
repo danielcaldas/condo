@@ -127,11 +127,12 @@ function Content() {
   if (!rows.some(({ open, workerId }) => open || workerId)) return <EmptyState icon="jobs" title={t('ui.jobs.empty')}>{refresh}</EmptyState>;
   return (
     <>
-      <p className="jobs-note">{refresh} {t('ui.jobs.cost')}</p>
+      <p className="jobs-note">
+        {refresh} {isWeekend(dayOf(tick)) && `${t('ui.jobs.weekend')} `}{t('ui.jobs.cost')}
+      </p>
       <p className="jobs-note">
         <strong>{t('ui.jobs.profit', { amount: formatMoney(weekAhead(state).profit) })}</strong>
         {` ${t('ui.jobs.waiting', waitingWork(state))}`}
-        {isWeekend(dayOf(tick)) && ` ${t('ui.jobs.weekend')}`}
       </p>
       <List label={t('ui.jobs.title')}>
         {rows.map(({ candidate: { id, nameIndex, trait, stars }, says: line, open, workerId }) => (

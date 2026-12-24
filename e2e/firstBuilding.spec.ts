@@ -86,17 +86,22 @@ async function hear(page: Page, ...keys: (keyof typeof tutorial)[]): Promise<voi
   await playUntil(page, guide(page).getByText(new RegExp(`^(${texts.join('|')})$`)));
 }
 
-/** Clicks in the middle of what the guide points at, wherever that is. */
+/**
+ * Clicks in the middle of what the guide points at, wherever that is. Like a hand, the pointer goes there first: under
+ * it a list keeps still, while a click out of nowhere can meet the row that new work has just put in that place.
+ */
 async function clickWhereSheShows(page: Page): Promise<void> {
   const ring = page.locator('.tutorial-pointer');
   // The map may still be on its way there.
   let before = '';
   for (let now = await ring.getAttribute('style'); now !== before; now = await ring.getAttribute('style')) {
     before = now!;
+    const { x, y, width, height } = (await ring.boundingBox())!;
+    await page.mouse.move(x + width / 2, y + height / 2);
     await page.clock.fastForward(FRAME_MS);
   }
-  const { x, y, width, height } = (await ring.boundingBox())!;
-  await page.mouse.click(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
 }
 
 const learnt = (page: Page, done: number) => expect(guide(page).getByRole('img', { name: t('tutorial.progress', { done, total: 5 }) })).toBeVisible();
@@ -104,7 +109,8 @@ const learnt = (page: Page, done: number) => expect(guide(page).getByRole('img',
 /** The page opens in its own time. Then the clock only moves when the test says so. */
 async function opened(page: Page): Promise<void> {
   await expect(page.locator('.top-bar')).toBeVisible();
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+  // Well ahead: on a busy machine the page's own time runs on while the test asks for it, and it cannot be stopped in the past.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 60_000));
 }
 
 test('a new player learns the job in the first building, and finds it all again after a reload', async ({ page }) => {

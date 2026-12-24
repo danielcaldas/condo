@@ -67,6 +67,28 @@ describe('marketplace', () => {
     }
   });
 
+  it('gives a trait the same chance in every place of the list', () => {
+    const candidates = sample(1000);
+    for (let place = 0; place < 6; place += 1) {
+      const there = candidates.filter((_, index) => index % 6 === place);
+      expect(Math.abs(there.filter((entry) => entry.trait === null).length - 700)).toBeLessThan(70);
+      for (const trait of ['relentless', 'quick', 'careful'] satisfies Trait[]) {
+        expect(Math.abs(there.filter((entry) => entry.trait === trait).length - 100)).toBeLessThan(45);
+      }
+    }
+  });
+
+  // Each of 3 stars falls in any department: 27 ways, of which 6 are 1/1/1, 18 are 2/1/0 and 3 are 3/0/0.
+  it('spreads each star at random', () => {
+    const three = sample(1000).filter((entry) => totalStars(entry) === 3);
+    const share = (spread: string) => three.filter(
+      ({ stars }) => Object.values(stars).sort((a, b) => b - a).join('/') === spread,
+    ).length / three.length;
+    expect(Math.abs(share('1/1/1') - 6 / 27)).toBeLessThan(0.05);
+    expect(Math.abs(share('2/1/0') - 18 / 27)).toBeLessThan(0.05);
+    expect(Math.abs(share('3/0/0') - 3 / 27)).toBeLessThan(0.05);
+  });
+
   it('uses no name twice in a week', () => {
     const candidates = sample(300);
     for (let week = 0; week < 300; week += 1) {

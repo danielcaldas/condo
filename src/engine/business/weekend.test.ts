@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { Command } from '../../contracts/api.ts';
+import type { Command, EngineModule } from '../../contracts/api.ts';
 import type { Trait } from '../../contracts/types.ts';
+import { workModule } from '../core/index.ts';
+import { addTask } from '../helpers.ts';
 import { addWorker, candidate, company, expectRejected, startDay } from './testing.ts';
 
 const call = (workerId: string, day: 'sat' | 'sun', on: boolean): Command => (
@@ -10,8 +12,8 @@ const oneStar = { office: 0, cleaning: 1, maintenance: 0 };
 const fiveStars = { office: 3, cleaning: 0, maintenance: 2 };
 
 /** Day 4 is the first Friday, day 5 the first Saturday, day 6 the first Sunday. */
-function friday(stars = oneStar, trait: Trait | null = null) {
-  const made = company();
+function friday(stars = oneStar, trait: Trait | null = null, core?: EngineModule) {
+  const made = company(1, core);
   startDay(made, 4);
   const { id } = addWorker(made.state, { stars, trait });
   return { ...made, id };
@@ -49,17 +51,47 @@ describe('weekend pay', () => {
     expect(state.overtimeCents).toBe(9_000);
   });
 
-  it('comes back every week until the switch is turned off', () => {
+  it('comes back every week, on both days, until the switches are turned off', () => {
     const made = friday();
     const { state, send, id } = made;
-    send(call(id, 'sat', true));
-    // Three Saturdays (days 5, 12 and 19), ending on the Sunday after the last.
-    for (let day = 5; day <= 20; day += 1) startDay(made, day);
-    expect(state.overtimeCents).toBe(3 * 2_700);
-    expect(state.workers[0]!.weekend).toEqual({ sat: true, sun: false });
-    send(call(id, 'sat', false));
+    send(call(id, 'sat', true), call(id, 'sun', true));
+    // Three weekends (days 5 and 6, 12 and 13, 19 and 20), ending on the Monday after the last.
+    for (let day = 5; day <= 21; day += 1) startDay(made, day);
+    expect(state.overtimeCents).toBe(6 * 2_700);
+    expect(state.workers[0]!.weekend).toEqual({ sat: true, sun: true });
+    send(call(id, 'sat', false), call(id, 'sun', false));
     startDay(made, 26);
-    expect(state.overtimeCents).toBe(3 * 2_700);
+    startDay(made, 27);
+    expect(state.overtimeCents).toBe(6 * 2_700);
+  });
+
+  it('is charged for a worker who is in the middle of a task', () => {
+    const made = friday(oneStar, null, workModule);
+    const { state, send, id } = made;
+    const task = addTask({ state, emit: () => {} }, {
+      kind: 'cleaning', buildingId: state.buildings[0]!.id, baseSeconds: 400, dueTick: 100_000,
+    });
+    send({ type: 'assignWorker', workerId: id, taskId: task.id }, call(id, 'sat', true));
+    while (state.workers[0]!.job!.phase !== 'work') send();
+    startDay(made, 5);
+    expect(state.workers[0]!.job!.taskId).toBe(task.id);
+    expect(state.overtimeCents).toBe(2_700);
+  });
+});
+
+describe('weekend pay after a dismissal', () => {
+  it.each([
+    { when: 'called in the day before', calledOn: 4 },
+    { when: 'switched on during the day', calledOn: 5 },
+  ])('is still owed for a day that had started: $when', ({ calledOn }) => {
+    const made = friday();
+    const { state, send, id } = made;
+    if (calledOn === 5) startDay(made, 5);
+    send(call(id, 'sat', true));
+    if (calledOn === 4) startDay(made, 5);
+    send({ type: 'dismiss', workerId: id });
+    expect(state.workers).toEqual([]);
+    expect(state.overtimeCents).toBe(2_700);
   });
 });
 

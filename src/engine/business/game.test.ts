@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { Command, EngineModule, GameEvent } from '../../contracts/api.ts';
+import type { Command, GameEvent } from '../../contracts/api.ts';
 import type { GameState } from '../../contracts/types.ts';
-import { isOnDuty } from '../../rules/work.ts';
 import { checkState } from '../../testing/check.ts';
 import { coreModule } from '../core/index.ts';
 import { createEngine } from '../engine.ts';
-import { addTask } from '../helpers.ts';
 import { troubleModule } from '../trouble/index.ts';
 import { businessModule } from './index.ts';
 import { lotsOf } from './testing.ts';
@@ -13,35 +11,11 @@ import { lotsOf } from './testing.ts';
 const DAY = 300;
 const WEEK = 7 * DAY;
 
-/** Bills, emails and cleaning do not arrive by themselves yet: some of each, every day. */
-const paperwork: EngineModule = {
-  id: 'core',
-  dayStart(ctx) {
-    for (const { id: buildingId } of ctx.state.buildings) {
-      for (const [kind, baseSeconds] of [['bill', 5], ['email', 4], ['cleaning', 10]] as const) {
-        addTask(ctx, { kind, buildingId, baseSeconds, dueTick: ctx.state.tick + 7 * DAY });
-      }
-    }
-  },
-};
-
-/** Whoever is free takes the first task they may, staff first. Automatic assignment is not there yet. */
-function assignments(state: GameState): Command[] {
-  const taken = new Set<string>();
-  const open = () => state.tasks.filter(
-    (task) => task.assignee === null && task.blockedBy === null && task.kind !== 'meeting' && !taken.has(task.id),
-  );
-  const commands: Command[] = [];
-  for (const worker of state.workers) {
-    if (worker.job || !isOnDuty(worker, state.tick)) continue;
-    const task = open().find((entry) => entry.department && worker.departments.includes(entry.department));
-    if (!task) continue;
-    taken.add(task.id);
-    commands.push({ type: 'assignWorker', workerId: worker.id, taskId: task.id });
-  }
-  const task = state.player.job ? undefined : open()[0];
-  if (task) commands.push({ type: 'startTask', taskId: task.id });
-  return commands;
+/** The player, who is never assigned anything, takes the first task left over. */
+function playerChoice(state: GameState): Command[] {
+  if (state.player.job) return [];
+  const task = state.tasks.find((entry) => entry.assignee === null && entry.blockedBy === null);
+  return task ? [{ type: 'startTask', taskId: task.id }] : [];
 }
 
 /** What the company does early each day: on its second tick, as day 0 starts inside the first command. */
@@ -67,7 +41,7 @@ function management(state: GameState): Command[] {
 }
 
 function play(seed: number, weeks: number) {
-  const engine = createEngine([coreModule, troubleModule, businessModule, paperwork]);
+  const engine = createEngine([coreModule, troubleModule, businessModule]);
   const state = engine.create(seed);
   const events: GameEvent[] = engine.advance(state, [
     { type: 'chooseFirstShop', lotId: lotsOf(state, 'shop')[0]!.id },
@@ -77,8 +51,7 @@ function play(seed: number, weeks: number) {
   let absences = 0;
   while (state.tick < weeks * WEEK) {
     const commands = state.tick % DAY === 1 ? management(state) : [];
-    // Management first; the rest of the tick's choices wait, so they never clash with it.
-    events.push(...engine.advance(state, commands.length > 0 ? commands : assignments(state)));
+    events.push(...engine.advance(state, [...commands, ...playerChoice(state)]));
     if (state.tick % DAY === 0) absences += state.workers.filter((worker) => worker.absentToday).length;
     if (state.tick % 97 === 0) checkState(state);
   }
@@ -95,8 +68,11 @@ describe('several weeks of core, trouble and business', () => {
     expect(state.candidates).toHaveLength(6);
     expect(state.overtimeCents).toBeGreaterThan(0);
     expect(absences).toBeGreaterThan(0);
-    expect(events.filter((event) => event.type === 'taskCompleted' && event.actorId !== 'player').length)
-      .toBeGreaterThan(50);
+    // No command assigns a worker: whatever they finished, they took by themselves.
+    const byStaff = events.filter((event) => event.type === 'taskCompleted' && event.actorId !== 'player');
+    expect(byStaff.length).toBeGreaterThan(35);
+    expect(byStaff.map((event) => 'kind' in event && event.kind))
+      .toEqual(expect.arrayContaining(['bill', 'email', 'cleaning', 'issue']));
 
     const again = play(7, 4);
     expect(again.state).toEqual(state);

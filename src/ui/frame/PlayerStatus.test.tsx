@@ -52,8 +52,8 @@ it('follows the player there and through the work', () => {
 it('says what was just done, for four seconds of game time', () => {
   const { begin, tick, store, change } = setUp();
   begin();
-  // 30 ticks there and 180 of work, one of them already gone.
-  tick(208);
+  // 24 ticks there and 180 of work, one of them already gone.
+  tick(202);
   expect(status()).not.toHaveTextContent('Resolvido');
   tick(1);
   expect(store.getState().player.job).toBeNull();
@@ -83,6 +83,16 @@ it('takes no credit for what a worker did, nor for what the player dropped', () 
   tick();
   emit({ type: 'taskCompleted', taskId: leak.id, kind: 'issue', buildingId: leak.buildingId, actorId: 'worker-1' });
   expect(leak.assignee).toBeNull();
+  expect(status().textContent).toBe(t('ui.player.idle'));
+});
+
+it('leaves a meeting to its own screen', () => {
+  const { begin, tick, store, emit, leak } = setUp();
+  begin();
+  // Free again, so that the corner has room to say it.
+  store.send({ type: 'abandonTask' });
+  tick();
+  emit({ type: 'taskCompleted', taskId: leak.id, kind: 'meeting', buildingId: leak.buildingId, actorId: 'player' });
   expect(status().textContent).toBe(t('ui.player.idle'));
 });
 

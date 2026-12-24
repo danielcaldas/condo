@@ -137,10 +137,14 @@ describe('the article of a building', () => {
 
 describe('sentences', () => {
   // What is filled in can be one of many, so none may depend on being the right one.
-  const needsArticle = /(?<!\p{L})(o|a|os|as|do|da|no|na|em|ao|de|pelo|pela|prédio) \{(building|district|client|who|task|issue)\}/iu;
-  it('put no name after a word that needs an article', () => {
+  const needsArticle = /(?<!\p{L})(o|a|os|as|do|da|no|na|em|ao|aos|à|de|um|uma|num|numa|pelo|pela|pelos|pelas|prédio) \{(building|district|client|name|who|task|issue)\}/iu;
+  // These two bring their article, and {in} its preposition too.
+  const hasArticle = /(?<!\p{L})(o|a|do|da|no|na|em|de|por) \{(the|in)\}/iu;
+  it('put no name after a word that needs an article, nor a second article', () => {
     expect('Abrir uma loja em {district}?').toMatch(needsArticle);
-    const wrong = Object.values(catalogues).flatMap((texts) => Object.entries(texts)).filter(([, text]) => needsArticle.test(text));
+    expect('Carrega em {in}.').toMatch(hasArticle);
+    const wrong = Object.values(catalogues).flatMap((texts) => Object.entries(texts))
+      .filter(([, text]) => needsArticle.test(text) || hasArticle.test(text));
     expect(wrong).toEqual([]);
   });
 });

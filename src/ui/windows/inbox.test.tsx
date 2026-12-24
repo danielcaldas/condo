@@ -153,6 +153,19 @@ describe('while the pointer is on the list', () => {
     expect(button(second.id)).toHaveFocus();
   });
 
+  it('passes the focus over what a worker has taken meanwhile', async () => {
+    const { state, worker, first, second, third } = setUp();
+    worker(0);
+    const { button, user, store, tick, change } = await open(state);
+    await user.hover(button(first.id));
+    button(first.id).focus();
+    store.send({ type: 'assignWorker', workerId: state.workers[0]!.id, taskId: second.id });
+    tick();
+    expect(button(second.id)).toHaveTextContent('Entregue');
+    change(() => { state.tasks = state.tasks.filter((other) => other !== first); });
+    expect(button(third.id)).toHaveFocus();
+  });
+
   it('starts afresh with another tab', async () => {
     const { state, first, third } = setUp();
     const { ids, button, user, change } = await open(state);

@@ -52,8 +52,8 @@ it('follows the player there and through the work', () => {
 it('says what was just done, for four seconds of game time', () => {
   const { begin, tick, store, change } = setUp();
   begin();
-  // 30 ticks there and 180 of work, one of them already gone.
-  tick(208);
+  // 24 ticks there and 180 of work, one of them already gone.
+  tick(202);
   expect(status()).not.toHaveTextContent('Resolvido');
   tick(1);
   expect(store.getState().player.job).toBeNull();

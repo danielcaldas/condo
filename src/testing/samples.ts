@@ -2,7 +2,7 @@
 // helpers and formulas. There is no engine module yet, so tasks, workers and proposals are set
 // directly. Everything random comes from the state's own generator: same call, same result.
 import {
-  HIRING, ISSUES, SEVERITIES, SHOPS, TASKS, TRAITS, TRAVEL, VEHICLES,
+  ANGER, HIRING, ISSUES, MEETING, SEVERITIES, SHOPS, TASKS, TRAITS, TRAVEL, VEHICLES,
 } from '../config/balance.ts';
 import type {
   Actor, Building, Candidate, Department, GameState, Id, IssueType, Job, Lot, Proposal, Route, Size, Task,
@@ -14,8 +14,8 @@ import {
 } from '../engine/helpers.ts';
 import { issueWeights, suggestedLines, totalOf, weeklyWageCents } from '../rules/money.ts';
 import { nextRandom, pickWeighted, randomInt } from '../rules/random.ts';
-import { dayOf, days } from '../rules/time.ts';
-import { workTicks } from '../rules/work.ts';
+import { dayOf, days, weekdayOf } from '../rules/time.ts';
+import { accuracyOf, workTicks } from '../rules/work.ts';
 import { generateDistrict } from '../town/generator.ts';
 import { roadDistance, roadPath } from '../town/roads.ts';
 import { makeWorker, taskTiming, travelTicks } from './make.ts';
@@ -76,7 +76,7 @@ function task(
   return added;
 }
 
-/** Created some time ago, and not due yet. */
+/** Email, issue or major repair: created some time ago, and not due yet. */
 function fresh(state: GameState, building: Building, kind: TaskKind, options: TaskOptions = {}): Task {
   const span = days(taskTiming(kind, options.issue ?? null, building.size).dueDays);
   return task(state, building, kind, state.tick - between(state, 0, Math.min(span - 1, state.tick)), options);
@@ -88,10 +88,31 @@ function angerPerDay(kind: TaskKind, issue: IssueType | null): number {
   return 'angerPerDayLate' in rule ? rule.angerPerDayLate : 0;
 }
 
-/**
- * A task that has been overdue for `lateDays` rollovers, today's included, with the anger log entry
- * each of them left and the building's anger to match.
- */
+/** Today's Monday. Bills and cleanings appear only at the rollovers counted from it. */
+function thisMonday(state: GameState): number {
+  return dayOf(state.tick) - weekdayOf(dayOf(state.tick));
+}
+
+/** The anger log entry each rollover since the deadline left, and the anger to match. */
+function logLateness(state: GameState, building: Building, late: Task): void {
+  const amount = angerPerDay(late.kind, late.issue);
+  for (let day = Math.ceil(late.dueTick / days(1)); day <= dayOf(state.tick); day += 1) {
+    building.angerLog.push({ day, taskId: late.id, kind: late.kind, issue: late.issue, amount });
+    building.anger = Math.min(100, building.anger + amount);
+  }
+  building.angerLog.sort((a, b) => a.day - b.day);
+}
+
+/** A bill or cleaning from the rollover of that day, as late as that makes it by now. */
+function scheduled(
+  state: GameState, building: Building, kind: 'bill' | 'cleaning', day: number, utility?: Task['utility'],
+): Task {
+  const added = task(state, building, kind, days(day), utility ? { utility } : {});
+  logLateness(state, building, added);
+  return added;
+}
+
+/** An email, issue or major repair found overdue by `lateDays` rollovers, today's included. */
 function overdue(
   state: GameState, building: Building, kind: TaskKind, lateDays: number, options: TaskOptions = {},
 ): Task {
@@ -100,28 +121,75 @@ function overdue(
   // Due part of the way through the day before the first rollover that found it late.
   const due = days(firstDay) - between(state, 1, days(1) - 1);
   const late = task(state, building, kind, due - days(dueDays), options);
-  const amount = angerPerDay(kind, late.issue);
-  for (let day = firstDay; day <= dayOf(state.tick); day += 1) {
-    building.angerLog.push({ day, taskId: late.id, kind, issue: late.issue, amount });
-  }
-  building.angerLog.sort((a, b) => a.day - b.day);
-  building.anger = Math.min(100, building.anger + amount * lateDays);
+  logLateness(state, building, late);
   return late;
 }
 
-/** Called at today's rollover. */
-function callMeeting(state: GameState, building: Building): Task {
-  return task(state, building, 'meeting', days(dayOf(state.tick)));
+const UTILITIES = TASKS.bill.utilities;
+
+/** What the bills of this building's week that are not there yet pay for: null is a service. */
+function billsLeft(state: GameState, building: Building, monday: number): Task['utility'][] {
+  const left: Task['utility'][] = Array.from(
+    { length: TASKS.bill.perWeek[building.size] }, (_, i) => UTILITIES[i] ?? null,
+  );
+  for (const bill of state.tasks) {
+    if (bill.buildingId !== building.id || bill.kind !== 'bill' || bill.createdTick !== days(monday)) continue;
+    left.splice(left.indexOf(bill.utility), 1);
+  }
+  return left;
 }
 
-/** A power failure and, in a building with a pump, the water failure it causes. */
+/**
+ * A utility bill from two weeks ago, still unpaid, and the outage that followed. Only for buildings
+ * without a pump, where a power cut takes no water with it.
+ */
+function supplyCut(state: GameState, building: Building, utility: 'power' | 'water'): void {
+  const bill = scheduled(state, building, 'bill', thisMonday(state) - 14, utility);
+  const cutTick = bill.dueTick + days(TASKS.bill.cutAfterDaysOverdue);
+  const issue = utility === 'power' ? 'powerFailure' : 'waterFailure';
+  logLateness(state, building, task(state, building, 'issue', cutTick, { issue, blockedBy: bill.id }));
+}
+
+/** Called at the rollover where the logged anger reached 100. */
+function callMeeting(state: GameState, building: Building): void {
+  let total = 0;
+  const { day } = building.angerLog.find((entry) => (total += entry.amount) >= ANGER.meetingAt)!;
+  task(state, building, 'meeting', days(day));
+}
+
+/** A power failure and, in a building with a pump, the water failure it causes at once. */
 function powerCut(state: GameState, building: Building, lateDays: number): void {
+  const due = lateDays
+    ? days(dayOf(state.tick) - lateDays + 1) - between(state, 1, days(1) - 1)
+    : state.tick + between(state, 1, days(SEVERITIES.severe.dueDays));
   const add = (issue: IssueType, blockedBy?: Id) => {
     const options = { issue, ...(blockedBy && { blockedBy }) };
-    return lateDays ? overdue(state, building, 'issue', lateDays, options) : fresh(state, building, 'issue', options);
+    const added = task(state, building, 'issue', due - days(SEVERITIES.severe.dueDays), options);
+    logLateness(state, building, added);
+    return added;
   };
   const power = add('powerFailure');
   if (building.features.includes('pump')) add('waterFailure', power.id);
+}
+
+/**
+ * The owners met yesterday and were won over: anger fell to 40, then moved with what is still
+ * overdue. The log also holds the finished faults that had brought the meeting about.
+ */
+function wonMeeting(state: GameState, building: Building, heldTick: number): void {
+  const today = dayOf(state.tick);
+  const finished = [['stuckElevator', today - 8], ['waterFailure', today - 6]] as const;
+  for (const [issue, firstDay] of finished) {
+    const taskId = newId(state, 'task');
+    const amount = angerPerDay('issue', issue);
+    for (let day = firstDay; day < dayOf(heldTick); day += 1) {
+      building.angerLog.push({ day, taskId, kind: 'issue', issue, amount });
+    }
+  }
+  building.angerLog.sort((a, b) => a.day - b.day);
+  building.anger = building.angerLog
+    .filter((entry) => entry.day > dayOf(heldTick))
+    .reduce<number>((anger, entry) => anger + entry.amount, MEETING.angerAfterWin);
 }
 
 // People
@@ -201,11 +269,17 @@ function take(actor: Actor, job: Task, phase: Job['phase'], totalTicks: number, 
   actor.job = { taskId: job.id, phase, elapsedTicks: Math.floor(totalTicks * done), totalTicks, attempt: 1 };
 }
 
+/** A travel job counts the same ticks as the trip. */
+function syncTravel(actor: Actor): void {
+  const { elapsedTicks, totalTicks } = actor.movement!;
+  Object.assign(actor.job!, { elapsedTicks, totalTicks });
+}
+
 /** On the way to a task. */
 function travelTo(state: GameState, actor: Actor, job: Task, done: number): void {
-  // Work time is only fixed on arrival.
-  if (walk(state, actor, placeOf(state, actor, job), done)) take(actor, job, 'travel', 0, 0);
-  else workOn(state, actor, job, done);
+  if (!walk(state, actor, placeOf(state, actor, job), done)) return workOn(state, actor, job, done);
+  take(actor, job, 'travel', 0, 0);
+  syncTravel(actor);
 }
 
 /** Already there and working. */
@@ -214,6 +288,15 @@ function workOn(state: GameState, actor: Actor, job: Task, done: number): void {
   actor.movement = null;
   const worker = state.workers.find((w) => w.id === actor.id) ?? null;
   take(actor, job, 'work', workTicks(job, worker, state.tick), done);
+}
+
+/** Nobody stands about beside free work they cover: whoever has no job covers only the rest. */
+function standDown(state: GameState): void {
+  const waiting = new Set(state.tasks.filter((t) => !t.assignee && !t.blockedBy).map((t) => t.department));
+  for (const worker of state.workers) {
+    if (worker.job || worker.absentToday) continue;
+    worker.departments = worker.departments.filter((department) => !waiting.has(department));
+  }
 }
 
 // Proposals
@@ -249,10 +332,10 @@ function early(): GameState {
   state.tick = days(1) + 90;
   addShop(state, lotsIn(state, 0, 'shop')[0]!);
   const home = state.buildings[0]!;
-  task(state, home, 'bill', 0, { utility: 'power' });
-  task(state, home, 'bill', 0, { utility: 'water' });
+  scheduled(state, home, 'bill', 0, 'power');
+  scheduled(state, home, 'bill', 0, 'water');
   fresh(state, home, 'email');
-  task(state, home, 'cleaning', days(1));
+  scheduled(state, home, 'cleaning', 1);
   fresh(state, home, 'issue', { issue: 'brokenGlass' });
   propose(state, freeLots(state, 0)[0]!, 'S', 'open');
   marketplace(state, 0);
@@ -291,34 +374,39 @@ function busy(): GameState {
     contract(state, nearB[2]!, 'S'),
   ];
 
-  // Anger, building by building: 0, 0, 21, 72, 95, 50, 30 and a called meeting at 100.
-  fresh(state, home, 'bill', { utility: 'power' });
+  // Anger, building by building: 0, 0, 46, 78, 93, 42, 30 and a called meeting at 100.
+  const monday = thisMonday(state);
+  const tuesday = monday + 1;
+  scheduled(state, home, 'bill', monday, 'power');
   fresh(state, home, 'email');
+  scheduled(state, calm, 'bill', monday, 'water');
   fresh(state, calm, 'issue', { issue: 'deadLight' });
 
   overdue(state, medium, 'email', 4);
-  const lateCleaning = overdue(state, medium, 'cleaning', 3);
-  const inspection = task(state, medium, 'inspection', state.tick - 200);
+  const lateCleaning = scheduled(state, medium, 'cleaning', monday - 3);
+  const held = state.tick - 200;
+  wonMeeting(state, medium, held);
+  const inspection = task(state, medium, 'inspection', held);
   state.promises.push({ buildingId: medium.id, taskId: inspection.id, dueTick: inspection.dueTick });
 
-  overdue(state, large, 'cleaning', 4);
+  scheduled(state, large, 'cleaning', monday - 6);
   overdue(state, large, 'issue', 12, { issue: 'leakingPipe' });
   fresh(state, large, 'email');
 
   overdue(state, big, 'issue', 5, { issue: 'elevatorCrash' });
-  overdue(state, big, 'bill', 5);
-  const toClean = fresh(state, big, 'cleaning');
+  scheduled(state, big, 'bill', monday - 7);
+  overdue(state, big, 'email', 2);
+  const toClean = scheduled(state, big, 'cleaning', tuesday);
 
   overdue(state, riverside, 'majorRepair', 6);
-  overdue(state, riverside, 'bill', 5);
+  scheduled(state, riverside, 'bill', monday - 7);
   const toRepair = fresh(state, riverside, 'issue', { issue: 'stuckDoor' });
 
   powerCut(state, pumped, 1);
   const email = fresh(state, pumped, 'email');
 
-  overdue(state, furious, 'issue', 6, { issue: 'fire' });
-  overdue(state, furious, 'bill', 3);
-  overdue(state, furious, 'email', 2);
+  supplyCut(state, furious, 'power');
+  overdue(state, furious, 'issue', 3, { issue: 'leakingPipe' });
   callMeeting(state, furious);
 
   state.relapses.push({ buildingId: calm.id, issue: 'stuckDoor', dueTick: state.tick + days(5) });
@@ -335,7 +423,7 @@ function busy(): GameState {
     trait: 'careful', stars: { office: 3, cleaning: 0, maintenance: 1 }, departments: ['office'],
     speedLevel: 2, accuracyLevel: 3,
   });
-  const walker = hire(state, { stars: { office: 1, cleaning: 2, maintenance: 0 }, departments: ['office', 'cleaning'] });
+  const walker = hire(state, { stars: { office: 1, cleaning: 2, maintenance: 0 } });
   hire(state, { stars: { office: 2, cleaning: 1, maintenance: 1 }, absentToday: true, speedLevel: 2 });
   hire(state, { stars: { office: 1, cleaning: 1, maintenance: 2 }, speedLevel: 5, accuracyLevel: 5 });
 
@@ -352,11 +440,13 @@ function busy(): GameState {
   const { teleportAfter, distance } = movement!.route;
   // Just past the jump.
   movement!.elapsedTicks = Math.ceil(movement!.totalTicks * (teleportAfter! + 0.5) / distance);
+  syncTravel(electrician);
 
   workOn(state, clerk, email, 0.5);
   walker.pos = { ...lotById(state, calm.lotId).access };
   walk(state, walker, nearestShop(state, walker.pos), 0.3);
   travelTo(state, state.player, toClean, 0.6);
+  standDown(state);
 
   propose(state, freeLots(state, 1)[0]!, 'M', 'open');
   propose(state, freeLots(state, 0)[0]!, 'S', 'sent').lines.management += 1_000;
@@ -371,16 +461,38 @@ function busy(): GameState {
   return state;
 }
 
-const HUGE = { buildings: 200, workers: 100, tasks: 1_500, districts: 10, shops: 8 };
+// Districts open at 4 and 10 buildings, then every 8: 26 by the 200th.
+const HUGE = { buildings: 200, workers: 100, tasks: 1_500, districts: 26, shops: 8, cuts: 2 };
 
-/** An overdue task of a random sort adding at most `room` anger, or false if nothing fits. */
+/** One overdue task of a random sort adding at most `room` anger. False when nothing fits. */
 function annoy(state: GameState, building: Building, room: number): boolean {
-  const kind = pickWeighted(random(state), [['bill', 3], ['email', 3], ['cleaning', 2], ['issue', 2]] as const);
-  const issue = kind === 'issue' ? freeIssue(state, building) : null;
-  if (kind === 'issue' && !issue) return true;
-  const most = Math.min(6, Math.floor(room / angerPerDay(kind, issue)));
-  if (most < 1) return room >= TASKS.email.angerPerDayLate;
-  overdue(state, building, kind, between(state, 1, most), issue ? { issue } : {});
+  const monday = thisMonday(state);
+  const today = dayOf(state.tick);
+  const options: (readonly [() => void, number])[] = [];
+  const offer = (anger: number, weight: number, add: () => void) => {
+    if (anger <= room) options.push([add, weight]);
+  };
+  const lateBy = (day: number, kind: 'bill' | 'cleaning') =>
+    TASKS[kind].angerPerDayLate * (today - day - TASKS[kind].dueDays + 1);
+
+  // Last week's bills are not late enough to cut anything; older ones still unpaid are for services.
+  for (const day of [monday - 7, monday - 14]) {
+    const left = billsLeft(state, building, day).filter((utility) => day === monday - 7 || !utility);
+    if (left.length) offer(lateBy(day, 'bill'), 2, () => scheduled(state, building, 'bill', day, left[0]));
+  }
+  for (const day of [monday - 3, monday - 6, monday - 10]) {
+    if (state.tasks.some((t) => t.buildingId === building.id && t.kind === 'cleaning' && t.createdTick === days(day))) {
+      continue;
+    }
+    offer(lateBy(day, 'cleaning'), 1, () => scheduled(state, building, 'cleaning', day));
+  }
+  for (const [kind, issue] of [['email', null], ['issue', freeIssue(state, building)]] as const) {
+    if (kind === 'issue' && !issue) continue;
+    const most = Math.min(6, Math.floor(room / angerPerDay(kind, issue)));
+    if (most >= 1) offer(0, 3, () => overdue(state, building, kind, between(state, 1, most), issue ? { issue } : {}));
+  }
+  if (!options.length) return false;
+  pickWeighted(random(state), options)();
   return true;
 }
 
@@ -395,28 +507,33 @@ function freeIssue(state: GameState, building: Building): IssueType | null {
 
 /** One more thing to do that is not late. */
 function chore(state: GameState, building: Building): void {
-  const has = (kind: TaskKind) => state.tasks.some((t) => t.buildingId === building.id && t.kind === kind);
+  const has = (kind: TaskKind, createdTick?: number) => state.tasks.some((t) =>
+    t.buildingId === building.id && t.kind === kind && (createdTick === undefined || t.createdTick === createdTick));
   const kind = pickWeighted(
     random(state), [['email', 45], ['bill', 30], ['cleaning', 10], ['issue', 12], ['majorRepair', 3]] as const,
   );
-  if (kind === 'issue') {
+  const monday = thisMonday(state);
+  if (kind === 'bill') {
+    const left = billsLeft(state, building, monday);
+    if (left.length) return void scheduled(state, building, kind, monday, left[0]);
+  } else if (kind === 'cleaning') {
+    if (!has(kind, days(monday + 1))) return void scheduled(state, building, kind, monday + 1);
+  } else if (kind === 'issue') {
     const issue = freeIssue(state, building);
     if (issue) return void fresh(state, building, kind, { issue });
-  } else if (kind === 'bill' || kind === 'email' || !has(kind)) {
+  } else if (kind === 'email' || !has(kind)) {
     return void fresh(state, building, kind);
   }
   fresh(state, building, 'email');
 }
 
 function manyBuildings(state: GameState): void {
-  // District 0 already has the starter. Every sixth lot stays free for proposals.
-  const lots = state.town.districts.flatMap((_, i) => freeLots(state, i)).filter((_, i) => i % 6 !== 5);
-  for (const lot of lots.slice(0, HUGE.buildings - 1)) {
+  const lots = state.town.districts.map((_, i) => freeLots(state, i));
+  // District 0 already has the starter. The rest are spread over the town, a district at a time.
+  for (let i = 1; i < HUGE.buildings; i += 1) {
+    const lot = lots[i % HUGE.districts]!.shift()!;
     contract(state, lot, pickWeighted(random(state), [['S', 50], ['M', 32], ['L', 18]] as const));
   }
-  // The starter's fee assumed no shop.
-  const home = state.buildings[0]!;
-  home.weeklyFeeCents = totalOf(suggestedFor(state, home.lotId, home.size));
 }
 
 function angerThem(state: GameState): void {
@@ -429,8 +546,8 @@ function angerThem(state: GameState): void {
     const target = between(state, min, max);
     while (building.anger < target && annoy(state, building, target - building.anger));
     if (mood !== 'meeting') continue;
-    // Late bills until the owners have had enough.
-    while (building.anger < 100) overdue(state, building, 'bill', 2);
+    // Emails late since yesterday until the owners have had enough, so they met yesterday or today.
+    while (building.anger < 100) overdue(state, building, 'email', 2);
     callMeeting(state, building);
   }
 }
@@ -474,7 +591,7 @@ function manyWorkers(state: GameState): void {
       travelTo(state, worker, job, nextRandom(state) * 0.9);
     } else {
       workOn(state, worker, job, nextRandom(state) * 0.9);
-      if (i % 4 === 1) worker.job!.attempt = 2;
+      if (i % 4 === 1 && accuracyOf(worker) < 1) worker.job!.attempt = 2;
     }
   }
 }
@@ -482,13 +599,19 @@ function manyWorkers(state: GameState): void {
 /** Week 15: the whole town, and chaos. */
 function huge(): GameState {
   const state = createBaseState(31);
-  state.tick = days(100) + 150;
+  state.tick = days(800) + 150;
   state.reputation = 80;
   state.vehicleLevel = VEHICLES.levels.length;
   openDistricts(state, HUGE.districts);
-  for (let i = 0; i < HUGE.shops; i += 1) addShop(state, lotsIn(state, i, 'shop')[0]!);
+  for (let i = 0; i < HUGE.shops; i += 1) addShop(state, lotsIn(state, i * 3, 'shop')[0]!);
   manyBuildings(state);
   angerThem(state);
+  state.buildings.filter((b) => !b.features.includes('pump') && !b.angerLog.length)
+    .slice(0, HUGE.cuts)
+    .forEach((building, i) => {
+      supplyCut(state, building, UTILITIES[i]!);
+      callMeeting(state, building);
+    });
   state.buildings.filter((b) => b.features.includes('pump') && !b.angerLog.length)
     .slice(0, 4)
     .forEach((building) => powerCut(state, building, 0));
@@ -500,6 +623,7 @@ function huge(): GameState {
   manyWorkers(state);
   const emails = state.tasks.find((t) => t.kind === 'email' && !t.assignee)!;
   workOn(state, state.player, emails, 0.5);
+  standDown(state);
 
   const spare = state.town.districts.flatMap((_, i) => freeLots(state, i));
   (['S', 'M', 'L'] as const).forEach((size, i) => propose(state, spare[i]!, size, 'open'));
@@ -520,8 +644,8 @@ export function makeSample(name: SampleName): GameState {
 }
 
 /**
- * The busy sample once the player has reached the called meeting: the clock is stopped, and two of
- * the three complaints are about things since done.
+ * The busy sample once the player has reached the called meeting: the clock is stopped, and the two
+ * worst of the three complaints are about things since done.
  */
 export function makeMeeting(): GameState {
   const state = makeSample('busy');
@@ -532,7 +656,9 @@ export function makeMeeting(): GameState {
   const totals = new Map<Id, number>();
   for (const { taskId, amount } of building.angerLog) totals.set(taskId, (totals.get(taskId) ?? 0) + amount);
   const worst = [...totals].sort(([, a], [, b]) => b - a).slice(0, 3).map(([taskId]) => taskId);
-  removeTasks(state, [called.id, ...worst.slice(1)]);
+  // Paying the bill also ended the cut it caused. The third problem is still open.
+  const done = worst.slice(0, 2);
+  removeTasks(state, [called.id, ...done]);
 
   stopActor(state, state.player);
   state.player.pos = { ...lotById(state, building.lotId).access };
@@ -542,7 +668,7 @@ export function makeMeeting(): GameState {
     buildingId: building.id,
     complaints: worst.map((taskId, i) => {
       const { kind, issue } = building.angerLog.find((entry) => entry.taskId === taskId)!;
-      return { taskId, kind, issue, owner: owners[i]!, resolved: i > 0 };
+      return { taskId, kind, issue, owner: owners[i]!, resolved: done.includes(taskId) };
     }),
     current: 0,
     score: 0,

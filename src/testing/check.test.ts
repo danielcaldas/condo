@@ -35,11 +35,11 @@ const cases: Case[] = [
   ['wrong place', /place/, (s) => { free(s).place = 'site'; }],
   ['issue type on an email', /issue type/, (s) => { free(s).issue = 'fire'; }],
   ['issue the building cannot have', /needs a pump/, (s) => {
-    const t = task(s, (x) => x.issue === 'fire');
+    const t = task(s, (x) => x.issue === 'deadLight');
     t.issue = 'pumpFailure';
   }],
   ['same issue twice', /already has an open/, (s) => {
-    const t = task(s, (x) => x.issue === 'fire');
+    const t = task(s, (x) => x.issue === 'deadLight');
     s.tasks.push({ ...t, id: 'task-9000' });
     s.nextId = 9001;
   }],

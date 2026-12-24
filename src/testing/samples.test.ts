@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Actor, Building, GameState, Task, Worker } from '../contracts/types.ts';
-import { isOnDuty } from '../rules/work.ts';
+import { accuracyOf, isOnDuty } from '../rules/work.ts';
+import { roadDistance } from '../town/roads.ts';
 import { checkState } from './check.ts';
 import { makeMeeting, makeSample } from './samples.ts';
 
@@ -26,6 +27,118 @@ function expectWorkersAtTheirPlace(state: GameState): void {
   }
 }
 
+const day = (tick: number) => Math.floor(tick / 300);
+const lotOf = (state: GameState, lotId: string) =>
+  state.town.districts.flatMap((district) => district.lots).find((lot) => lot.id === lotId)!;
+const buildingOf = (state: GameState, task: Task) => state.buildings.find((b) => b.id === task.buildingId)!;
+const promised = (state: GameState, building: Building) => state.promises.some((p) => p.buildingId === building.id);
+
+/** Seconds of work by task kind (spec sections 6 to 8). */
+function expectedSeconds(state: GameState, task: Task): number {
+  const size = task.proposalId
+    ? state.proposals.find((p) => p.id === task.proposalId)!.size
+    : buildingOf(state, task).size;
+  if (task.kind === 'cleaning') return { S: 10, M: 20, L: 40 }[size];
+  if (task.kind === 'proposal') return { S: 10, M: 20, L: 35 }[size];
+  if (task.issue) {
+    return ({
+      brokenGlass: 8, stuckDoor: 8, deadLight: 6, leakingPipe: 18, alarmFault: 15, stuckElevator: 25,
+      powerFailure: 35, waterFailure: 35, pumpFailure: 35, elevatorCrash: 45, fire: 60,
+    })[task.issue];
+  }
+  return { bill: 5, email: 4, majorRepair: 10, inspection: 10, meeting: 0, issue: 0 }[task.kind];
+}
+
+/** Ticks from creation to deadline. */
+function expectedDue(task: Task): number {
+  if (task.issue) {
+    if (['brokenGlass', 'stuckDoor', 'deadLight'].includes(task.issue)) return 1500;
+    return ['leakingPipe', 'alarmFault', 'stuckElevator'].includes(task.issue) ? 900 : 300;
+  }
+  return {
+    bill: 2100, email: 900, cleaning: 900, majorRepair: 2100, proposal: 1200, inspection: 600, meeting: 600, issue: 0,
+  }[task.kind];
+}
+
+describe.each(['early', 'busy', 'huge'] as const)('tasks in %s', (name) => {
+  const state = makeSample(name);
+  const bills = state.tasks.filter((t) => t.kind === 'bill');
+
+  it('take the time and have the deadline of their kind', () => {
+    for (const task of state.tasks) {
+      expect([task.kind, task.baseSeconds]).toEqual([task.kind, expectedSeconds(state, task)]);
+      expect([task.kind, task.dueTick - task.createdTick]).toEqual([task.kind, expectedDue(task)]);
+    }
+  });
+
+  it('has bills from Monday rollovers and cleanings from Tuesday and Friday ones', () => {
+    for (const bill of bills) expect(bill.createdTick % 2100).toBe(0);
+    for (const cleaning of state.tasks.filter((t) => t.kind === 'cleaning')) {
+      expect([300, 1200]).toContain(cleaning.createdTick % 2100);
+    }
+    const once = state.tasks.filter((t) => t.kind === 'cleaning').map((t) => `${t.buildingId} ${t.createdTick}`);
+    expect(new Set(once).size).toBe(once.length);
+  });
+
+  it('has at most a week of bills, the first two for power and water', () => {
+    const weeks = new Map<string, Task[]>();
+    for (const bill of bills) {
+      const week = `${bill.buildingId} ${bill.createdTick}`;
+      weeks.set(week, [...(weeks.get(week) ?? []), bill]);
+    }
+    for (const week of weeks.values()) {
+      const size = buildingOf(state, week[0]!).size;
+      const count = (utility: Task['utility']) => week.filter((bill) => bill.utility === utility).length;
+      expect(count('power')).toBeLessThanOrEqual(1);
+      expect(count('water')).toBeLessThanOrEqual(1);
+      expect(count(null)).toBeLessThanOrEqual({ S: 0, M: 1, L: 2 }[size]);
+    }
+  });
+
+  it('cuts the supply of every utility bill three days overdue, and of no other', () => {
+    for (const bill of bills.filter((b) => b.utility)) {
+      const cuts = state.tasks.filter((t) => t.blockedBy === bill.id);
+      if (state.tick - bill.dueTick < 900) {
+        expect(cuts).toEqual([]);
+        continue;
+      }
+      expect(cuts.map((t) => [t.issue, t.buildingId, t.createdTick]))
+        .toEqual([[`${bill.utility}Failure`, bill.buildingId, bill.dueTick + 900]]);
+    }
+  });
+
+  it('gives a water failure the tick of the power failure that caused it', () => {
+    for (const water of state.tasks.filter((t) => t.issue === 'waterFailure' && t.blockedBy)) {
+      const blocker = state.tasks.find((t) => t.id === water.blockedBy)!;
+      if (blocker.issue === 'powerFailure') expect(water.createdTick).toBe(blocker.createdTick);
+    }
+  });
+
+  it('times a travel job like its movement, and starts the route where the person is', () => {
+    for (const actor of [state.player, ...state.workers]) {
+      if (!actor.movement) continue;
+      expect(actor.pos).toEqual(actor.movement.route.path[0]);
+      if (!actor.job) continue;
+      const { elapsedTicks, totalTicks } = actor.movement;
+      expect(actor.job).toMatchObject({ elapsedTicks, totalTicks });
+    }
+  });
+
+  it('leaves nobody idle or walking back beside free work they cover', () => {
+    const free = new Set(state.tasks.filter((t) => !t.assignee && !t.blockedBy).map((t) => t.department));
+    for (const worker of state.workers.filter((w) => !w.job && !w.absentToday)) {
+      expect(worker.departments.filter((department) => free.has(department))).toEqual([]);
+    }
+  });
+
+  it('gives relentless workers both weekend days, and only them', () => {
+    for (const worker of state.workers) {
+      const on = worker.trait === 'relentless';
+      expect(worker.weekend).toEqual({ sat: on, sun: on });
+    }
+  });
+});
+
 describe.each(['early', 'busy', 'huge'] as const)('makeSample(%s)', (name) => {
   it('is a coherent running game', () => {
     const state = makeSample(name);
@@ -47,6 +160,12 @@ describe.each(['early', 'busy', 'huge'] as const)('makeSample(%s)', (name) => {
 describe('early', () => {
   const state = makeSample('early');
 
+  it('has the starting cash and the starter fee', () => {
+    expect(state.cashCents).toBe(50_000);
+    expect(state.buildings[0]!.weeklyFeeCents).toBe(11_500);
+    expect(state.proposals[0]!.expiresTick).toBe(state.tasks.find((t) => t.kind === 'proposal')!.createdTick + 1200);
+  });
+
   it('is the second day with one shop and the starter building', () => {
     expect(Math.floor(state.tick / 300)).toBe(1);
     expect(state.shops).toHaveLength(1);
@@ -67,6 +186,96 @@ describe('early', () => {
 describe('busy', () => {
   const state = makeSample('busy');
   const travellers = [state.player, ...state.workers].filter((actor) => actor.movement);
+
+  /** Work seconds a week by size and district, from the tables of spec sections 6 and 7. */
+  const work: Record<string, number> = {
+    'S oldQuarter': 49.506, 'M oldQuarter': 94.128, 'L oldQuarter': 172.705,
+    'S riverside': 48.753, 'M riverside': 95.575, 'L riverside': 173.253,
+  };
+  /** The price formula of spec section 9, in cents. */
+  function fee(lotId: string, size: 'S' | 'M' | 'L', tiles?: number): number {
+    const lot = lotOf(state, lotId);
+    const district = state.town.districts.find((d) => d.lots.some((l) => l.id === lotId))!;
+    const distance = tiles
+      ?? Math.min(...state.shops.map((s) => roadDistance(state.town, lot.access, lotOf(state, s.lotId).access)));
+    const travel = (2 + { S: 1, M: 1.8, L: 3 }[size]) * distance / 4;
+    return Math.round(2 * (work[`${size} ${district.type}`]! + travel) * { S: 1, M: 1.1, L: 1.2 }[size] / 5) * 500;
+  }
+
+  it('charges the suggested fee, the starter at the 12-tile distance', () => {
+    const [home, ...others] = state.buildings;
+    expect(home!.weeklyFeeCents).toBe(11_500);
+    for (const b of others) expect(b.weeklyFeeCents).toBe(fee(b.lotId, b.size));
+    for (const proposal of state.proposals) {
+      const { management, cleaning, maintenance, others: rest } = proposal.suggested;
+      expect(management + cleaning + maintenance + rest).toBe(fee(proposal.lotId, proposal.size));
+    }
+  });
+
+  it('keeps books that add up', () => {
+    // Wages for 5, 4, 4, 3, 4 and 4 stars, and two shops.
+    const costs = 21_000 + 18_000 + 18_000 + 15_000 + 18_000 + 18_000 + 2 * 5_000;
+    const weekly = state.buildings.reduce((sum, b) => sum + b.weeklyFeeCents, 0) - costs;
+    expect(state.weeklyProfitCents).toEqual([0.7, 0.8, 0.9, 1].map((share) => Math.round(weekly * share)));
+    expect(state.weekCommissionCents).toBe(20_000);
+    expect(state.cashCents).toBe(weekly * 3 + 20_000);
+    expect(state.overtimeCents).toBe(0);
+  });
+
+  it('walks at five tiles a second with the first vehicle upgrade', () => {
+    expect(state.vehicleLevel).toBe(1);
+    for (const { movement } of travellers) expect(movement!.totalTicks).toBe(movement!.route.distance * 2);
+  });
+
+  it('sets expiry, answer, promise and relapse ticks', () => {
+    for (const proposal of state.proposals) {
+      expect(proposal.expiresTick).toBeGreaterThan(state.tick);
+      expect(proposal.expiresTick - 1200).toBeLessThanOrEqual(state.tick);
+    }
+    const asked = state.tasks.find((t) => t.kind === 'proposal')!;
+    expect(state.proposals.find((p) => p.status === 'open')!.expiresTick).toBe(asked.createdTick + 1200);
+    const { answerTick } = state.proposals.find((p) => p.status === 'sent')!;
+    expect(answerTick!).toBeGreaterThan(state.tick);
+    expect(answerTick!).toBeLessThanOrEqual(state.tick + 300);
+    const [promise] = state.promises;
+    const inspection = state.tasks.find((t) => t.id === promise!.taskId)!;
+    expect(promise!.dueTick).toBe(inspection.createdTick + 600);
+    expect(promise!.dueTick).toBeGreaterThan(state.tick);
+    expect(state.relapses.map((r) => r.dueTick - state.tick)).toEqual([1500]);
+  });
+
+  it('has a supply cut for an unpaid bill', () => {
+    const cut = state.tasks.find((t) => t.blockedBy && state.tasks.some((b) => b.id === t.blockedBy && b.kind === 'bill'))!;
+    const bill = state.tasks.find((t) => t.id === cut.blockedBy)!;
+    expect(state.tick - bill.dueTick).toBeGreaterThanOrEqual(900);
+    expect(cut.issue).toBe(`${bill.utility}Failure`);
+  });
+
+  it('shows the anger left by a won meeting and what came after', () => {
+    const building = state.buildings.find((b) => promised(state, b))!;
+    const held = state.tasks.find((t) => t.id === state.promises[0]!.taskId)!.createdTick;
+    const since = building.angerLog.filter((e) => e.day > day(held));
+    expect(building.anger).toBe(40 + since.reduce((sum, e) => sum + e.amount, 0));
+    expect(building.anger).toBe(46);
+    expect(logged(building) - since.reduce((sum, e) => sum + e.amount, 0)).toBeGreaterThanOrEqual(100);
+  });
+
+  it('called the meeting at the rollover where anger reached 100', () => {
+    const meeting = state.tasks.find((t) => t.kind === 'meeting')!;
+    const { angerLog } = buildingOf(state, meeting);
+    const upTo = (last: number) => angerLog.filter((e) => e.day <= last).reduce((sum, e) => sum + e.amount, 0);
+    expect(meeting.createdTick % 300).toBe(0);
+    expect(upTo(day(meeting.createdTick))).toBeGreaterThanOrEqual(100);
+    expect(upTo(day(meeting.createdTick) - 1)).toBeLessThan(100);
+  });
+
+  it('has its mid-teleport worker just past the jump', () => {
+    const { movement } = state.workers.find((w) => w.movement?.route.teleportAfter != null)!;
+    const { route, elapsedTicks, totalTicks } = movement!;
+    const walked = route.distance * elapsedTicks / totalTicks;
+    expect(walked).toBeGreaterThan(route.teleportAfter!);
+    expect(walked).toBeLessThanOrEqual(route.teleportAfter! + 1);
+  });
 
   it('is in week 6 with 8 buildings of all sizes and 2 shops', () => {
     expect(Math.floor(state.tick / 300 / 7)).toBe(5);
@@ -117,8 +326,8 @@ describe('busy', () => {
   });
 
   it('goes from calm to furious, with logs that add up to the anger', () => {
-    expect(state.buildings.map((b) => b.anger).sort((a, b) => a - b)).toEqual([0, 0, 21, 30, 50, 72, 95, 100]);
-    for (const building of state.buildings) expect(building.anger).toBe(Math.min(100, logged(building)));
+    expect(state.buildings.map((b) => b.anger).sort((a, b) => a - b)).toEqual([0, 0, 30, 42, 46, 78, 93, 100]);
+    for (const building of state.buildings.filter((b) => !promised(state, b))) expect(building.anger).toBe(Math.min(100, logged(building)));
   });
 
   it('logs exactly one rollover per day late for every overdue task', () => {
@@ -155,6 +364,17 @@ describe('makeMeeting', () => {
     expect(state.tasks.filter((t) => t.kind === 'meeting')).toEqual([]);
     expect(state.player).toMatchObject({ job: null, movement: null });
     expect(meeting).toMatchObject({ current: 0, score: 0 });
+    const building = state.buildings.find((b) => b.id === meeting.buildingId)!;
+    expect(state.player.pos).toEqual(lotOf(state, building.lotId).access);
+  });
+
+  it('puts the complaints in order of anger added', () => {
+    const building = state.buildings.find((b) => b.id === meeting.buildingId)!;
+    const added = meeting.complaints.map((c) =>
+      building.angerLog.filter((e) => e.taskId === c.taskId).reduce((sum, e) => sum + e.amount, 0));
+    // A power cut six days late, its bill ten days late, a leak three days late.
+    expect(added).toEqual([90, 40, 15]);
+    expect(meeting.complaints.map((c) => c.resolved)).toEqual([true, true, false]);
   });
 
   it('has three complaints from different owners, one still unresolved', () => {
@@ -181,6 +401,35 @@ describe('huge', () => {
     expect(districtTypes(state)).toEqual(new Set(['oldQuarter', 'riverside', 'highRises']));
   });
 
+  it('is the size of a real town of 200 buildings, late in the game', () => {
+    expect(state.town.districts).toHaveLength(26);
+    expect(day(state.tick)).toBeGreaterThanOrEqual(800);
+    expect(day(state.tick) % 7).toBe(2);
+    for (const district of state.town.districts) {
+      const lots = new Set(district.lots.map((lot) => lot.id));
+      expect(state.buildings.filter((b) => lots.has(b.lotId)).length).toBeGreaterThanOrEqual(5);
+    }
+  });
+
+  it('charges the starter the 12-tile fee and walks at six tiles a second', () => {
+    expect(state.buildings[0]!.weeklyFeeCents).toBe(11_500);
+    for (const { movement } of [state.player, ...state.workers]) {
+      if (movement) expect(movement.totalTicks).toBe(Math.max(1, Math.round(movement.route.distance * 10 / 6)));
+    }
+    const wages = state.workers.reduce(
+      (sum, w) => sum + 6_000 + 3_000 * (w.stars.office + w.stars.cleaning + w.stars.maintenance), 0);
+    const fees = state.buildings.reduce((sum, b) => sum + b.weeklyFeeCents, 0);
+    const weekly = fees - wages - state.shops.length * 5_000;
+    expect(state.weeklyProfitCents).toEqual([0.85, 1.1, 0.95, 1].map((share) => Math.round(weekly * share)));
+    expect(state.cashCents).toBe(Math.abs(weekly) * 4);
+  });
+
+  it('only repeats work for people who can fail', () => {
+    for (const worker of state.workers.filter((w) => w.job?.attempt === 2)) {
+      expect(accuracyOf(worker)).toBeLessThan(1);
+    }
+  });
+
   it('mixes sizes and anger', () => {
     const count = (test: (b: Building) => boolean) => state.buildings.filter(test).length;
     for (const size of ['S', 'M', 'L']) expect(count((b) => b.size === size)).toBeGreaterThan(20);
@@ -189,6 +438,12 @@ describe('huge', () => {
     expect(count((b) => b.anger >= 50 && b.anger < 90)).toBeGreaterThan(10);
     expect(count((b) => b.anger >= 90)).toBeGreaterThan(3);
     for (const b of state.buildings) expect(b.anger).toBe(Math.min(100, logged(b)));
+    for (const meeting of state.tasks.filter((t) => t.kind === 'meeting')) {
+      const { angerLog } = buildingOf(state, meeting);
+      const before = angerLog.filter((e) => e.day < day(meeting.createdTick));
+      expect(before.reduce((sum, e) => sum + e.amount, 0)).toBeLessThan(100);
+      expect(state.tick).toBeLessThan(meeting.dueTick);
+    }
     for (const b of state.buildings.filter((x) => x.anger === 100)) {
       expect(tasksOf(state, b).some((t) => t.kind === 'meeting')).toBe(true);
     }

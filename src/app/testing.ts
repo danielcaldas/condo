@@ -66,3 +66,25 @@ export function nextCommands(state: GameState): Command[] {
   }
   return commands;
 }
+
+export type Place = [left: number, top: number, width: number, height: number];
+
+/**
+ * Gives elements a place, which jsdom does not do: by CSS selector, later ones on top. What is not named has no size.
+ * Restore the mocks afterwards.
+ */
+export function layOut(places: Record<string, Place>): void {
+  const placeOf = (element: Element): [order: number, place: Place] | undefined => {
+    const order = Object.keys(places).findLastIndex((css) => element.matches(css));
+    return order < 0 ? undefined : [order, Object.values(places)[order]!];
+  };
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect(this: Element) {
+    const [left, top, width, height] = placeOf(this)?.[1] ?? [0, 0, 0, 0];
+    return { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => null };
+  });
+  document.elementsFromPoint = (x, y) => [...document.querySelectorAll(Object.keys(places).join())]
+    .map((element) => ({ element, order: placeOf(element)![0], box: element.getBoundingClientRect() }))
+    .filter(({ box }) => x >= box.left && x < box.right && y >= box.top && y < box.bottom)
+    .sort((a, b) => b.order - a.order)
+    .map(({ element }) => element);
+}

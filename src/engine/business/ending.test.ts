@@ -126,10 +126,12 @@ describe('selling the company', () => {
     state.reputation = 80;
     state.vehicleLevel = 2;
     state.autoPricePercent = 90;
-    state.overtimeCents = 100;
-    state.weekCommissionCents = 100;
     addWorker(state);
     startDay(game, 7);
+    expect(state.workers).toHaveLength(1);
+    // Set after that payday, which clears them. Weekend pay still owed is not taken from the sale.
+    state.overtimeCents = 100;
+    state.weekCommissionCents = 100;
     state.weeklyProfitCents = [10_000];
     state.cashCents = 1_000;
     const old = state.seed;

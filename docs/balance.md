@@ -21,7 +21,7 @@ All in `src/config/balance.ts`.
 Suggested fees follow from the work: at 12 tiles, 85, 265 and 550 euros for S, M and L (were 115, 230 and 445).
 The example fees in the design spec are the old ones.
 
-A small building beside the shop now takes about 36 s of work, 10 s of pauses and 15 s of walks a week, of
+A small building 14 tiles from the shop now takes about 36 s of work, 10 s of pauses and 15 s of walks a week, of
 the 210 s there are: three fit, four do not.
 
 ## The five conditions

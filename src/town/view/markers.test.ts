@@ -118,7 +118,8 @@ describe('markers', () => {
     expect(placesOf(pins())).toEqual([roof]);
     markers.update(0, 0.5, true, null);
     expect(pins()[0]!.scale.x).toBe(2);
-    markers.mark([a]);
+    // Even one as far north as a town may go.
+    markers.mark([lot('far', -40, -40)]);
     const [home, first] = pins();
     expect(home!.zIndex).toBeLessThan(first!.zIndex);
     expect((home!.children[0] as Sprite).texture).not.toBe((first!.children[0] as Sprite).texture);
@@ -126,7 +127,7 @@ describe('markers', () => {
     expect(placesOf(pins())).toContainEqual({ x: 50, y: 310 });
     expect(pins()).toHaveLength(2);
     markers.showHome(null);
-    expect(placesOf(pins())).toEqual([middle(a)]);
+    expect(placesOf(pins())).toEqual([middle(lot('far', -40, -40))]);
   });
 
   it('give back their images', () => {

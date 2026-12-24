@@ -323,8 +323,11 @@ describe('the town view', { timeout: 20_000 }, () => {
     reduced = true;
     const view = await createTownView(host, options);
     const state = { ...makeState(), phase: 'choosingShop' as const };
-    const { tile } = state.town.districts[0]!.lots.find(({ id }) => id === state.buildings[0]!.lotId)!;
-    view.frame([tile], free);
+    // In the north, and framed with the far south: then every pixel of height counts.
+    const { lots } = state.town.districts[0]!;
+    const north = lots.reduce((least, lot) => (lot.tile.x + lot.tile.y < least.tile.x + least.tile.y ? lot : least));
+    state.buildings[0]!.lotId = north.id;
+    view.frame([north.tile, { x: 23, y: 23 }], free);
     frames(view, state, 2);
     const signs = () => (last().world!.children.at(-1) as Container).children.filter((child) => !(child instanceof Sprite) && child.visible);
     expect(signs()).toHaveLength(1);

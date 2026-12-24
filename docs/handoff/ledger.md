@@ -164,3 +164,13 @@ Ruling (i1): loading a save checks structure and links, not balance numbers — 
 Ruling (i1): an existing save beats `?seed=`; `?seed=` and `?sample=` exist only on the dev server — cost: a few lines.
 Ruling (m2): walkers draw in front of the far half of their tile and behind the near half — 25 to 9 ms per frame — cost: small overlap errors near trees.
 Note: under load the 5 s test limit trips in GameUi.test.tsx; merges run with --testTimeout=60000 on the command line only.
+u3-people: complete (..4fda984, Sonnet review + re-check), merged aa1bd51.
+i1-app: complete (..03f1cbf, Sonnet review + re-check, 19/19 breaks caught), merged 4594ed3; main 1,907 tests, the game is playable from here.
+u2-tasks: review FIX FIRST (8 items), sent to its author. i2-tutorial (7.3, 7.4): started from i1-app (Opus); also frames the three first-shop lots.
+i3-bots: review says honest; fixes then tuning (7.6) with the same author. First sim:full with the original numbers: conditions 1, 3, 4, 5 pass, 2 fails (solo falls to 2 buildings).
+Ruling (i3): a bot takes a building only if the company would still cope with it added; hiring uses the same test — a sensible person looks ahead — cost: one rule in sim/bot.ts.
+Ruling (i3): net worth counts the sale formula even under 5 buildings — strategies stay comparable — cost: sim/conditions.ts.
+Ruling (i1): a loading page covers the game until the map draws, at most 10 s; the older of two tabs stops saving and offers a reload — cost: its later progress.
+Ruling (u3): buy buttons ignore clicks for 500 ms after one that counted — a double click bought two levels — cost: one constant.
+Ruling (u2): rows hold still while the pointer is on them, new ones wait at the end; one list by urgency, workers' tasks below; major repairs show in the inbox — cost: useStill.ts, urgency().
+Known, minor: one backup slot for broken saves; a tab that gave way stays so until reload.

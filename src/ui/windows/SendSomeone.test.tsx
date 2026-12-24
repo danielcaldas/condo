@@ -74,6 +74,13 @@ describe('who can go', () => {
     expect(said).toBe(Math.ceil(ticks / 10));
   }, 20_000);
 
+  it('counts with half the speed for whoever only gets there on Saturday', async () => {
+    const { worker, open } = setUp(SATURDAY - 10);
+    // There after 15 ticks, for 18 s of work at half speed.
+    worker(0);
+    expect((await open()).rows()[0]).toHaveTextContent('Pronto em cerca de 38 s');
+  });
+
   it('offers everyone, whatever their department, and says who has the day off', async () => {
     const { worker, open } = setUp(SATURDAY);
     worker(0, { departments: ['office'], weekend: { sat: true, sun: false } });
@@ -145,6 +152,7 @@ describe('sending', () => {
     const { dialog, rows, change, user, store } = await open();
     change(() => { leak.assignee = 'player'; });
     expect(within(dialog).getByRole('status')).toHaveTextContent(t('ui.send.taken', { who: 'Tu' }));
+    expect(within(rows()[0]!).getByRole('button')).toHaveAccessibleDescription(t('ui.send.taken', { who: 'Tu' }));
     await user.click(within(rows()[0]!).getByRole('button'));
     expect(store.sent).toEqual([]);
   });

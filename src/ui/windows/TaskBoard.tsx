@@ -3,7 +3,7 @@ import type { GameState, Id, Task } from '../../contracts/types.ts';
 import { t } from '../../copy/index.ts';
 import { List, useKeptFocus } from '../clay/index.ts';
 import { SendSomeone } from './SendSomeone.tsx';
-import { type TaskRowProps, taskRowProps } from './taskFacts.ts';
+import { goneText, type TaskRowProps, taskRowProps } from './taskFacts.ts';
 import { SendContext, TaskRow } from './TaskRow.tsx';
 import { useStill } from './useStill.ts';
 import { useTravel } from './useTravel.ts';
@@ -36,7 +36,7 @@ export function TaskBoard({ state, todo, handed, buildingName, more, empty }: {
     const props = task ? taskRowProps(state, task, (to) => travel(state.player, to), buildingName?.(task.buildingId!))
       : seen.current.get(id)!;
     latest.set(id, props);
-    return <TaskRow key={id} {...props} gone={!task} />;
+    return <TaskRow key={id} {...props} gone={task ? null : goneText(state, props)} />;
   });
   useLayoutEffect(() => { seen.current = latest; });
 
@@ -80,6 +80,7 @@ export function TaskBoard({ state, todo, handed, buildingName, more, empty }: {
           <>
             <h3>{handedTitle}</h3>
             <List label={handedTitle}>{taken}</List>
+            {handed.length > HANDED && <p className="clay-note">{t('ui.more', { count: handed.length - HANDED })}</p>}
           </>
         )}
       </div>

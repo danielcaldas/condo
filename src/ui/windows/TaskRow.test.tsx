@@ -59,6 +59,18 @@ describe('a task', () => {
     expect(row('Cano a pingar')).toHaveTextContent(t('ui.task.site', { travel: 4 }));
   });
 
+  it('measures the trip again once there is a shop closer by', () => {
+    const { state, task, show } = setUp();
+    const [first, second] = state.shops;
+    state.shops = [first!];
+    state.player.pos = { x: 28, y: 0 };
+    task('email', 4, { place: 'mid', dueTick: TODAY + 900 });
+    const { row, change } = show();
+    expect(row('Responder a email')).toHaveTextContent('Loja a 7 s');
+    change(() => { state.shops = [first!, second!]; });
+    expect(row('Responder a email')).toHaveTextContent('Loja a 1 s');
+  });
+
   it('takes 10 seconds for a bill that is late, or will be on arrival', () => {
     const { state, task, show } = setUp();
     state.player.pos = { x: 12, y: 0 };
@@ -78,9 +90,17 @@ describe('a task', () => {
     const { row, change } = show();
     expect(row(name)).toHaveTextContent(t('ui.task.dailyIfLate', { anger }));
     change((state) => { state.tick = dueTick; });
+    // Red from the first tick, like the words.
+    expect(within(row(name)).getByText('Em atraso')).toHaveClass('bad');
     expect(row(name)).not.toHaveTextContent('Se atrasar');
     expect(row(name)).toHaveTextContent(t('ui.task.daily', { anger }));
     expect(row(name)).toHaveTextContent('Em atraso');
+  });
+
+  it('says that only the player can go to a meeting', () => {
+    const { task, show } = setUp();
+    task('meeting', 0, { place: 'mid', dueTick: TODAY + 300 });
+    expect(show().row(t('ui.task.meeting'))).toHaveTextContent(`${t('ui.task.site', { travel: 3 })}, ${t('ui.task.playerOnly')}`);
   });
 
   it.each([[30, true], [28, false]])('says whether a meeting due in %i ticks can still be reached: %s', async (left, reachable) => {

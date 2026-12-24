@@ -92,7 +92,7 @@ function timesText(task: Task, travel: number, tick: number): string {
   if (kind === 'meeting' && tick + travel > dueTick) return t('ui.task.tooFar', { travel: inSeconds(travel) });
   const where = travel
     ? t(`ui.task.${place}`, { travel: inSeconds(travel) }) : t(place === 'shop' ? 'ui.task.atShop' : 'ui.task.atSite');
-  if (kind === 'meeting') return where;
+  if (kind === 'meeting') return `${where}, ${t('ui.task.playerOnly')}`;
   return `${where}, ${t('ui.task.work', { work: inSeconds(workTicks(task, null, tick + travel)) })}`;
 }
 
@@ -114,10 +114,10 @@ export function taskRowProps(state: GameState, task: Task, travel: (task: Task) 
   const cut = cutText(state, task);
   const doing = player.job && state.tasks.find(({ id }) => id === player.job!.taskId);
   return {
-    kind: task.kind, name: taskName(task), building, severe, urgent,
-    ...(cut ? { due: cut, tone: 'bad' as const } : countdown(promise?.dueTick ?? task.dueTick, tick, urgent)),
+    kind: task.kind, name: taskName(task), building, buildingId: task.buildingId, severe, urgent,
+    ...(cut && !promise ? { due: cut, tone: 'bad' as const } : countdown(promise?.dueTick ?? task.dueTick, tick, urgent)),
     // A promise has its own deadline, so the task may be late already.
-    late, lateToo: promise !== undefined && late,
+    late, lateToo: promise && late ? cut ?? t('ui.due.late') : null,
     missed: task.kind === 'meeting' ? t('ui.task.ifMissed', { reputation: REPUTATION.lossPerLostBuilding })
       : promise ? t('ui.task.ifBroken', { anger: MEETING.brokenPromiseAnger }) : null,
     daily: daily > 0 ? t(late ? 'ui.task.daily' : 'ui.task.dailyIfLate', { anger: daily }) : null,
@@ -131,6 +131,15 @@ export function taskRowProps(state: GameState, task: Task, travel: (task: Task) 
     // What a click makes the player drop.
     dropping: doing ? taskName(doing) : null, droppingPhase: player.job?.phase ?? null,
   };
+}
+
+/** Why a task is gone. Its last row tells: the state no longer knows it. */
+export function goneText({ buildings }: GameState, { id, kind, buildingId }: { id: Id; kind: Task['kind']; buildingId: Id | null }): string {
+  const building = buildings.find((other) => other.id === buildingId);
+  if (!building) return t('ui.buildings.gone');
+  // Only a broken promise logs anger for an inspection, and it takes the inspection with it.
+  const broken = kind === 'inspection' && building.angerLog.some(({ taskId }) => taskId === id);
+  return t(broken ? 'ui.task.broken' : 'ui.task.gone');
 }
 
 export type TaskRowProps = ReturnType<typeof taskRowProps>;

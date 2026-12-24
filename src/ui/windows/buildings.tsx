@@ -1,11 +1,11 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ANGER } from '../../config/balance.ts';
 import type { GameState, Id, Size, Task } from '../../contracts/types.ts';
 import { formatMoney, t } from '../../copy/index.ts';
 import { isOverdue } from '../../rules/time.ts';
 import type { Face } from '../../town/view/recipe.ts';
 import { frontOf } from '../../town/view/scene.ts';
-import { Badge, EmptyState, List, ListRow, ProgressBar, Tabs, type Tone } from '../clay/index.ts';
+import { Badge, EmptyState, List, ListRow, ProgressBar, Tabs, type Tone, useKeptFocus } from '../clay/index.ts';
 import { angerTone, buildingName, taskName } from '../format.ts';
 import { useGame, useGameAccess } from '../game.tsx';
 import { BuildingPicture } from '../pictures/index.ts';
@@ -76,10 +76,11 @@ const Row = memo(({ id, name, size, front, feeCents, anger, says, tone, gone, on
   />
 ));
 
-function Rows({ all }: { all: readonly RowProps[] }) {
+/** `owned` has every building, `chosen` those of the tab: one may leave the tab and still be the player's. */
+function Rows({ owned, chosen }: { owned: readonly RowProps[]; chosen: readonly RowProps[] }) {
   const { openBuilding } = useGameAccess();
-  const { rows, still } = useStill(all);
-  const now = new Map(all.map((row) => [row.id, row]));
+  const { rows, still } = useStill(chosen);
+  const now = new Map(owned.map((row) => [row.id, row]));
   return (
     <div {...still}>
       {rows.length > 0 ? (
@@ -91,11 +92,26 @@ function Rows({ all }: { all: readonly RowProps[] }) {
   );
 }
 
+/** When the row with the focus goes away, the keyboard goes to the one below it, or else to the one above. */
+function KeepFocus({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  /** As they were before the last change. */
+  const buttons = useRef<HTMLButtonElement[]>([]);
+  const kept = useKeptFocus(box, (gone) => {
+    const index = buttons.current.indexOf(gone as HTMLButtonElement);
+    const near = [...buttons.current.slice(index + 1), ...buttons.current.slice(0, index).reverse()];
+    return near.find(({ isConnected }) => isConnected) ?? box.current?.closest<HTMLElement>('[role=dialog]');
+  });
+  // After useKeptFocus, which still needs the old ones.
+  useEffect(() => { buttons.current = [...box.current!.querySelectorAll('button')]; });
+  return <div ref={box} {...kept}>{children}</div>;
+}
+
 type Choice = 'all' | 'urgent' | 'late';
 /** Fewer are seen at once. */
 const TABS_FROM = 7;
 
-function Content() {
+function Overview() {
   const state = useGame();
   const [chosen, setChosen] = useState<Choice>('all');
   const { districts } = state.town;
@@ -115,17 +131,16 @@ function Content() {
     .sort((a, b) => LEVELS.indexOf(b.trouble.level) - LEVELS.indexOf(a.trouble.level)
       || (a.trouble.meetingTick ?? 0) - (b.trouble.meetingTick ?? 0) || b.building.anger - a.building.anger);
   const tabbed = all.length >= TABS_FROM;
-  const lists = {
-    all, urgent: all.filter(({ trouble }) => isUrgent(trouble.level)), late: all.filter(({ trouble }) => trouble.late),
-  };
+  const owned = all.map(({ building, trouble: { level, late, says, tone } }) => ({
+    urgent: isUrgent(level), late,
+    row: {
+      id: building.id, name: buildingName(building), size: building.size, front: fronts.get(building.lotId)!,
+      feeCents: building.weeklyFeeCents, anger: building.anger, says, tone,
+    },
+  }));
+  const lists = { all: owned, urgent: owned.filter(({ urgent }) => urgent), late: owned.filter(({ late }) => late) };
   const list = (
-    <Rows
-      key={chosen}
-      all={lists[tabbed ? chosen : 'all'].map(({ building, trouble: { says, tone } }) => ({
-        id: building.id, name: buildingName(building), size: building.size, front: fronts.get(building.lotId)!,
-        feeCents: building.weeklyFeeCents, anger: building.anger, says, tone,
-      }))}
-    />
+    <Rows key={chosen} owned={owned.map(({ row }) => row)} chosen={lists[tabbed ? chosen : 'all'].map(({ row }) => row)} />
   );
   if (!tabbed) return list;
   return (
@@ -136,6 +151,12 @@ function Content() {
       {list}
     </Tabs>
   );
+}
+
+function Content() {
+  // The list, its tabs and the empty window replace each other, so this stays around them all.
+  useGame();
+  return <KeepFocus><Overview /></KeepFocus>;
 }
 
 export const buildings: WindowDef = {

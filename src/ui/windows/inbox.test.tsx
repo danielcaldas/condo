@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { t } from '../../copy/index.ts';
 import { game as straightRoad } from '../../engine/core/fixture.ts';
+import { loseBuilding } from '../../engine/helpers.ts';
 import type { GameState } from '../../contracts/types.ts';
 import { renderUi } from '../testing/render.tsx';
 
@@ -148,6 +149,16 @@ describe('while the pointer is on the list', () => {
     expect(placed(list).join()).not.toContain('Resolvido');
   }, 20_000);
 
+  it('does not call the mail of a lost building solved', async () => {
+    const { state, second } = setUp();
+    const { button, user, change, inbox } = await open(state);
+    await user.hover(button(second.id));
+    change(() => loseBuilding({ state, emit: () => {} }, second.buildingId!));
+    const row = within(inbox).getAllByRole('listitem')[1]!;
+    expect(row).toHaveTextContent(t('ui.buildings.gone'));
+    expect(row).not.toHaveTextContent('Resolvido');
+  });
+
   it('moves the keyboard on when the task is done all the same', async () => {
     const { state, first, second } = setUp();
     const { button, user, tick } = await open(state);
@@ -198,6 +209,15 @@ it('says what lateness costs only once it is late: the list is long', async () =
   expect(late).toHaveTextContent(t('ui.task.daily', { anger: 4 }));
   expect(soon).toHaveTextContent('trabalho 4 s');
   expect(soon).not.toHaveTextContent('+3');
+});
+
+it('shows ten of what workers have, and says how many more there are', async () => {
+  const { state, task, worker } = setUp();
+  const { id } = worker(0);
+  for (let i = 0; i < 12; i += 1) task('email', 4, { dueTick: TODAY + 600 + i }).assignee = id;
+  const { ids, inbox } = await open(state);
+  expect(ids(t('ui.tasks.handed', { count: 12 }))).toHaveLength(10);
+  expect(inbox).toHaveTextContent('E mais 2.');
 });
 
 it('shows 30 at a time', async () => {

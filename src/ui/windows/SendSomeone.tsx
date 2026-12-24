@@ -20,9 +20,9 @@ function statusOf(worker: Worker, tick: number): Status {
   return worker.job.phase === 'travel' ? 'travelling' : 'working';
 }
 
-const Row = memo(({ id, nameIndex, status, doing, department, stars, seconds, possible, onSend }: {
+const Row = memo(({ id, nameIndex, status, doing, department, stars, seconds, blocked, onSend }: {
   id: Id; nameIndex: number; status: Status; doing: string; department: Department | null; stars: number;
-  seconds: number; possible: boolean; onSend(workerId: Id): void;
+  seconds: number; blocked: string | undefined; onSend(workerId: Id): void;
 }) => {
   const name = nameAt(peopleNames, nameIndex);
   const away = status === 'absent' || status === 'offDuty';
@@ -40,8 +40,8 @@ const Row = memo(({ id, nameIndex, status, doing, department, stars, seconds, po
       )}
       end={(
         <Button
-          small tone="primary" disabled={away || !possible} onClick={() => onSend(id)}
-          title={away ? says : possible ? undefined : t('ui.cannotActNow')}
+          small tone="primary" disabled={away || blocked !== undefined} onClick={() => onSend(id)}
+          title={away ? says : blocked}
           label={busy ? t('ui.send.pullFrom', { name, task: doing }) : `${t('ui.send.go')}: ${name}`}
         >
           <TwoLines main={t('ui.send.go')} detail={busy && t('ui.send.pull')} />
@@ -81,7 +81,8 @@ function Workers({ state, task, onSend }: { state: GameState; task: Task; onSend
   const place = new Map(order.map((id, i) => [id, i]));
   const placeOf = ({ id }: Worker) => place.get(id) ?? order.length;
   const names = new Map(state.tasks.map((each) => [each.id, each]));
-  const possible = canAct(state) && task.assignee === null;
+  const blocked = task.assignee !== null ? t('ui.send.taken', { who: whoIs(state, task.assignee) })
+    : canAct(state) ? undefined : t('ui.cannotActNow');
   return (
     <div className="send-list" onKeyDown={moveWithArrows}>
       <List label={t('ui.workers.title')}>
@@ -90,7 +91,7 @@ function Workers({ state, task, onSend }: { state: GameState; task: Task; onSend
             key={worker.id} id={worker.id} nameIndex={worker.nameIndex} status={statusOf(worker, tick)}
             doing={worker.job ? taskName(names.get(worker.job.taskId)!) : ''} department={task.department}
             stars={task.department ? worker.stars[task.department] : 0} seconds={inSeconds(ticksOf(worker))}
-            possible={possible} onSend={onSend}
+            blocked={blocked} onSend={onSend}
           />
         ))}
       </List>

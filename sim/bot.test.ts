@@ -277,7 +277,7 @@ describe('growth', () => {
   });
 
   it('stops at the last building it would still cope with, sent offers counted', () => {
-    // 36 s of work, 10 of pauses and 15 of walks each: three need 183 s of the 210, four 244.
+    // 34 s of work, 13 of pauses and 15 of walks each: three need 188 s of the 210, four 251.
     const small = (count: number, offers = 0) => morning((state) => {
       const [building] = state.buildings;
       const homes = state.town.districts[0]!.lots.filter(({ kind }) => kind === 'building');
@@ -359,7 +359,7 @@ describe('the next task', () => {
       repairer(state);
       state.workers[0]!.absentToday = true;
     };
-    // 5 anger in 18 s against 3 in 4 s and the way to the shop, weighed by the anger there.
+    // 5 anger in 18 s against 3 in 2 s and the 2 s to the shop, weighed by the anger there.
     const angry = (more: (state: GameState) => void) => (state: GameState) => {
       state.buildings[0]!.anger = 60;
       state.buildings[1]!.anger = 0;
@@ -368,8 +368,9 @@ describe('the next task', () => {
     expect(chosen(list(soon), angry(() => {}))).toBe('task-1');
     expect(chosen(list(soon), angry(repairer))).toBe('task-2');
     expect(chosen(list(soon), angry(away))).toBe('task-1');
-    // Late: no more waiting for them.
-    expect(chosen(list(8 * DAY), angry(repairer))).toBe('task-1');
+    // With 25 s left, under half a day once it is done: no more waiting for them.
+    // 5 x 1.6 x e^-0.23 / 19.5 s = 0.32 against 3 x e^-0.7 / 5.5 s = 0.27, pauses included.
+    expect(chosen(list(9 * DAY), angry(repairer))).toBe('task-1');
   });
 
   it('is the one that was promised', () => {

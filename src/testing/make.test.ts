@@ -20,9 +20,9 @@ describe('makeWorker', () => {
 describe('makeTask and makeIssue', () => {
   it('takes place, department, time and deadline from the kind', () => {
     expect(makeTask({ kind: 'email', createdTick: 100 })).toMatchObject({
-      place: 'shop', department: 'office', baseSeconds: 4, dueTick: 1000, assignee: null,
+      place: 'shop', department: 'office', baseSeconds: 2, dueTick: 1000, assignee: null,
     });
-    expect(makeTask({ kind: 'cleaning' })).toMatchObject({ place: 'site', department: 'cleaning', baseSeconds: 7 });
+    expect(makeTask({ kind: 'cleaning' })).toMatchObject({ place: 'site', department: 'cleaning', baseSeconds: 5 });
   });
 
   it('takes time and deadline from the issue type', () => {

@@ -74,8 +74,8 @@ describe('several weeks of core, trouble and business', () => {
     expect(absences).toBeGreaterThan(0);
     // No command assigns a worker: whatever they finished, they took by themselves.
     const byStaff = events.filter((event) => event.type === 'taskCompleted' && event.actorId !== 'player');
-    // One small building makes 5.7 tasks a week: 2 bills, 1 email, 2 cleanings and 0.7 issues.
-    expect(byStaff.length).toBeGreaterThan(28);
+    // One small building makes 7.7 tasks a week: 2 bills, 3 emails, 2 cleanings and 0.7 issues.
+    expect(byStaff.length).toBeGreaterThan(38);
     expect(byStaff.map((event) => 'kind' in event && event.kind))
       .toEqual(expect.arrayContaining(['bill', 'email', 'cleaning', 'issue']));
 

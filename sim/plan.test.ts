@@ -67,7 +67,7 @@ describe('what staff takes over', () => {
 
 describe('one building more', () => {
   it('fits in the own week beside two small buildings, and not beside three', () => {
-    // 36 s of work, 10 of pauses and 22 of walks each: three need 204 s of the 210.
+    // 34 s of work, 13 of pauses and 22 of walks each: three need 205 s of the 210.
     expect(copesWithOneMore(company(2, 0))).toBe(true);
     expect(copesWithOneMore(company(3, 0))).toBe(false);
   });

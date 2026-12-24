@@ -101,7 +101,7 @@ describe('cleaning', () => {
     const { dawn, buildings } = town(['S', 'M', 'L']);
     const tasks = dawn(8).filter((task) => task.kind === 'cleaning');
     expect(tasks.map((task) => [task.buildingId, task.baseSeconds]))
-      .toEqual([[buildings[0]!.id, 7], [buildings[1]!.id, 20], [buildings[2]!.id, 40]]);
+      .toEqual([[buildings[0]!.id, 5], [buildings[1]!.id, 20], [buildings[2]!.id, 40]]);
     expect(tasks[0]).toMatchObject({ department: 'cleaning', place: 'site', createdTick: 2400, dueTick: 3300 });
   });
 });
@@ -139,7 +139,7 @@ describe('several weeks without a jump', () => {
 });
 
 describe('emails', () => {
-  it('arrive at about 1, 4 and 8 a week by size, at any time', () => {
+  it('arrive at about 3, 8 and 16 a week by size, at any time', () => {
     const sizes = Array.from({ length: 30 }, (_, i) => (['S', 'M', 'L'] as const)[i % 3]!);
     const { state, buildings, engine } = town(sizes);
     const bySize = { S: 0, M: 0, L: 0 };
@@ -154,24 +154,24 @@ describe('emails', () => {
       }
       state.tasks = [];
     }
-    // 10 buildings of each size for 20 weeks: 200, 800 and 1600, give or take 35 and 10%.
-    expect(bySize.S).toBeGreaterThan(165);
-    expect(bySize.S).toBeLessThan(235);
-    expect(bySize.M).toBeGreaterThan(720);
-    expect(bySize.M).toBeLessThan(880);
-    expect(bySize.L).toBeGreaterThan(1440);
-    expect(bySize.L).toBeLessThan(1760);
+    // 10 buildings of each size for 20 weeks: 600, 1600 and 3200, give or take 10%.
+    expect(bySize.S).toBeGreaterThan(540);
+    expect(bySize.S).toBeLessThan(660);
+    expect(bySize.M).toBeGreaterThan(1440);
+    expect(bySize.M).toBeLessThan(1760);
+    expect(bySize.L).toBeGreaterThan(2880);
+    expect(bySize.L).toBeLessThan(3520);
     expect(ticksOfDay.size).toBeGreaterThan(250);
   }, 20_000);
 
-  it('are office work at a shop, 4 s long and due 900 ticks later', () => {
+  it('are office work at a shop, 2 s long and due 900 ticks later', () => {
     const { state, run } = town(['L']);
     let email: Task | undefined;
     for (let tick = 0; tick < 20_000 && !email; tick += 1) {
       run(1);
       email = state.tasks.find((task) => task.kind === 'email');
     }
-    expect(email).toMatchObject({ department: 'office', place: 'shop', baseSeconds: 4, utility: null });
+    expect(email).toMatchObject({ department: 'office', place: 'shop', baseSeconds: 2, utility: null });
     expect(email!.dueTick - email!.createdTick).toBe(900);
   });
 });

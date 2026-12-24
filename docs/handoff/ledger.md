@@ -174,3 +174,9 @@ Ruling (i1): a loading page covers the game until the map draws, at most 10 s; t
 Ruling (u3): buy buttons ignore clicks for 500 ms after one that counted — a double click bought two levels — cost: one constant.
 Ruling (u2): rows hold still while the pointer is on them, new ones wait at the end; one list by urgency, workers' tasks below; major repairs show in the inbox — cost: useStill.ts, urgency().
 Known, minor: one backup slot for broken saves; a tab that gave way stays so until reload.
+u2-tasks: complete (..1533ab6, Sonnet review + two re-checks), merged 3eb8483 and 927c392.
+m3-people (5.3): complete (..86c0b19, Sonnet review + re-check), merged d45b47d; main 2,083 tests.
+u6-desk (new: notices covered window buttons, windows hid each other), i2-tutorial: in review. m4-trouble: finishing. i3-bots: tuning.
+Ruling (u2): the hold on rows ends after 4 s at rest or when nothing in view can be clicked; clicks within 400 ms of a row change are ignored — cost: constants.
+Ruling (m3): scooters before the vehicle upgrade, then cars, then vans; the map runs about 0.1 s behind the engine; a building shows at most two workers and two cars, a shop four idle workers; paperwork, absent and off-duty staff are hidden, the player always shows; traffic stops with pause and is hidden with reduced motion; a pin at the edge points to an off-screen player — cost: constants or pictures.
+Known, minor: passers-by walk through people at doors; a very short trip between two frames may leave a car at the old door.

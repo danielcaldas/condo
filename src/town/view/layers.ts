@@ -19,10 +19,9 @@
 // within a frame. Leave the container's own x, y and zIndex alone; anything inside it is the caller's,
 // who then has to ask for a drawing as well.
 import { Container } from 'pixi.js';
-import frames from './atlas/clay.json' with { type: 'json' };
 import type { Box } from './camera.ts';
 import { unproject } from './iso.ts';
-import type { Piece } from './parts.ts';
+import { frames, type Piece } from './parts.ts';
 import type { Scene } from './scene.ts';
 import { sprite, type Art } from './sprites.ts';
 

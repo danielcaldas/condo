@@ -1,9 +1,8 @@
 /** The same building as on the map, small: put together from the map's own pieces, without PixiJS. */
 import { memo, useEffect, useRef } from 'react';
 import type { Id, Size } from '../../contracts/types.ts';
-import frames from '../../town/view/atlas/clay.json' with { type: 'json' };
 import sheetUrl from '../../town/view/atlas/clay.webp';
-import type { Piece } from '../../town/view/parts.ts';
+import { frames, type Piece } from '../../town/view/parts.ts';
 import { buildingPieces, buildingShadow, type Face } from '../../town/view/recipe.ts';
 import { SHADOW_STRENGTH } from '../../town/view/scene.ts';
 

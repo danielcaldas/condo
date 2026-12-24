@@ -1,0 +1,35 @@
+.tutorial-card[hidden], .tutorial-pointer[hidden] { display: none; }
+.tutorial-card {
+  position: absolute; left: 0; top: 0; z-index: 1; display: flex; align-items: flex-start; gap: 12px; width: 390px; padding: 12px 18px 12px 12px;
+  border-radius: var(--round-l); background: var(--grain) var(--cream-light); box-shadow: var(--raised), 0 10px 28px rgb(40 20 10 / .34);
+  outline: 4px solid var(--plum); outline-offset: -4px; pointer-events: auto;
+}
+.tutorial-card.settling { animation: clay-settle .22s ease-out; }
+.tutorial-text { flex: 1; min-width: 0; }
+.tutorial-text strong { font-size: 14px; font-weight: 650; color: var(--plum); }
+.tutorial-text p { font-size: 16px; line-height: 1.32; }
+.tutorial-text .tutorial-paused { margin-top: 5px; font-weight: 600; font-size: 15px; }
+.tutorial-foot { display: flex; align-items: center; justify-content: space-between; min-height: 34px; margin-top: 5px; }
+.tutorial-beads { display: flex; gap: 5px; }
+.tutorial-beads i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 9px 10px 8px 11px; background: var(--cream-deep); box-shadow: var(--hollow); }
+.tutorial-beads i.done { background: var(--green); box-shadow: var(--light), var(--shade); }
+.tutorial-beads path { fill: none; stroke: var(--on-colour); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.clay-root .tutorial-skip { padding: 4px 6px; font-size: 14px; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; border-radius: 8px; }
+.clay-root .tutorial-skip:hover { color: var(--ink); }
+
+/* A ring of clay around the thing, with an arrow that nods at it. */
+.tutorial-pointer { position: absolute; left: 0; top: 0; pointer-events: none; }
+.tutorial-pointer::before {
+  content: ''; position: absolute; inset: -9px; border: 5px solid var(--ochre); border-radius: 24px;
+  box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 2px var(--ink), 0 3px 8px rgb(40 20 10 / .45);
+}
+.tutorial-pointer svg { position: absolute; left: 50%; bottom: calc(100% + 12px); margin-left: -24px; overflow: visible; filter: drop-shadow(0 3px 3px rgb(40 20 10 / .4)); }
+.tutorial-pointer:not(.arrow) svg { display: none; }
+.tutorial-pointer path { fill: var(--ochre); stroke: var(--ink); stroke-width: 2.5; stroke-linejoin: round; }
+.tutorial-pointer.below svg { bottom: auto; top: calc(100% + 12px); rotate: 180deg; }
+.clay-root[data-motion=full] .tutorial-pointer svg { animation: tutorial-nod 1s ease-in-out infinite; }
+.clay-root[data-motion=full] .tutorial-pointer.below svg { animation-name: tutorial-nod-up; }
+.clay-root[data-motion=full] .tutorial-pointer::before { animation: tutorial-breathe 1s ease-in-out infinite; }
+@keyframes tutorial-breathe { 50% { inset: -13px; } }
+@keyframes tutorial-nod { 0%, 100% { translate: 0; } 50% { translate: 0 -9px; } }
+@keyframes tutorial-nod-up { 0%, 100% { translate: 0; } 50% { translate: 0 9px; } }

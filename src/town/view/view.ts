@@ -20,6 +20,11 @@ import { glowOf, loadArt, type Art } from './sprites.ts';
 import { createTrouble } from './trouble/trouble.ts';
 import { watchTown } from './watch.ts';
 
+/**
+ * From this far, people and cars are a few pixels large and the whole town has to be drawn for them, so
+ * their steps are drawn only this often a second.
+ */
+const FAR = { zoom: 0.13, redraws: 20 };
 /** The colour of the lawn, for the country beyond the meadow. */
 const BACKGROUND = '#b9c570';
 /** Longest step in seconds, so nothing leaps after the tab was hidden. */
@@ -88,6 +93,10 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   let stopListening = (): void => {};
   /** Asked for since the last frame. It waits for the next one, which may bring the town it is in. */
   let asked: Tile | null = null;
+
+  /** Somebody walked or drove since the last picture, and when that may be drawn from far away, in seconds. */
+  let crowdMoved = false;
+  let crowdDue = 0;
 
   let pointer: Point | null = null;
   let hovered: Target | null = null;
@@ -232,9 +241,11 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
         markers.update(now, camera.zoom, reducedMotion.matches, hovered?.kind === 'lot' ? hovered.id : null);
         if (!reducedMotion.matches) stale = true;
       }
-      if (people.update(state, now, camera, size, reducedMotion.matches)) stale = true;
-      if (!stale) return;
+      if (people.update(state, now, camera, size, reducedMotion.matches)) crowdMoved = true;
+      if (!stale && !(crowdMoved && (camera.zoom >= FAR.zoom || now >= crowdDue))) return;
       stale = false;
+      crowdMoved = false;
+      crowdDue = now + 1 / FAR.redraws;
       renderer.render(stage);
     },
     highlightLots(ids) {

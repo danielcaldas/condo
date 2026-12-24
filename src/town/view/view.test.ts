@@ -209,6 +209,30 @@ describe('the town view', { timeout: 20_000 }, () => {
     view.destroy();
   });
 
+  it('draws the steps of people 20 times a second from far away', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    // All 26 districts, so that the whole town is a long way off.
+    for (let i = 1; i < 26; i += 1) state.town.districts.push(generateDistrict(seed, i));
+    const { x, y } = state.player.pos;
+    const beside = state.town.districts[0]!.roads.find((tile) => Math.abs(tile.x - x) + Math.abs(tile.y - y) === 1)!;
+    Object.assign(state, { paused: false, phase: 'running' });
+    frames(view, state);
+    for (let i = 0; i < 20; i += 1) zoomOut();
+    frames(view, state, 100);
+    expect(last().world!.scale.x).toBeLessThan(0.13);
+    state.player.movement = { route: { path: [{ x, y }, beside], teleportAfter: null, distance: 1 }, elapsedTicks: 0, totalTicks: 20 };
+    const before = last().draws;
+    // One second.
+    for (let i = 0; i < 10; i += 1) {
+      state.tick += 1;
+      state.player.movement.elapsedTicks += 1;
+      frames(view, state, 5);
+    }
+    expect(last().draws - before).toBeGreaterThan(12);
+    expect(last().draws - before).toBeLessThanOrEqual(21);
+  });
+
   it('selects a building or a marked lot on a click, and nothing else', async () => {
     const view = await createTownView(host, options);
     const state = makeState();

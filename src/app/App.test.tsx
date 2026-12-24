@@ -48,10 +48,11 @@ function setUp({ sample, storage = fakeStorage(), strict = false, blocked = fals
     /** The state the map was last asked to draw. */
     state: () => views.at(-1)!.view.render.mock.lastCall![0],
     saved: () => JSON.parse(storage.all.get(SAVE_KEY)!) as GameState,
-    /** Lets the map appear, and draws the first frames. */
-    async mapComes() {
+    /** Lets the map appear, and draws the first frames. No game time goes by, however slow they are. */
+    async mapComes(ms = 600) {
       await act(async () => asked.at(-1)!.give());
       act(() => { frames.frame(16); });
+      act(() => { frames.frame(ms); });
     },
     async mapFails() {
       await act(async () => asked.at(-1)!.refuse());
@@ -278,7 +279,7 @@ describe('the clock and the map', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     // The clock does not stop a second time.
     game.seconds(1);
-    await game.mapComes();
+    await game.mapComes(4);
     expect(game.state().tick).toBe(makeSample('early').tick + 30);
   });
 });

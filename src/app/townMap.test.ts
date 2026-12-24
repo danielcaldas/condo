@@ -44,13 +44,28 @@ describe('the town map', () => {
     map.render(state);
     expect(statuses).toEqual(['loading']);
     await asked[0]!.give(view);
-    expect(statuses).toEqual(['loading', 'ready']);
     map.render(state);
     map.highlightLots(['lot-2']);
     map.focusOn({ x: 3, y: 4 });
     expect(view.render.mock.calls).toEqual([[state]]);
     expect(view.highlightLots).toHaveBeenLastCalledWith(['lot-2']);
     expect(view.focusOn.mock.calls).toEqual([[{ x: 3, y: 4 }]]);
+  });
+
+  it('is ready once its first frame is on the screen, each time it is opened', async () => {
+    const map = open();
+    await asked[0]!.give(fakeView());
+    map.render(state);
+    expect(statuses).toEqual(['loading']);
+    map.render(state);
+    map.render(state);
+    expect(statuses).toEqual(['loading', 'ready']);
+    map.open(host);
+    await asked[1]!.give(fakeView());
+    map.render(state);
+    expect(statuses).toEqual(['loading', 'ready', 'loading']);
+    map.render(state);
+    expect(statuses).toEqual(['loading', 'ready', 'loading', 'ready']);
   });
 
   it('hears on arrival what it missed: the last lots and the last place', async () => {
@@ -84,6 +99,8 @@ describe('the town map', () => {
     map.highlightLots([]);
     map.open(host);
     await asked[1]!.give(fakeView());
+    map.render(state);
+    map.render(state);
     expect(statuses).toEqual(['loading', 'failed', 'loading', 'ready']);
   });
 
@@ -91,10 +108,12 @@ describe('the town map', () => {
     const map = open();
     const view = fakeView();
     await asked[0]!.give(view);
+    map.render(state);
+    map.render(state);
     view.render.mockImplementation(() => { throw new Error('lost'); });
     map.render(state);
     map.render(state);
-    expect(view.render).toHaveBeenCalledTimes(1);
+    expect(view.render).toHaveBeenCalledTimes(3);
     expect(view.destroy).toHaveBeenCalledTimes(1);
     expect(statuses).toEqual(['loading', 'ready', 'failed']);
   });

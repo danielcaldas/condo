@@ -1,0 +1,85 @@
+/**
+ * The town view, which takes a while to load and may fail. Everything here can be called at any time:
+ * what the view missed while it was away is told to it when it comes. The functions never change.
+ */
+import type { GameState, Id, Tile } from '../contracts/types.ts';
+import type { CreateTownView, TownView, TownViewOptions } from '../contracts/view.ts';
+
+/** Ready once the first frame is on the screen: drawing it can take longer than all the others together. */
+export type MapStatus = 'loading' | 'ready' | 'failed';
+
+export interface TownMapHolder {
+  /** Loads the view into `host`, in the place of any other. */
+  open(host: HTMLElement): void;
+  close(): void;
+  render(state: GameState): void;
+  highlightLots(ids: Id[]): void;
+  focusOn(tile: Tile): void;
+}
+
+export function holdTownMap(
+  create: CreateTownView, options: TownViewOptions, onStatus: (status: MapStatus) => void,
+): TownMapHolder {
+  let view: TownView | null = null;
+  let highlighted: Id[] = [];
+  let focus: Tile | null = null;
+  /** Goes up whenever a view that is still loading is no longer wanted. */
+  let attempt = 0;
+  let framesDrawn = 0;
+
+  function close(): void {
+    attempt += 1;
+    const old = view;
+    view = null;
+    old?.destroy();
+  }
+
+  function fail(error: unknown): void {
+    console.error(error);
+    onStatus('failed');
+  }
+
+  async function load(host: HTMLElement, mine: number): Promise<void> {
+    try {
+      const made = await create(host, options);
+      if (mine !== attempt) return made.destroy();
+      view = made;
+      made.highlightLots(highlighted);
+      if (focus) made.focusOn(focus);
+      focus = null;
+      framesDrawn = 0;
+    } catch (error) {
+      if (mine === attempt) fail(error);
+    }
+  }
+
+  return {
+    open(host) {
+      close();
+      onStatus('loading');
+      void load(host, attempt);
+    },
+    close,
+    render(state) {
+      if (!view) return;
+      try {
+        view.render(state);
+      } catch (error) {
+        // It would fail again on the next frame, and the game can do without it.
+        fail(error);
+        return close();
+      }
+      framesDrawn += 1;
+      // The browser asks for a second frame when it is done with the first.
+      if (framesDrawn === 2) onStatus('ready');
+    },
+    highlightLots(ids) {
+      highlighted = ids;
+      view?.highlightLots(ids);
+    },
+    focusOn(tile) {
+      if (view) view.focusOn(tile);
+      else focus = tile;
+    },
+  };
+}

@@ -209,31 +209,29 @@ export function bestInvestment(state: GameState, strategy: Strategy, coping: boo
     bestReturn = back;
   };
 
-  if (strategy.hiresFor.length > 0) {
-    for (const candidate of state.candidates) {
-      const departments = strategy.hiresFor.filter((name) => candidate.stars[name] > 0);
-      const cents = weeklyWageCents(candidate) * HIRING.hiringCostWeeks;
-      const weeklyCents = weeklyCostCents(candidate);
-      if (departments.length === 0 || cents > spare || weeklyCents > margin) continue;
-      const hired: Staff = { ...candidate, departments, speedLevel: 1, accuracyLevel: 1, specialty: null };
-      consider({ type: 'hire', candidateId: candidate.id }, cents, weeklyCents,
-        left - leftForPlayer(needs, [...staff, workWeek(hired)], vehicleLevel, staffShare));
+  for (const candidate of state.candidates) {
+    const departments = strategy.hiresFor.filter((name) => candidate.stars[name] > 0);
+    const cents = weeklyWageCents(candidate) * HIRING.hiringCostWeeks;
+    const weeklyCents = weeklyCostCents(candidate);
+    if (departments.length === 0 || cents > spare || weeklyCents > margin) continue;
+    const hired: Staff = { ...candidate, departments, speedLevel: 1, accuracyLevel: 1, specialty: null };
+    consider({ type: 'hire', candidateId: candidate.id }, cents, weeklyCents,
+      left - leftForPlayer(needs, [...staff, workWeek(hired)], vehicleLevel, staffShare));
+  }
+  for (const [i, worker] of workers.entries()) {
+    const improved = (change: Partial<Staff>) =>
+      left - leftForPlayer(needs, staff.with(i, workWeek({ ...worker, ...change })), vehicleLevel, staffShare);
+    for (const [stat, key] of [['speed', 'speedLevel'], ['accuracy', 'accuracyLevel']] as const) {
+      const level = worker[key] + 1;
+      if (level > UPGRADES.maxLevel) continue;
+      const { costCents } = UPGRADES[stat][level as UpgradeLevel];
+      if (costCents <= spare) consider({ type: 'upgrade', workerId: worker.id, stat }, costCents, 0, improved({ [key]: level }));
     }
-    for (const [i, worker] of workers.entries()) {
-      const improved = (change: Partial<Staff>) =>
-        left - leftForPlayer(needs, staff.with(i, workWeek({ ...worker, ...change })), vehicleLevel, staffShare);
-      for (const [stat, key] of [['speed', 'speedLevel'], ['accuracy', 'accuracyLevel']] as const) {
-        const level = worker[key] + 1;
-        if (level > UPGRADES.maxLevel) continue;
-        const { costCents } = UPGRADES[stat][level as UpgradeLevel];
-        if (costCents <= spare) consider({ type: 'upgrade', workerId: worker.id, stat }, costCents, 0, improved({ [key]: level }));
-      }
-      const mayLearn = worker.specialty === null && worker.stars.maintenance >= SPECIALIZATION.minMaintenanceStars
-        && worker.departments.includes('maintenance') && SPECIALIZATION.costCents <= spare;
-      if (!mayLearn) continue;
-      for (const specialty of ['electricity', 'water'] as const) {
-        consider({ type: 'specialize', workerId: worker.id, specialty }, SPECIALIZATION.costCents, 0, improved({ specialty }));
-      }
+    const mayLearn = worker.specialty === null && worker.stars.maintenance >= SPECIALIZATION.minMaintenanceStars
+      && worker.departments.includes('maintenance') && SPECIALIZATION.costCents <= spare;
+    if (!mayLearn) continue;
+    for (const specialty of ['electricity', 'water'] as const) {
+      consider({ type: 'specialize', workerId: worker.id, specialty }, SPECIALIZATION.costCents, 0, improved({ specialty }));
     }
   }
 

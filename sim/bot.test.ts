@@ -176,6 +176,30 @@ describe('one game', () => {
   }, 20_000);
 });
 
+describe('the counts of a game', () => {
+  it('follow the events, in a company that has trouble', () => {
+    const events: GameEvent[] = [];
+    let firstHire = 0;
+    const result = playGame(realEngine(), strategyByName('rush-cleaning'), 1, 30, (state, commands, happened) => {
+      events.push(...happened);
+      if (!firstHire && commands.some(({ type }) => type === 'hire')) firstHire = Math.floor((state.tick - 1) / WEEK) + 1;
+    });
+    const count = (test: (event: GameEvent) => boolean) => events.filter(test).length;
+    const won = count((event) => event.type === 'meetingEnded' && event.won);
+    const badlyAnswered = count((event) => event.type === 'meetingEnded' && !event.won);
+    const lost = count((event) => event.type === 'buildingLost');
+    // Otherwise this game shows nothing: choose another seed.
+    expect(result.hires).toBeGreaterThan(1);
+    expect(badlyAnswered).toBeGreaterThan(0);
+    expect(won).toBeGreaterThan(0);
+
+    expect(result.meetings).toEqual({ called: count(({ type }) => type === 'meetingCalled'), won, lost });
+    expect(result.buildingsLost).toBe(lost);
+    expect(result.brokenPromises).toBe(count(({ type }) => type === 'promiseBroken'));
+    expect(result.firstHireWeek).toBe(firstHire);
+  }, 20_000);
+});
+
 describe('growth', () => {
   /** A company with this many buildings, of which some are upset. */
   function company(buildings: number, upset: number, anger = 30): GameState {
@@ -205,12 +229,19 @@ describe('growth', () => {
     change(state);
     const bot = createBot(strategyByName('mixed'), 4);
     const sent: Command[] = [];
-    for (; state.tick < 100; state.tick += 1) sent.push(...bot.act(state));
+    for (; state.tick < 100 && sent.length === 0; state.tick += 1) sent.push(...bot.act(state));
     return sent;
   }
 
   it('answers requests while things go well', () => {
-    expect(morning(() => {})[0]).toMatchObject({ type: 'startTask' });
+    expect(morning(() => {})).toMatchObject([{ type: 'startTask' }]);
+  });
+
+  it('does not start what cannot be ready in time', () => {
+    // 10 s of work, and a second to spare or missing.
+    const due = (tick: number) => morning((state) => { state.tasks[0]!.dueTick = state.tick + tick; });
+    expect(due(110)).toHaveLength(1);
+    expect(due(90)).toEqual([]);
   });
 
   it('leaves them alone while they do not', () => {
@@ -227,7 +258,7 @@ describe('growth', () => {
     expect(morning((state) => {
       state.buildings[0]!.anger = 30;
       state.workers = [makeWorker({ departments: ['office', 'cleaning'], stars: { office: 1, cleaning: 1, maintenance: 0 } })];
-    })[0]).toEqual({ type: 'setAutoPrice', percent: 300 });
+    })).toEqual([{ type: 'setAutoPrice', percent: 300 }]);
   });
 });
 

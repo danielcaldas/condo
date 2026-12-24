@@ -1,5 +1,5 @@
 /** The straight road of the engine's fixture: shops at 0 and 30, buildings at 7, 12, 33 and 36, the player at 0. */
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { TaskKind } from '../../contracts/types.ts';
 import { nameAt, t } from '../../copy/index.ts';
@@ -197,6 +197,17 @@ describe('one click', () => {
     await user.click(start('Cano a pingar'));
     expect(store.sent).toEqual([]);
   });
+});
+
+it('passes the focus over what somebody already has', () => {
+  const { state, task, worker, assign, show } = setUp();
+  task('issue', 18, pipe);
+  assign(worker(0), task('cleaning', 10, { place: 'mid', dueTick: TODAY + 1_000 }));
+  task('email', 4, { place: 'mid', dueTick: TODAY + 1_100 });
+  const { start, change } = show();
+  act(() => start('Cano a pingar').focus());
+  change(() => { state.tasks = state.tasks.slice(1); });
+  expect(start('Responder a email')).toHaveFocus();
 });
 
 it('does not work out a trip twice while nobody moves', () => {

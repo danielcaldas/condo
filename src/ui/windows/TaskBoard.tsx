@@ -21,7 +21,7 @@ export function TaskBoard({ children }: { children: ReactNode }) {
     if (!row) return parent();
     const which = [...row.querySelectorAll('button')].indexOf(gone as HTMLButtonElement);
     const after = new Set(order.current.slice(order.current.indexOf(row.dataset.task!) + 1));
-    const useful = rows().filter((other) => other.querySelector('button')!.ariaDisabled !== 'true');
+    const useful = rows().filter((other) => other.querySelector('button')!.getAttribute('aria-disabled') !== 'true');
     const buttons = (useful.find((other) => after.has(other.dataset.task!)) ?? useful[0])?.querySelectorAll('button');
     return buttons?.[which] ?? buttons?.[0] ?? parent();
   });

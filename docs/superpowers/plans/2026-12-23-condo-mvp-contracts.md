@@ -270,5 +270,6 @@ export interface GameUiProps {
   highlightLots(ids: Id[]): void;
   selectedBuildingId: Id | null;
   onSelectBuilding(id: Id | null): void;
+  onNewGame(): void;
 }
 ```

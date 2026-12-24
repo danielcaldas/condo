@@ -15,7 +15,9 @@ import type { WindowId } from './windows/types.ts';
 import './frame/frame.css';
 
 /** Everything drawn over the map. Empty areas let clicks through to it. */
-export const GameUi: FC<GameUiProps> = ({ store, focusOn, highlightLots, selectedBuildingId, onSelectBuilding }) => {
+export const GameUi: FC<GameUiProps> = ({
+  store, focusOn, highlightLots, selectedBuildingId, onSelectBuilding, onNewGame,
+}) => {
   const desktop = useDesk();
   const { openWindow, closeWindow: closeOnDesk } = desktop;
   const [selectedWorkerId, selectWorker] = useState<Id | null>(null);
@@ -39,7 +41,11 @@ export const GameUi: FC<GameUiProps> = ({ store, focusOn, highlightLots, selecte
     openBuilding: (id) => (id === selectedBuildingId ? openWindow('building') : onSelectBuilding(id)),
     openWindow,
     closeWindow,
-  }), [store, subscribe, focusOn, highlightLots, selectedBuildingId, selectedWorkerId, onSelectBuilding, openWindow, closeWindow]);
+    onNewGame,
+  }), [
+    store, subscribe, focusOn, highlightLots, selectedBuildingId, selectedWorkerId, onSelectBuilding, openWindow, closeWindow,
+    onNewGame,
+  ]);
 
   // The app owns the selection; the building window follows it.
   useEffect(() => {

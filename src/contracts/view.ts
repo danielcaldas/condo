@@ -32,4 +32,6 @@ export interface GameUiProps {
   highlightLots(ids: Id[]): void;
   selectedBuildingId: Id | null;
   onSelectBuilding(id: Id | null): void;
+  /** After a game over: the app puts a new company in the same store. */
+  onNewGame(): void;
 }

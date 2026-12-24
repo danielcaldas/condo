@@ -29,6 +29,7 @@ export interface GameAccess {
   openBuilding(id: Id): void;
   openWindow(id: WindowId): void;
   closeWindow(id: WindowId): void;
+  onNewGame(): void;
 }
 
 const GameContext = createContext<GameAccess | null>(null);

@@ -1,18 +1,49 @@
-import { Container, Texture, TextureSource } from 'pixi.js';
+import { Container, Rectangle, Sprite, Texture, TextureSource } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import { generateDistrict } from '../generator.ts';
+import frames from './atlas/clay.json' with { type: 'json' };
+import type { Box } from './camera.ts';
 import { project } from './iso.ts';
 import { createLayers } from './layers.ts';
 import { buildScene, type Scene } from './scene.ts';
 import type { Art } from './sprites.ts';
 
 const source = new TextureSource({ width: 10, height: 10 });
-const art: Art = { texture: () => new Texture({ source, defaultAnchor: { x: 0.5, y: 0.5 } }), release: () => {} };
+/** Every image as large as it really is. */
+const art: Art = {
+  texture: (name) => {
+    const [x, y, w, h, anchorX, anchorY] = frames[name] as [number, number, number, number, number, number, number];
+    return new Texture({ source, frame: new Rectangle(x, y, w, h), defaultAnchor: { x: anchorX / w, y: anchorY / h } });
+  },
+  release: () => {},
+};
 const only = (scene: Partial<Scene>): Scene => ({ ground: [], shadows: [], things: [], ...scene });
 const thingAt = (x: number, y: number) => ({ ...project(x, y), depth: Math.floor(x) + Math.floor(y) + 0.5, pieces: [{ part: 'lamp' as const, x: 0, y: 0 }] });
 const everything = { left: -1e9, top: -1e9, right: 1e9, bottom: 1e9 };
 const sprites = (root: Container): number => (root.children.length ? root.children.reduce((sum, child) => sum + sprites(child), 0) : root.constructor === Container ? 0 : 1);
 const visible = (root: Container): number => (!root.visible ? 0 : root.children.length ? root.children.reduce((sum, child) => sum + visible(child), 0) : root.constructor === Container ? 0 : 1);
+
+/** All images in the world with the ground they cover, and whether they are drawn. */
+function drawnBoxes(root: Container, x = 0, y = 0, shown = true): (Box & { shown: boolean })[] {
+  return root.children.flatMap((child) => {
+    const [atX, atY, seen] = [x + child.x, y + child.y, shown && child.visible];
+    if (!(child instanceof Sprite)) return drawnBoxes(child, atX, atY, seen);
+    const { texture, anchor, scale } = child;
+    const [width, height] = [texture.width * scale.x, texture.height * scale.y];
+    const [left, top] = [atX - anchor.x * width, atY - anchor.y * height];
+    return [{ left, top, right: left + width, bottom: top + height, shown: seen }];
+  });
+}
+/** Everything in the world in the order it is painted, sorted the way PixiJS does before drawing. */
+function paintOrder(root: Container): Container[] {
+  if (root.sortableChildren) root.sortChildren();
+  return root.children.flatMap((child) => [child, ...paintOrder(child)]);
+}
+/** A view this large around a ground position. */
+const viewAt = (x: number, y: number, width = 600, height = 400): Box => {
+  const middle = project(x, y);
+  return { left: middle.x - width / 2, top: middle.y - height / 2, right: middle.x + width / 2, bottom: middle.y + height / 2 };
+};
 
 describe('layers', () => {
   const town = buildScene({ seed: 7, districts: [generateDistrict(7, 0)], buildings: [], shops: [] });
@@ -32,6 +63,24 @@ describe('layers', () => {
     expect(layers.show(everything)).toBe(false);
   });
 
+  it('draws every image that reaches into the view, however little', () => {
+    const layers = createLayers(art);
+    layers.add(town);
+    let [crossing, hidden] = [0, 0];
+    for (const [x, y, width, height] of [[12, 12, 600, 400], [3, 20, 300, 900], [23, 1, 1500, 200], [0, 0, 40, 40], [12, 26, 800, 500], [6.5, 6.5, 2, 2]] as const) {
+      const view = viewAt(x, y, width, height);
+      layers.show(view);
+      for (const { left, top, right, bottom, shown } of drawnBoxes(layers.world)) {
+        if (!shown) hidden += 1;
+        if (left >= view.right || right <= view.left || top >= view.bottom || bottom <= view.top) continue;
+        crossing += 1;
+        if (!shown) expect.fail(`An image at ${left},${top} is missing from the view at ${x},${y}`);
+      }
+    }
+    expect(crossing).toBeGreaterThan(500);
+    expect(hidden).toBeGreaterThan(10_000);
+  });
+
   it('keeps a tower whose roof alone reaches into the view', () => {
     const layers = createLayers(art);
     layers.add(only({ things: [{ ...thingAt(5.5, 5.5), pieces: [{ part: 'L-wall', x: 0, y: 0 }, { part: 'L-roof', x: 0, y: -350 }] }] }));
@@ -42,19 +91,151 @@ describe('layers', () => {
     expect(visible(layers.world)).toBe(0);
   });
 
-  it('draws rows from back to front, and a passer-by in the row it stands in', () => {
+  it('draws everything that stands from back to front', () => {
     const layers = createLayers(art);
-    layers.add(only({ things: [thingAt(6, 6), thingAt(2, 2), thingAt(4, 4)] }));
-    const person = new Container({ ...project(3, 2) });
-    layers.stand(person, 5.5);
-    const row = person.parent!;
-    const things = row.parent!;
-    things.sortChildren();
-    expect(things.children.map(({ zIndex }) => zIndex)).toEqual([4, 5, 8, 12]);
-    layers.stand(person, 8.25);
-    expect(person.parent).not.toBe(row);
-    person.parent!.sortChildren();
-    expect(person.parent!.children.map(({ zIndex }) => zIndex)).toEqual([8.25, 8.5]);
+    const { sprites: placed } = layers.add(town);
+    const things = new Set(placed.filter((made) => !(made instanceof Sprite)));
+    const depths = paintOrder(layers.world).filter((made) => things.has(made)).map(({ zIndex }) => zIndex);
+    expect(depths).toHaveLength(town.things.length);
+    expect(depths).toEqual([...depths].sort((a, b) => a - b));
+  });
+
+  it('draws a passer-by between the far and the near side of its tile, wherever on it they are', () => {
+    const layers = createLayers(art);
+    const [person, car] = [new Container(), new Container()];
+    const [walker, driver] = [layers.stand(person), layers.stand(car)];
+    // Here before the tile has anything else on it.
+    walker.move(0, 0, 5.9);
+    driver.move(0, 0, 5.4);
+    // In no order. The plot is a lot's, in the very middle of its tile.
+    const names = new Map<Container, string>();
+    for (const [name, depth] of [['near', 5.7], ['next tile', 6.1], ['far', 5.3], ['tile before', 4.9], ['plot', 5.5]] as const) {
+      const { thing } = layers.add(only({ things: [{ ...project(2, 2), depth, lotId: name, pieces: [{ part: 'lamp', x: 0, y: 0 }] }] }));
+      names.set(thing!, name);
+    }
+    names.set(person, 'person').set(car, 'car');
+    const order = () => paintOrder(layers.world).flatMap((thing) => names.get(thing) ?? []);
+    for (const depth of [5.9, 5.05, 5.45]) {
+      walker.move(0, 0, depth);
+      const both = depth < 5.4 ? ['person', 'car'] : ['car', 'person'];
+      expect(order()).toEqual(['tile before', 'far', 'plot', ...both, 'near', 'next tile']);
+    }
+    walker.move(0, 0, 6.05);
+    driver.move(0, 0, 4.2);
+    expect(order()).toEqual(['car', 'tile before', 'far', 'plot', 'near', 'next tile', 'person']);
+  });
+
+  it('puts a passer-by where it is told', () => {
+    const layers = createLayers(art);
+    const person = new Container();
+    layers.stand(person).move(30, 40, 5.5);
+    expect(person.position).toMatchObject({ x: 30, y: 40 });
+  });
+
+  describe('something that walks', () => {
+    /** On the tiles from (0, 20) to (20, 0), one row from left to right, with a lamp at the far left. */
+    const walkIn = (view: Box) => {
+      const layers = createLayers(art);
+      layers.add(only({ things: [thingAt(0, 20)] }));
+      layers.show(view);
+      const person = new Container();
+      const standing = layers.stand(person);
+      const walkTo = (x: number, y = 20 - x): boolean => standing.move(project(x, y).x, project(x, y).y, Math.floor(x + y) + 0.5);
+      const drawn = (): boolean => {
+        let at: Container | null = person;
+        while (at && at !== layers.world && at.visible) at = at.parent;
+        return at === layers.world;
+      };
+      return { layers, person, standing, walkTo, drawn };
+    };
+
+    it('shows as soon as it enters a view that stays still, and leaves nothing behind', () => {
+      const { layers, walkTo, drawn } = walkIn(viewAt(10, 10));
+      expect(visible(layers.world)).toBe(0);
+      expect(walkTo(2)).toBe(false);
+      expect(drawn()).toBe(false);
+      expect(walkTo(10)).toBe(true);
+      expect(drawn()).toBe(true);
+      expect(walkTo(10.5)).toBe(true);
+      // The lamp far away in the same row is still skipped.
+      expect(visible(layers.world)).toBe(0);
+      // Its last picture has to be wiped away, once.
+      expect(walkTo(18)).toBe(true);
+      expect(drawn()).toBe(false);
+      expect(visible(layers.world)).toBe(0);
+      expect(walkTo(19)).toBe(false);
+      expect(layers.show(viewAt(10.1, 10))).toBe(false);
+    });
+
+    it('needs no drawing while it rests', () => {
+      const { walkTo } = walkIn(viewAt(10, 10));
+      expect(walkTo(10)).toBe(true);
+      expect(walkTo(10)).toBe(false);
+    });
+
+    it('shows or hides when the camera moves instead', () => {
+      const { layers, person, walkTo, drawn } = walkIn(viewAt(10, 10));
+      walkTo(3);
+      walkTo(4);
+      expect(layers.show(viewAt(4, 16))).toBe(true);
+      expect(drawn()).toBe(true);
+      expect(person.position).toMatchObject(project(4, 16));
+      expect(layers.show(viewAt(4.1, 16))).toBe(false);
+      expect(layers.show(viewAt(16, 4))).toBe(true);
+      expect(drawn()).toBe(false);
+    });
+
+    it('shows with any part of it, a tile wide and two high', () => {
+      const { layers, walkTo, drawn } = walkIn(everything);
+      walkTo(10);
+      const { x, y } = project(10, 10);
+      const sides: [Box, boolean][] = [
+        [{ left: x + 120, right: x + 500, top: y - 20, bottom: y }, true],
+        [{ left: x - 500, right: x - 120, top: y - 20, bottom: y }, true],
+        [{ left: x - 5, right: x + 5, top: y - 500, bottom: y - 250 }, true],
+        [{ left: x - 5, right: x + 5, top: y + 60, bottom: y + 500 }, true],
+        [{ left: x + 260, right: x + 500, top: y - 20, bottom: y }, false],
+        [{ left: x - 500, right: x - 260, top: y - 20, bottom: y }, false],
+        [{ left: x - 5, right: x + 5, top: y - 900, bottom: y - 400 }, false],
+        [{ left: x - 5, right: x + 5, top: y + 200, bottom: y + 500 }, false],
+      ];
+      for (const [view, seen] of sides) {
+        layers.show(view);
+        expect(drawn()).toBe(seen);
+      }
+    });
+
+    it('changes no list of what stands still', () => {
+      const { layers, walkTo } = walkIn(everything);
+      const changed = () => paintOrder(layers.world).filter((part) => part.isRenderGroup && part.renderGroup.structureDidChange);
+      paintOrder(layers.world);
+      for (const part of [layers.world, ...paintOrder(layers.world)]) if (part.isRenderGroup) part.renderGroup.structureDidChange = false;
+      // Through the tile of the lamp as well.
+      for (const x of [0, 0.3, 0.6, 1, 5]) walkTo(x);
+      expect(layers.world.renderGroup.structureDidChange).toBe(true);
+      expect(changed()).toEqual([]);
+    });
+
+    it('is gone once it leaves the map, whatever the camera does', () => {
+      const { layers, person, walkTo, standing } = walkIn(viewAt(10, 10));
+      walkTo(10);
+      standing.leave();
+      expect(person.parent).toBeNull();
+      expect(person.destroyed).toBe(false);
+      person.destroy();
+      standing.leave();
+      layers.show(viewAt(4, 16));
+      expect(layers.show(viewAt(10, 10))).toBe(false);
+      expect(visible(layers.world)).toBe(0);
+    });
+
+    it('can come back to the very place it left', () => {
+      const { walkTo, standing, drawn } = walkIn(viewAt(10, 10));
+      walkTo(10);
+      standing.leave();
+      expect(walkTo(10)).toBe(true);
+      expect(drawn()).toBe(true);
+    });
   });
 
   it('takes away exactly what was added', () => {

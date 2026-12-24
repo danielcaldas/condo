@@ -3,11 +3,25 @@
 // A chunk keeps its own list of what to draw (a render group), so a change redraws one chunk's list and
 // not the town's, moving the camera costs nothing, and a chunk off screen is skipped whole.
 // Flat things are cut into squares of tiles. Standing things are cut into rows, one per tile depth,
-// because rows can be drawn back to front without ever breaking the overlap order.
+// because rows can be drawn back to front without ever breaking the overlap order. A row ends in the
+// middle of its tiles, and whatever moves goes in a lane between two rows: in front of what stands in the
+// far half of its tile and behind the near half. So a passer-by goes behind the lamps of the near pavement,
+// and a walk through town never makes a row's long list again. The lanes have no list of their own: one
+// for each would take longer than the short one they share.
+//
+// People, cars and other things that move, hundreds of them:
+//   const spot = layers.stand(container);        // once each; nothing shows yet
+//   if (spot.move(x, y, depth)) stale = true;    // every frame, for each one that moves
+//   spot.leave();                                // when it is gone, before destroying the container
+// `x`, `y` are `project` of the ground position and `depth` is `depthAt` the same one. `move` compares
+// with the last box given to `show`, so nobody else has to look at what is on screen: off screen a thing
+// is not in the scene at all and moving it costs next to nothing. `move` and `show` may come in any order
+// within a frame. Leave the container's own x, y and zIndex alone; anything inside it is the caller's,
+// who then has to ask for a drawing as well.
 import { Container } from 'pixi.js';
 import frames from './atlas/clay.json' with { type: 'json' };
 import type { Box } from './camera.ts';
-import { TILE_WIDTH, unproject } from './iso.ts';
+import { unproject } from './iso.ts';
 import type { Piece } from './parts.ts';
 import type { Scene } from './scene.ts';
 import { sprite, type Art } from './sprites.ts';
@@ -16,6 +30,26 @@ import { sprite, type Art } from './sprites.ts';
 const CHUNK = 12;
 
 interface Chunk { root: Container; box: Box }
+
+interface Spot {
+  thing: Container;
+  x: number;
+  y: number;
+  depth: number;
+  /** It is in view, and in its lane. */
+  shown: boolean;
+}
+
+/** World pixels a standing thing may reach from its place: sideways, up and down. */
+const REACH = { side: 160, up: 288, down: 96 };
+
+/** The place of one thing that can move. */
+export interface Standing {
+  /** Returns whether the picture changed: false while it rests or stays off screen. */
+  move(x: number, y: number, depth: number): boolean;
+  /** Takes it off the map, without destroying it. `move` would put it back. */
+  leave(): void;
+}
 
 /** What one part of the scene put on the map. */
 export interface Placed {
@@ -32,11 +66,11 @@ export interface TownLayers {
   add(scene: Scene): Placed;
   remove(placed: Placed): void;
   /**
-   * Puts something up to a tile wide and two high among the standing things, or moves it there. Its
-   * `x` and `y` are world pixels, `depth` is `depthAt` its ground position.
+   * A place among the standing things for something up to a tile wide and two high, shown once it is
+   * moved somewhere. See the top of this file.
    */
-  stand(thing: Container, depth: number): void;
-  /** Skips every chunk outside the box. Returns whether that changed what is drawn. */
+  stand(thing: Container): Standing;
+  /** Skips every chunk, and all that stands, outside the box. Returns whether that changed what is drawn. */
   show(box: Box): boolean;
 }
 
@@ -47,6 +81,10 @@ export function createLayers(art: Art): TownLayers {
   const world = new Container({ isRenderGroup: true, children: [lawn, ground, shadows, things, signs] });
   const flats = new Map<Container, Map<string, Chunk>>([[lawn, new Map()], [ground, new Map()], [shadows, new Map()]]);
   const rows = new Map<number, Chunk>();
+  const lanes = new Map<number, Container>();
+  /** What `show` was last asked for. Everything, before that. */
+  let view: Box = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
+  const standings = new Set<Spot>();
 
   const chunkIn = <Key>(chunks: Map<Key, Chunk>, key: Key, layer: Container, zIndex = 0): Chunk => {
     let chunk = chunks.get(key);
@@ -58,7 +96,34 @@ export function createLayers(art: Art): TownLayers {
     }
     return chunk;
   };
-  const rowOf = (depth: number): Chunk => chunkIn(rows, Math.floor(depth), things, Math.floor(depth));
+  const rowOf = (depth: number): Chunk => {
+    const row = Math.ceil(depth - 0.5);
+    return chunkIn(rows, row, things, row);
+  };
+  const laneOf = (depth: number): Container => {
+    const tile = Math.floor(depth);
+    let lane = lanes.get(tile);
+    if (!lane) {
+      lane = new Container({ zIndex: tile + 0.5, sortableChildren: true });
+      lanes.set(tile, lane);
+      things.addChild(lane);
+    }
+    return lane;
+  };
+
+  /** Puts a thing where it belongs, or out of the scene when that is off screen. Returns whether it shows. */
+  const place = (spot: Spot): boolean => {
+    const { thing, x, y, depth } = spot;
+    const seen = x - REACH.side < view.right && view.left < x + REACH.side && y - REACH.up < view.bottom && view.top < y + REACH.down;
+    if (seen) {
+      const lane = laneOf(depth);
+      thing.position.set(x, y);
+      thing.zIndex = depth;
+      if (thing.parent !== lane) lane.addChild(thing);
+    } else if (spot.shown) thing.removeFromParent();
+    spot.shown = seen;
+    return seen;
+  };
 
   const lay = (layer: Container, piece: Piece): Container => {
     const tile = unproject(piece);
@@ -92,21 +157,39 @@ export function createLayers(art: Art): TownLayers {
     remove({ sprites }) {
       for (const made of sprites) made.destroy({ children: true });
     },
-    stand(thing, depth) {
-      const { root, box } = rowOf(depth);
-      extend(box, thing.x - TILE_WIDTH / 2, thing.y - TILE_WIDTH, thing.x + TILE_WIDTH / 2, thing.y + TILE_WIDTH / 2);
-      thing.zIndex = depth;
-      if (thing.parent !== root) root.addChild(thing);
+    stand(thing) {
+      const spot: Spot = { thing, x: NaN, y: NaN, depth: NaN, shown: false };
+      return {
+        move(x, y, depth) {
+          if (x === spot.x && y === spot.y && depth === spot.depth) return false;
+          spot.x = x;
+          spot.y = y;
+          spot.depth = depth;
+          standings.add(spot);
+          const before = spot.shown;
+          return place(spot) || before;
+        },
+        leave() {
+          standings.delete(spot);
+          spot.x = NaN; // Nowhere, so never in view, and a next move is always a change.
+          place(spot);
+        },
+      };
     },
-    show(view) {
+    show(box) {
+      view = box;
       let changed = false;
       for (const chunks of [...flats.values(), rows]) {
-        for (const { root, box } of chunks.values()) {
-          const seen = box.left < view.right && view.left < box.right && box.top < view.bottom && view.top < box.bottom;
+        for (const { root, box: { left, top, right, bottom } } of chunks.values()) {
+          const seen = left < view.right && view.left < right && top < view.bottom && view.top < bottom;
           if (root.visible === seen) continue;
           root.visible = seen;
           changed = true;
         }
+      }
+      for (const spot of standings) {
+        const before = spot.shown;
+        if (place(spot) !== before) changed = true;
       }
       return changed;
     },

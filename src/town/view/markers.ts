@@ -4,7 +4,7 @@ import { Container, Sprite, Texture } from 'pixi.js';
 import type { Id, Lot } from '../../contracts/types.ts';
 import { depthAt } from './depth.ts';
 import { project, TILE_HEIGHT, TILE_WIDTH } from './iso.ts';
-import type { TownLayers } from './layers.ts';
+import type { Standing, TownLayers } from './layers.ts';
 import { PIN } from './picking.ts';
 
 /** Seconds of one soft pulse. */
@@ -34,12 +34,14 @@ export function createMarkers({ stand, signs }: Pick<TownLayers, 'stand' | 'sign
     source.autoGenerateMipmaps = true;
     source.updateMipmaps();
   }
-  const shown = new Map<Id, { ring: Sprite; trace: Sprite; pin: Container; head: Sprite }>();
+  const shown = new Map<Id, { ring: Sprite; spot: Standing; trace: Sprite; pin: Container; head: Sprite }>();
   const remove = (id: Id): void => {
     const marker = shown.get(id);
-    marker?.ring.destroy();
-    marker?.trace.destroy();
-    marker?.pin.destroy({ children: true });
+    if (!marker) return;
+    marker.spot.leave();
+    marker.ring.destroy();
+    marker.trace.destroy();
+    marker.pin.destroy({ children: true });
     shown.delete(id);
   };
 
@@ -49,21 +51,25 @@ export function createMarkers({ stand, signs }: Pick<TownLayers, 'stand' | 'sign
       for (const id of [...shown.keys()]) if (!wanted.has(id)) remove(id);
       for (const { id, tile } of lots) {
         const at = project(tile.x + 0.5, tile.y + 0.5);
+        // Just above the empty plot, and behind whatever is in front of it.
+        const depth = depthAt(tile.x + 0.5, tile.y + 0.5) + 0.001;
         const marker = shown.get(id);
         if (marker) {
-          for (const part of [marker.ring, marker.trace, marker.pin]) part.position.copyFrom(at);
+          for (const part of [marker.trace, marker.pin]) part.position.copyFrom(at);
+          marker.pin.zIndex = at.y;
+          marker.spot.move(at.x, at.y, depth);
           continue;
         }
-        const ring = new Sprite({ texture: ringTexture, anchor: 0.5, ...at });
+        const ring = new Sprite({ texture: ringTexture, anchor: 0.5 });
         // Shows through a tower in front, which would otherwise look marked itself.
         const trace = new Sprite({ texture: ringTexture, anchor: 0.5, alpha: 0.45, ...at, zIndex: -1e9 });
         const head = new Sprite({ texture: pinTexture, anchor: { x: 0.5, y: 1 }, scale: 1 / PIN_DETAIL });
         // Pins nearer the player cover the ones behind.
         const pin = new Container({ ...at, zIndex: at.y, children: [head] });
-        // Just above the empty plot, and behind whatever is in front of it.
-        stand(ring, depthAt(tile.x + 0.5, tile.y + 0.5) + 0.001);
+        const spot = stand(ring);
+        spot.move(at.x, at.y, depth);
         signs.addChild(trace, pin);
-        shown.set(id, { ring, trace, pin, head });
+        shown.set(id, { ring, spot, trace, pin, head });
       }
     },
     get any() { return shown.size > 0; },

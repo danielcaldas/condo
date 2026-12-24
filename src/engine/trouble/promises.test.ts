@@ -58,13 +58,26 @@ describe('making a promise', () => {
     expect(play.state.promises).toEqual([{ buildingId: building!.id, taskId: inspection!.id, dueTick: 1600 }]);
   });
 
-  it('replaces an older promise about the same task', () => {
+  it('cannot renew one: the earlier due tick stays, on a single record', () => {
     const { play, building, task } = promised();
     play.state.tick = 1200;
     seat(play, building, [task.id]);
     play.state.meeting!.score = 1;
     play.send(promise);
-    expect(play.state.promises).toEqual([{ buildingId: building.id, taskId: task.id, dueTick: 1800 }]);
+    expect(play.state.promises).toEqual([{ buildingId: building.id, taskId: task.id, dueTick: 1600 }]);
+  });
+
+  it('leaves the older ones alone when it is about another task', () => {
+    const { play, building, task } = promised();
+    const bill = fakeTask(play.state, { kind: 'bill', buildingId: building.id });
+    play.state.tick = 1200;
+    seat(play, building, [bill.id]);
+    play.state.meeting!.score = 1;
+    play.send(promise);
+    expect(play.state.promises).toEqual([
+      { buildingId: building.id, taskId: task.id, dueTick: 1600 },
+      { buildingId: building.id, taskId: bill.id, dueTick: 1800 },
+    ]);
   });
 
   it('records one for each promise in a meeting', () => {
@@ -196,5 +209,30 @@ describe('a broken promise', () => {
     play.send();
     expect(building!.anger).toBe(90);
     expect(play.state.promises).toEqual([]);
+  });
+});
+
+describe('promises in two buildings', () => {
+  it('breaks only the one that is due, against its own building', () => {
+    const play = game();
+    const [other, building] = addBuildings(play.state, 2, 'S');
+    const issue = fakeTask(play.state, { kind: 'issue', issue: 'fire', buildingId: building!.id });
+    const email = fakeTask(play.state, { kind: 'email', buildingId: other!.id });
+    for (const [tick, at, task] of [[1000, building!, issue], [1200, other!, email]] as const) {
+      play.state.tick = tick;
+      seat(play, at, [task.id]);
+      play.state.meeting!.score = 1;
+      play.send(promise);
+    }
+    play.state.tick = 1600;
+    const events = play.send();
+    expect(events.filter(({ type }) => type === 'promiseBroken'))
+      .toEqual([{ type: 'promiseBroken', buildingId: building!.id }]);
+    expect(building!.anger).toBe(80);
+    expect(building!.angerLog).toEqual([{ day: 5, taskId: issue.id, kind: 'issue', issue: 'fire', amount: 40 }]);
+    expect(other!.anger).toBe(40);
+    expect(other!.angerLog).toEqual([]);
+    expect(play.state.tasks).toContain(issue);
+    expect(play.state.promises).toEqual([{ buildingId: other!.id, taskId: email.id, dueTick: 1800 }]);
   });
 });

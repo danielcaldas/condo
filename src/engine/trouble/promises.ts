@@ -8,18 +8,17 @@ import { addAnger } from './anger.ts';
 
 /**
  * A promise about an open task is to get it done. About a task that is gone it is to inspect the
- * building. Either replaces an older promise about the same task.
+ * building. A task has one promise at most, and promising it again wins no more time.
  */
 export function makePromise(ctx: Ctx, buildingId: Id, taskId: Id): void {
   const { state } = ctx;
   const dueTick = state.tick + days(MEETING.promiseDueDays);
-  const promised = state.tasks.some(({ id }) => id === taskId)
-    ? taskId
-    : addTask(ctx, { kind: 'inspection', buildingId, baseSeconds: TASKS.inspection.seconds, dueTick }).id;
-  state.promises = [
-    ...state.promises.filter((promise) => promise.taskId !== promised),
-    { buildingId, taskId: promised, dueTick },
-  ];
+  if (!state.tasks.some(({ id }) => id === taskId)) {
+    const inspection = addTask(ctx, { kind: 'inspection', buildingId, baseSeconds: TASKS.inspection.seconds, dueTick });
+    state.promises.push({ buildingId, taskId: inspection.id, dueTick });
+  } else if (!state.promises.some((promise) => promise.taskId === taskId)) {
+    state.promises.push({ buildingId, taskId, dueTick });
+  }
 }
 
 function breakPromise(ctx: Ctx, buildingId: Id, task: Task): void {

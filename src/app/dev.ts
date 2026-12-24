@@ -1,5 +1,5 @@
 /**
- * Development only: options in the address, for playtests and the browser test. The production build
+ * Development only: options in the address, for playtests. The production build
  * holds none of this.
  * - ?seed=7 gives every new company that seed. A saved game still goes first.
  * - ?sample=early|busy|huge plays a sample game. Nothing is saved, and the player's save stays as it is.

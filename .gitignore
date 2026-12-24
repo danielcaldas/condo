@@ -6,3 +6,5 @@ coverage/
 .worktrees/
 .vitest/
 .superpowers/
+test-results/
+playwright-report/

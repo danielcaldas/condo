@@ -1,16 +1,30 @@
 // How people get from one road tile to another.
 import { TRAVEL, VEHICLES } from '../../config/balance.ts';
-import type { Actor, GameState, Route, Tile } from '../../contracts/types.ts';
+import type { Actor, Building, GameState, Route, Shop, Tile } from '../../contracts/types.ts';
 import { toTicks } from '../../rules/time.ts';
 import { roadDistance, roadPath } from '../../town/roads.ts';
 import { lotById } from '../helpers.ts';
+
+// Shops and buildings never move, and finding their lot means a search through the whole town.
+const accesses = new WeakMap<Shop | Building, Tile>();
+
+/** The road tile people stand on to use this shop or building. */
+export function accessOf(state: GameState, place: Shop | Building): Tile {
+  let access = accesses.get(place);
+  if (!access) accesses.set(place, access = lotById(state, place.lotId).access);
+  return access;
+}
+
+/** The access tile of every shop, in the order of state.shops. */
+export function shopAccesses(state: GameState): Tile[] {
+  return state.shops.map((shop) => accessOf(state, shop));
+}
 
 /** The access tile of the shop fewest road tiles from `from`, or null without shops. */
 export function nearestShopAccess(state: GameState, from: Tile): Tile | null {
   let nearest: Tile | null = null;
   let shortest = Infinity;
-  for (const shop of state.shops) {
-    const { access } = lotById(state, shop.lotId);
+  for (const access of shopAccesses(state)) {
     // The shop is `to`, so that its road search is shared.
     const distance = roadDistance(state.town, from, access);
     if (distance < shortest) [nearest, shortest] = [access, distance];

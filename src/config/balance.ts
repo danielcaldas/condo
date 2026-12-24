@@ -270,6 +270,8 @@ export const PROPOSALS = {
   unlockAtBuildings: { S: 0, M: 3, L: 6 } satisfies BySize<number>,
   answerDelayDays: 1,
   defaultAutoPricePercent: 100,
+  /** The percentages the player may set. */
+  autoPricePercent: { min: 1, max: 500 },
 } as const;
 
 /** A new company. Its one building is in DISTRICT_OPENING.start, at the suggested fee. */

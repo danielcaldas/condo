@@ -190,6 +190,11 @@ function tileReached({ route, elapsedTicks, totalTicks }: NonNullable<Actor['mov
   return path[Math.floor(walked) + (jumped ? 1 : 0)]!;
 }
 
+/** The road tile an actor is on: for someone walking, the one reached. Nothing changes. */
+export function tileOf({ movement, pos }: Actor): Tile {
+  return movement ? tileReached(movement) : pos;
+}
+
 /**
  * Drops what an actor is doing: movement and job are cleared and the job's task is released.
  * Someone on the way stays on the road tile they had reached.

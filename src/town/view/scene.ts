@@ -39,7 +39,7 @@ export type SceneParts = Map<string, ScenePart>;
 const OUTSKIRTS = 8;
 /** Tiles covered by one image of lawn. */
 const LAWN = 4;
-const SHADOW_STRENGTH = 0.8;
+export const SHADOW_STRENGTH = 0.8;
 
 export interface SceneInput { seed: number; districts: readonly District[]; buildings: readonly Building[]; shops: readonly Shop[] }
 

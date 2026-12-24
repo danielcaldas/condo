@@ -8,7 +8,7 @@ import { generateDistrict } from '../town/generator.ts';
 import { roadDistance } from '../town/roads.ts';
 import {
   actorById, addBuilding, addTask, createBaseState, distanceToNearestShop, districtTypeOfLot,
-  featuresFor, isLotFree, loseBuilding, lotById, newId, removeTasks, stopActor,
+  featuresFor, isLotFree, loseBuilding, lotById, newId, removeTasks, stopActor, tileOf,
 } from './helpers.ts';
 
 function fakeCtx(state = createBaseState(1)) {
@@ -341,6 +341,25 @@ describe('removeTasks', () => {
     }
     expect(seen).toBe(2);
     expect(ctx.state.tasks).toEqual([]);
+  });
+});
+
+describe('tileOf', () => {
+  it('gives the tile reached on the way, and leaves the walker, the job and the task as they were', () => {
+    const state = createBaseState(1);
+    const task = addTask({ state, emit: () => {} }, { kind: 'cleaning', baseSeconds: 10, dueTick: 900 });
+    task.assignee = 'player';
+    state.player.pos = { x: 0, y: 0 };
+    state.player.movement = walking(25);
+    state.player.job = { taskId: task.id, phase: 'travel', elapsedTicks: 25, totalTicks: 40, attempt: 1 };
+    const before = structuredClone(state);
+    expect(tileOf(state.player)).toEqual({ x: 2, y: 0 });
+    expect(state).toEqual(before);
+  });
+
+  it('gives the position of someone who is not walking', () => {
+    const state = createBaseState(1);
+    expect(tileOf(state.player)).toEqual(state.player.pos);
   });
 });
 

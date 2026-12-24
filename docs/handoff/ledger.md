@@ -198,3 +198,7 @@ Broad final review on 8f763a0: part A (spec, engine) FIX FIRST, 1 item: a player
 Ruling: "start again" with confirmation, reachable at any time — the spec has no way out for a company without buildings but with cash — UI only, no rule changed.
 Ruling: no sound in the MVP: the spec lists sound "beyond simple effects" as later and no task plans any — cost: simple effects can be added on the events the interface already gets.
 Ruling (i5): the fast-forward does not stop when a trip ends — nothing to decide there, only extra key presses — one line.
+i4-play (7.7): complete (..3ce7018, Sonnet review + re-check), merged 7dedb8d. i5-forward: complete (..bd0ac58, Sonnet review + re-check), merged ba85dca; main 2,531 tests and the browser test pass. To undo the fast-forward: revert da7c37c, then 076395a (later tidy commits may need a hand).
+Ruling (i4): "Feito" stays 4 s of game time; proposals won, refused or expired get a normal notice, below trouble; a payday with profit gets none; "Falta de luz" replaces "Falha de luz" — cost: one constant, one list, one string.
+Ruling (i5): 5 times faster, key A, at most 5 ticks a frame; not available while a task has nobody on it, or on a Sunday whose payday would make workers quit — cost: one constant, one condition. Companies with a permanent backlog never get it.
+f2-tidy: done (10530b2), bot games identical before and after, Sonnet review running. f1-fixes: the final review's findings, being written.

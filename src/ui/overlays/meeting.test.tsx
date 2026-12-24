@@ -171,6 +171,7 @@ describe('the time to answer', () => {
     seconds(11.9);
     press('1');
     seconds(10);
+    expect(timer()).toHaveTextContent('1 segundos');
     expect(game.store.sent).toEqual([reply('apologise')]);
   });
 

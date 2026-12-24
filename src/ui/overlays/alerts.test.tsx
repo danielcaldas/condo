@@ -180,6 +180,26 @@ describe('many at once', () => {
   });
 });
 
+it('step aside from the window in front, but not from under the keyboard', () => {
+  const game = calm();
+  breakdown(game, 0);
+  game.clickOnMap('b1');
+  const front = screen.getByRole('dialog', { name: AT[1] });
+  const place = vi.spyOn(front, 'getBoundingClientRect');
+  const put = (left: number) => {
+    place.mockReturnValue({ left, right: left + 440 } as DOMRect);
+    wait(game, 1);
+  };
+  // jsdom is 1024 wide.
+  put(560);
+  expect(list()).toHaveClass('left');
+  put(100);
+  expect(list()).toHaveClass('right');
+  act(() => notice(/./).focus());
+  put(560);
+  expect(list()).toHaveClass('right');
+});
+
 describe('other news', () => {
   it('leads a new request to the proposals, and leaves with it', async () => {
     const game = calm((state) => { state.proposals = [{ id: 'p1', clientNameIndex: 0 }] as GameState['proposals']; });
@@ -290,10 +310,20 @@ describe('after a sale', () => {
     game.change((state) => { state.phase = 'running'; });
     expect(notices()).toEqual([]);
 
+    // The state of a new game counts as well as the event.
+    game.change((state) => { state.tasks = [makeIssue({ id: 'task-9', buildingId: buildings[0]!.id, issue: 'fire' })]; });
+    const fireAgain = () => game.emit({ type: 'taskCreated', taskId: 'task-9', kind: 'issue', buildingId: buildings[0]!.id });
+    fireAgain();
+    expect(notices()).toHaveLength(1);
+    game.change((state) => { state.seed += 1; });
+    expect(notices()).toEqual([]);
+    fireAgain();
+    game.emit({ type: 'companySold', valueCents: 1 });
+    expect(notices()).toEqual([]);
+
     // One batch: the first two events are about the company that was sold.
     const { id, nameIndex } = buildings[0]!;
     expect(town.districts).toHaveLength(1);
-    game.change((state) => { state.tasks = [makeIssue({ id: 'task-9', buildingId: id, issue: 'fire' })]; });
     game.emit(
       { type: 'taskCreated', taskId: 'task-9', kind: 'issue', buildingId: id }, { type: 'promiseBroken', buildingId: id },
       { type: 'companySold', valueCents: 1 },

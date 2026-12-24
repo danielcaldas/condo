@@ -138,10 +138,10 @@ export function useMeeting(): MeetingView {
 
   const { room } = model;
   function answer(reply: Reply) {
-    if (!room || room.landed) return;
+    if (!room) return;
     const complaint = `${room.key} ${room.shown}`;
-    // The engine may be a step ahead of the screen: never answer what cannot be seen yet.
-    if (answered.current === complaint || store.getState().meeting?.current !== room.shown) return;
+    // It goes by what is on screen: the engine may be a step ahead, at a complaint nobody has seen.
+    if (answered.current === complaint) return;
     answered.current = complaint;
     dispatch({ type: 'replied', reply });
     send(reply === 'timeout' ? { type: 'meetingTimeout' } : { type: 'answerComplaint', response: reply });

@@ -153,9 +153,10 @@ function Room({ room, answer, next }: { room: RoomState } & Pick<MeetingView, 'a
       </div>
 
       <div className="meeting-table">
+        {/* Each takes the place of the other, so the next complaint gets a new clock. */}
         {landed
-          ? <Wait key={`landed ${shown}`} seconds={LANDED_SECONDS} onEnd={next} />
-          : <Clock key={shown} running={!locked} onEnd={() => answer('timeout')} />}
+          ? <Wait seconds={LANDED_SECONDS} onEnd={next} />
+          : <Clock running={!locked} onEnd={() => answer('timeout')} />}
         <ul aria-label={t('ui.meeting.answers')}>
           {ANSWERS.map((response, i) => (
             <li key={response}>

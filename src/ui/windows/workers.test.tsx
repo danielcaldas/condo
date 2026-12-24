@@ -177,6 +177,35 @@ describe('one person', () => {
     expect(within(rows()[2]!).getByRole('button')).toHaveFocus();
   });
 
+  /** How far the window of the team is scrolled; jsdom lays nothing out, so this is set by hand. */
+  function scrolled(window: HTMLElement) {
+    const body = window.querySelector('.window-body')!;
+    Object.defineProperty(body, 'scrollTop', { writable: true, value: 300 });
+    return body;
+  }
+
+  it('starts at the top, however far down the team was', async () => {
+    const { window: team, rows, user } = await withTeam([{}, {}]);
+    const body = scrolled(team);
+    await user.click(within(rows()[1]!).getByRole('button'));
+    expect(body.scrollTop).toBe(0);
+  });
+
+  it('starts afresh when the job market leads straight from one person to another', async () => {
+    const { window: team, rows, user, open, tick } = await withTeam([{ nameIndex: 30 }]);
+    await user.click(within(rows()[0]!).getByRole('button'));
+    const market = await open('ui.jobs.title');
+    const card = within(within(market).getAllByRole('listitem')[0]!);
+    await user.click(card.getByRole('button'));
+    tick();
+    const body = scrolled(team);
+    later(501);
+    await user.click(card.getByRole('button'));
+    expect(within(team).getByRole('heading', { level: 3 })).not.toHaveTextContent(peopleNames[30]!);
+    expect(body.scrollTop).toBe(0);
+    expect(within(team).getByRole('button', { name: t('ui.workers.back') })).toHaveFocus();
+  });
+
   it('is forgotten when the window closes', async () => {
     const { user, open, button } = await withPerson({});
     await user.click(button(t('ui.closeWindow', { window: t('ui.workers.title') })));

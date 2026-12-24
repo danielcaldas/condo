@@ -1,0 +1,313 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { Command, GameEvent } from '../src/contracts/api.ts';
+import type { Complaint, Department, GameState, MeetingResponse, OwnerId } from '../src/contracts/types.ts';
+import { makeTask, makeWorker } from '../src/testing/make.ts';
+import { makeMeeting, makeSample } from '../src/testing/samples.ts';
+import { bestResponse, createBot, isCoping } from './bot.ts';
+import { playGame, realEngine } from './play.ts';
+import { STRATEGIES, strategyByName } from './strategies.ts';
+
+const DAY = 300;
+const WEEK = 7 * DAY;
+
+interface Moment { tick: number; command: Command; state: GameState }
+interface Game { moments: Moment[]; events: GameEvent[]; pauses: number[]; departments: Set<string>; prices: Set<number>; stars: Department[][] }
+
+/** Everything a player cannot see. Reading it is an error. */
+function onlyVisible(state: GameState): GameState {
+  return new Proxy(state, {
+    get(target, key) {
+      if (key === 'rng' || key === 'seed' || key === 'relapses' || key === 'nextId') throw new Error(`The bot looked at ${key}`);
+      return Reflect.get(target, key) as unknown;
+    },
+  });
+}
+
+/** Plays with the real engine and notes when each command was sent and how long the player paused before it. */
+function watch(name: string, seed: number, weeks: number): Game {
+  const engine = realEngine();
+  const state = engine.create(seed);
+  const bot = createBot(strategyByName(name), seed);
+  const game: Game = { moments: [], events: [], pauses: [], departments: new Set(), prices: new Set(), stars: [] };
+  let freeSince: number | null = null;
+  while (state.tick < weeks * WEEK && state.phase !== 'gameOver') {
+    const { tick } = state;
+    const inMeeting = state.meeting !== null;
+    const commands = bot.act(onlyVisible(state));
+    for (const command of commands) {
+      game.moments.push({ tick, command, state });
+      if (command.type === 'hire') {
+        const { stars } = state.candidates.find(({ id }) => id === command.candidateId)!;
+        game.stars.push((Object.keys(stars) as Department[]).filter((department) => stars[department] > 0));
+      }
+      if (inMeeting) continue;
+      if (freeSince !== null) game.pauses.push(tick - freeSince);
+      // A click is over at once; a task when the player is free again.
+      freeSince = command.type === 'startTask' || command.type === 'chooseFirstShop' ? null : tick;
+    }
+    const wasBusy = state.player.job !== null || commands.some(({ type }) => type === 'startTask');
+    game.events.push(...engine.advance(state, commands));
+    if (wasBusy && !state.player.job) freeSince = state.tick;
+    game.prices.add(state.autoPricePercent);
+    // By the second day everybody hired in the morning has their departments.
+    if (state.tick % DAY === 0) for (const { departments } of state.workers) game.departments.add(departments.join());
+  }
+  return game;
+}
+
+const types = (game: Game) => new Set(game.moments.map(({ command }) => command.type));
+
+describe('the strategies', () => {
+  const games = new Map<string, Game>();
+  beforeAll(() => {
+    for (const { name } of STRATEGIES) games.set(name, watch(name, 3, 12));
+  }, 60_000);
+
+  it('are the ones the spec asks for', () => {
+    expect(STRATEGIES.map(({ name }) => name).sort()).toEqual([
+      'mixed', 'mixed-110', 'mixed-120', 'mixed-140', 'mixed-60', 'mixed-80', 'mixed-90',
+      'rush-cleaning', 'rush-maintenance', 'rush-office', 'solo',
+    ]);
+    expect(STRATEGIES.map(({ pricePercent }) => pricePercent).sort((a, b) => a - b))
+      .toEqual([60, 80, 90, 100, 100, 100, 100, 100, 110, 120, 140]);
+  });
+
+  it('never send a command the engine refuses', () => {
+    for (const { events } of games.values()) expect(events.filter(({ type }) => type === 'commandRejected')).toEqual([]);
+  });
+
+  it('solo has no staff', () => {
+    const sent = types(games.get('solo')!);
+    for (const type of ['hire', 'upgrade', 'specialize', 'setDepartments', 'assignWorker'] as const) expect(sent).not.toContain(type);
+    expect(sent).toContain('startTask');
+  });
+
+  it.each(['cleaning', 'office', 'maintenance'] as const)('a rush to %s has people for that only', (department) => {
+    let hired = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const game = watch(`rush-${department}`, seed, 10);
+      hired += game.stars.length;
+      for (const skills of game.stars) expect(skills).toContain(department);
+      for (const departments of game.departments) expect(departments).toBe(department);
+    }
+    expect(hired).toBeGreaterThan(0);
+  }, 30_000);
+
+  it('mixed hires for every department and improves its people', () => {
+    const game = games.get('mixed')!;
+    expect(new Set(game.stars.flat())).toEqual(new Set(['office', 'cleaning', 'maintenance']));
+    expect(types(game)).toContain('upgrade');
+  });
+
+  it.each(STRATEGIES.map(({ name, pricePercent }) => [name, pricePercent] as const))(
+    '%s asks for %i%% of the suggestion, or for what nobody pays while it is full', (name, percent) => {
+      // The first moments are at the 100% every company starts with.
+      const allowed = new Set([100, percent, 300]);
+      const { prices } = games.get(name)!;
+      for (const price of prices) expect(allowed).toContain(price);
+      expect(prices).toContain(percent);
+    },
+  );
+});
+
+describe('the human pause', () => {
+  it('comes before everything the player does, after a task as well as after a click', () => {
+    for (const name of ['solo', 'mixed']) {
+      const { pauses } = watch(name, 5, 8);
+      expect(pauses.length).toBeGreaterThan(100);
+      // 1.5 s at 10 ticks a second. Longer ones are times without work.
+      expect(Math.min(...pauses)).toBe(15);
+      const busy = pauses.filter((pause) => pause <= 20);
+      expect(new Set(busy)).toEqual(new Set([15, 16, 17, 18, 19, 20]));
+    }
+  });
+
+  it('costs clock time: a day of ten-second tasks holds two at most', () => {
+    const state = makeSample('early');
+    state.tick = DAY;
+    state.meeting = null;
+    state.proposals = [];
+    state.workers = [];
+    state.buildings = state.buildings.slice(0, 1);
+    const building = state.buildings[0]!;
+    building.anger = 0;
+    state.tasks = Array.from({ length: 5 }, (_, i) => makeTask({ kind: 'cleaning', id: `task-${9000 + i}`, buildingId: building.id, dueTick: 2 * DAY }));
+    state.player.job = null;
+    state.player.movement = null;
+    const engine = realEngine();
+    const bot = createBot(strategyByName('solo'), 1);
+    let done = 0;
+    while (state.tick < 2 * DAY) {
+      const events = engine.advance(state, bot.act(state));
+      done += events.filter((event) => event.type === 'taskCompleted' && event.kind === 'cleaning').length;
+    }
+    expect(done).toBe(2);
+  });
+});
+
+describe('one game', () => {
+  it('is the same every time for one seed, and another for another seed', () => {
+    const engine = realEngine();
+    const mixed = strategyByName('mixed');
+    const first = playGame(engine, mixed, 7, 8);
+    // In between, to show that an engine carries nothing over.
+    const other = playGame(engine, mixed, 8, 8);
+    expect(playGame(engine, mixed, 7, 8)).toEqual(first);
+    expect(playGame(realEngine(), mixed, 7, 8)).toEqual(first);
+    expect({ ...other, seed: 7 }).not.toEqual(first);
+  }, 20_000);
+
+  it('writes down every week and what happened', () => {
+    const events: GameEvent[] = [];
+    const result = playGame(realEngine(), strategyByName('mixed'), 3, 10, (_state, _commands, happened) => void events.push(...happened));
+    const count = (type: GameEvent['type']) => events.filter((event) => event.type === type).length;
+    expect(result.weeks).toHaveLength(10);
+    expect(result.weeks.map(({ profitCents }) => profitCents))
+      .toEqual(events.flatMap((event) => (event.type === 'payday' ? [event.profitCents] : [])));
+    // Every tick of the last week is accounted for.
+    const { travel, work, other } = result.weeks[9]!.playerTicks;
+    expect(travel + work + other).toBe(WEEK);
+    expect(result.proposals.requested).toBe(count('proposalRequested'));
+    // One building at the start.
+    expect(result.weeks[9]!.buildings).toBe(1 + result.proposals.won - result.buildingsLost);
+    expect(result.weeks[9]!.workers).toBe(result.hires - result.dismissals - result.workersQuit);
+    expect(result.firstHireWeek).toBeLessThanOrEqual(10);
+    expect(result.cashCents).toBe(result.weeks[9]!.cashCents);
+  }, 20_000);
+});
+
+describe('growth', () => {
+  /** A company with this many buildings, of which some are upset. */
+  function company(buildings: number, upset: number, anger = 30): GameState {
+    const state = makeSample('early');
+    const [model] = state.buildings;
+    state.buildings = Array.from({ length: buildings }, (_, i) => ({ ...model!, id: `building-${9000 + i}`, anger: i < upset ? anger : 0 }));
+    return state;
+  }
+
+  it('waits while more than one building in ten is upset', () => {
+    expect(isCoping(company(9, 0))).toBe(true);
+    expect(isCoping(company(9, 1))).toBe(false);
+    expect(isCoping(company(10, 1))).toBe(true);
+    expect(isCoping(company(20, 2))).toBe(true);
+    expect(isCoping(company(20, 3))).toBe(false);
+    // 30 is where a building stops bringing reputation.
+    expect(isCoping(company(9, 9, 29))).toBe(true);
+  });
+
+  /** What a bot does in its first morning in a small company with nothing but a request to answer. */
+  function morning(change: (state: GameState) => void): Command[] {
+    const engine = realEngine();
+    const state = engine.create(4);
+    engine.advance(state, [{ type: 'chooseFirstShop', lotId: state.town.districts[0]!.lots.find(({ kind }) => kind === 'shop')!.id }]);
+    state.tasks = [makeTask({ kind: 'proposal', proposalId: 'proposal-9000', dueTick: 4 * DAY })];
+    state.cashCents = 0;
+    change(state);
+    const bot = createBot(strategyByName('mixed'), 4);
+    const sent: Command[] = [];
+    for (; state.tick < 100; state.tick += 1) sent.push(...bot.act(state));
+    return sent;
+  }
+
+  it('answers requests while things go well', () => {
+    expect(morning(() => {})[0]).toMatchObject({ type: 'startTask' });
+  });
+
+  it('leaves them alone while they do not', () => {
+    expect(morning((state) => { state.buildings[0]!.anger = 30; })).toEqual([]);
+  });
+
+  it('leaves them alone when the work does not fit in a week', () => {
+    expect(morning((state) => {
+      state.buildings = Array.from({ length: 5 }, (_, i) => ({ ...state.buildings[0]!, id: `building-${9000 + i}` }));
+    })).toEqual([]);
+  });
+
+  it('asks for what nobody pays when office workers would answer them anyway', () => {
+    expect(morning((state) => {
+      state.buildings[0]!.anger = 30;
+      state.workers = [makeWorker({ departments: ['office', 'cleaning'], stars: { office: 1, cleaning: 1, maintenance: 0 } })];
+    })[0]).toEqual({ type: 'setAutoPrice', percent: 300 });
+  });
+});
+
+describe('staff the fees no longer pay for', () => {
+  /** What is sent on this day by a company with one small building and two people. */
+  function sentOn(day: number, weeklyFeeCents: number): Command[] {
+    const state = makeSample('early');
+    state.tick = day * DAY + 1;
+    state.meeting = null;
+    state.player.job = null;
+    state.player.movement = null;
+    state.tasks = [];
+    state.cashCents = 0;
+    state.buildings = [{ ...state.buildings[0]!, weeklyFeeCents }];
+    const stars = { office: 0, cleaning: 0, maintenance: 2 };
+    state.workers = [
+      makeWorker({ id: 'worker-9001', stars: { office: 1, cleaning: 1, maintenance: 0 }, departments: ['office', 'cleaning'] }),
+      // Costs as much, and there is little to repair.
+      makeWorker({ id: 'worker-9002', stars, departments: ['maintenance'] }),
+    ];
+    const sent = createBot(strategyByName('mixed'), 1).act(state);
+    return sent.filter(({ type }) => type === 'dismiss');
+  }
+
+  it('go one at a time, the least useful first, on a Monday, when their week is paid', () => {
+    expect(sentOn(7, 11_500)).toEqual([{ type: 'dismiss', workerId: 'worker-9002' }]);
+  });
+
+  it('stay on every other day, so that nobody is cheated of a wage', () => {
+    for (const day of [8, 9, 10, 11, 12, 13]) expect(sentOn(day, 11_500)).toEqual([]);
+  });
+
+  it('stay when the fees cover the wages and the rent', () => {
+    // 2 x (60 + 2 x 30) = 240, and 50 for the shop.
+    expect(sentOn(7, 29_000)).toEqual([]);
+    expect(sentOn(7, 28_900)).toHaveLength(1);
+  });
+});
+
+describe('meetings', () => {
+  // The table of spec section 8, read by hand. Evidence is worth -1 while the problem is open.
+  it.each<[OwnerId, boolean, MeetingResponse]>([
+    ['amelia', true, 'apologise'], ['amelia', false, 'apologise'],
+    ['fonseca', true, 'evidence'], ['fonseca', false, 'promise'],
+    ['vasconcelos', true, 'promise'], ['vasconcelos', false, 'promise'],
+    ['cardoso', true, 'blame'], ['cardoso', false, 'blame'],
+  ])('%s, solved %s: %s', (owner, resolved, response) => {
+    expect(bestResponse({ owner, resolved })).toBe(response);
+  });
+
+  it('are mostly answered well, with one slip in ten', () => {
+    const state = makeMeeting();
+    const bot = createBot(strategyByName('solo'), 1);
+    const complaint: Complaint = state.meeting!.complaints[state.meeting!.current]!;
+    const best = bestResponse(complaint);
+    const answers = Array.from({ length: 4000 }, () => {
+      const [command] = bot.act(state);
+      return command?.type === 'answerComplaint' ? command.response : null;
+    });
+    expect(answers).not.toContain(null);
+    const slips = answers.filter((answer) => answer !== best);
+    expect(slips.length / answers.length).toBeGreaterThan(0.08);
+    expect(slips.length / answers.length).toBeLessThan(0.12);
+    // Any of the three others.
+    expect(new Set(slips).size).toBe(3);
+  });
+
+  it('come before any other task', () => {
+    const state = makeSample('busy');
+    state.meeting = null;
+    state.player.job = null;
+    state.player.movement = null;
+    state.tasks = state.tasks.filter(({ kind }) => kind !== 'meeting');
+    const buildingId = state.buildings.at(-1)!.id;
+    state.workers = [];
+    state.cashCents = 0;
+    const bot = createBot(strategyByName('solo'), 1);
+    state.tasks.push(makeTask({ kind: 'meeting', id: 'task-9999', buildingId, dueTick: state.tick + 2 * DAY }));
+    let command: Command | undefined;
+    for (let i = 0; i < 100 && command?.type !== 'startTask'; i += 1, state.tick += 1) [command] = bot.act(state);
+    expect(command).toEqual({ type: 'startTask', taskId: 'task-9999' });
+  });
+});

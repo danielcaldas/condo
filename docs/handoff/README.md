@@ -20,8 +20,8 @@ Not in the MVP: sound, and everything the spec lists as "later". Shops cannot be
    An idea to consider: fewer, bigger windows, and softer tall blocks.
 2. **A playtest on a Mac:** the first building without help, how the map feels with a trackpad and a mouse, and the
    frame rate on a real graphics card, with `node src/town/view/dev/measure.ts --gpu`. The target is 60 a second.
-3. **A licence.** The repository is public and has none. The build should then also carry the notices of the Fredoka font
-   (OFL-1.1), PixiJS and React (MIT).
+3. **A licence.** The repository is public and has none for the game. The build already carries the notices of the font and
+   the libraries in it, in `licences.txt`.
 4. **Questions about the rules.** The game works as it is, and each answer would be a small change:
    - Dismissing everybody just before Sunday ends avoids their wages, and raises the price of the company. In one example it was
      worth 5,725 € instead of 985 €. Pay the days worked?

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useSyncExternalStore } from 'react';
 import { windows } from '../windows/index.ts';
 import type { WindowId } from '../windows/types.ts';
-import { deskReducer, emptyDesk, startPlace, type Viewport } from './desk.ts';
+import { deskReducer, emptyDesk, PAGE_NOTICE, startPlace, type Viewport } from './desk.ts';
 import { windowElementId } from './WindowFrame.tsx';
 
 export const COMPUTER_BUTTON = 'computer-button';
@@ -18,8 +18,9 @@ function useViewport(): Viewport {
 }
 
 /** The open windows, with focus moving in on opening and back out on closing. */
-export function useDesk() {
-  const viewport = useViewport();
+export function useDesk(hasPageNotice: boolean) {
+  const { width, height } = useViewport();
+  const viewport = { width, height: hasPageNotice ? height - PAGE_NOTICE : height };
   const [desk, dispatch] = useReducer(deskReducer, emptyDesk);
   /** What had the focus when each window opened, or was given another building. */
   const openers = useRef(new Map<WindowId, Element>());

@@ -1,4 +1,4 @@
-import { type FC, useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { type FC, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { Id } from '../contracts/types.ts';
 import type { GameUiProps } from '../contracts/view.ts';
 import { ClayRoot, HideLayer } from './clay/index.ts';
@@ -17,9 +17,9 @@ import './frame/frame.css';
 
 /** Everything drawn over the map. Empty areas let clicks through to it. */
 export const GameUi: FC<GameUiProps> = ({
-  store, focusOn, highlightLots, selectedBuildingId, onSelectBuilding, onNewGame,
+  store, focusOn, highlightLots, selectedBuildingId, onSelectBuilding, onNewGame, notice,
 }) => {
-  const desktop = useDesk();
+  const desktop = useDesk(Boolean(notice));
   const { openWindow, closeWindow: closeOnDesk } = desktop;
   const [selectedWorkerId, selectWorker] = useState<Id | null>(null);
   const subscribe = useCallback((listener: () => void) => store.subscribe(listener), [store]);
@@ -59,14 +59,14 @@ export const GameUi: FC<GameUiProps> = ({
       <ClayRoot>
         <PauseDim />
         <TopBar />
-        <Desktop {...desktop} />
+        <Desktop {...desktop} notice={notice} />
         {overlays.map((Overlay, i) => <Overlay key={i} />)}
       </ClayRoot>
     </GameProvider>
   );
 };
 
-function Desktop({ desk, viewport, dispatch }: ReturnType<typeof useDesk>) {
+function Desktop({ desk, viewport, dispatch, notice }: ReturnType<typeof useDesk> & Pick<GameUiProps, 'notice'>) {
   const { selectedBuildingId, closeWindow } = useGameAccess();
   const [on, setOn] = useState(false);
   const choosing = useGameValue((state) => state.phase === 'choosingShop');
@@ -77,6 +77,18 @@ function Desktop({ desk, viewport, dispatch }: ReturnType<typeof useDesk>) {
   useEffect(() => {
     if (lost) closeWindow('building');
   }, [lost, closeWindow]);
+
+  // Another company starts with an empty desk: what was open is about the one that has just ended.
+  const played = useRef(false);
+  useEffect(() => {
+    if (!choosing) {
+      played.current = true;
+      return;
+    }
+    windows.forEach(({ id }) => closeWindow(id));
+    // The keyboard was on something that is gone. On a first visit it is left alone.
+    if (played.current && document.activeElement === document.body) document.querySelector<HTMLElement>('.first-shop button')?.focus();
+  }, [choosing, closeWindow]);
 
   // Fields and dialogs that use Escape themselves call preventDefault.
   const onEscape = useEffectEvent((event: KeyboardEvent) => {
@@ -99,7 +111,8 @@ function Desktop({ desk, viewport, dispatch }: ReturnType<typeof useDesk>) {
         {choosing ? <FirstShop /> : <Computer on={on} onToggle={() => setOn(!on)} open={desk.open} front={desk.stack.at(-1)} />}
         {!choosing && <PlayerStatus />}
         <div className="windows">
-          {desk.open.map((id) => {
+          {/* None from the first moment, so that the map is free when the lots are framed. */}
+          {!choosing && desk.open.map((id) => {
             const def = windows.find((other) => other.id === id)!;
             const { x, y } = clampPlace(desk.places[id]!, def, viewport);
             const level = desk.stack.indexOf(id);
@@ -114,6 +127,7 @@ function Desktop({ desk, viewport, dispatch }: ReturnType<typeof useDesk>) {
             );
           })}
         </div>
+        {notice && <div className={choosing ? 'page-notice high' : 'page-notice'}>{notice}</div>}
       </div>
     </HideLayer>
   );

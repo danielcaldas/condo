@@ -9,7 +9,7 @@ import type { GameState, Id, Tile } from '../contracts/types.ts';
 import type { CreateTownView } from '../contracts/view.ts';
 import { t } from '../copy/index.ts';
 import { FAST_TIMES } from '../engine/forward.ts';
-import { Button, ClayRoot } from '../ui/clay/index.ts';
+import { Button } from '../ui/clay/index.ts';
 import { GameUi } from '../ui/index.ts';
 import { type Autosave, type SaveTrouble, startAutosave } from './autosave.ts';
 import { FirstLots, frameLots } from './FirstLots.tsx';
@@ -164,6 +164,28 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
     else map.focusOn(tile);
   }, [store, map]);
 
+  // One at a time: there is one row for them. The game itself matters more than its picture.
+  let notice: ReactNode = null;
+  if (trouble) {
+    notice = (
+      <Notice key={trouble} title={t(`app.${trouble}.title`)} detail={t(`app.${trouble}.detail`)}>
+        <Button small onClick={() => setTrouble(null)}>{t('app.unsaved.close')}</Button>
+        {trouble === 'otherTab' && (
+          <Button small tone="primary" onClick={() => window.location.reload()}>{t('app.otherTab.reload')}</Button>
+        )}
+      </Notice>
+    );
+  } else if (mapStatus === 'loading') {
+    notice = <p key="loading" className="app-loading" role="status">{t('app.loading')}</p>;
+  } else if (mapStatus !== 'ready' && !mapGivenUp) {
+    notice = (
+      <Notice key={mapStatus} title={t(`app.map.${mapStatus}`)} detail={t('app.map.detail')}>
+        <Button small onClick={() => setMapGivenUp(true)}>{t('app.map.goOn')}</Button>
+        <Button small tone="primary" onClick={() => map.open(host.current!)}>{t('app.map.retry')}</Button>
+      </Notice>
+    );
+  }
+
   return (
     <>
       <div ref={host} className="app-map" />
@@ -172,28 +194,11 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
           <GameUi
             store={store} focusOn={focusOn} highlightLots={map.highlightLots}
             selectedBuildingId={selected} onSelectBuilding={setSelected} onNewGame={onNewGame}
+            notice={notice}
           />
           {tutorial && <Tutorial store={store} map={map} memory={tutorial} />}
-          <FirstLots store={store} map={map} />
-          <ClayRoot>
-            <div className="app-notices">
-              {mapStatus === 'loading' && <p className="app-loading" role="status">{t('app.loading')}</p>}
-              {mapStatus === 'failed' && !mapGivenUp && (
-                <Notice title={t('app.map.failed')} detail={t('app.map.detail')}>
-                  <Button small onClick={() => setMapGivenUp(true)}>{t('app.map.goOn')}</Button>
-                  <Button small tone="primary" onClick={() => map.open(host.current!)}>{t('app.map.retry')}</Button>
-                </Notice>
-              )}
-              {trouble && (
-                <Notice title={t(`app.${trouble}.title`)} detail={t(`app.${trouble}.detail`)}>
-                  <Button small onClick={() => setTrouble(null)}>{t('app.unsaved.close')}</Button>
-                  {trouble === 'otherTab' && (
-                    <Button small tone="primary" onClick={() => window.location.reload()}>{t('app.otherTab.reload')}</Button>
-                  )}
-                </Notice>
-              )}
-            </div>
-          </ClayRoot>
+          {/* Again for a map that is opened anew, and when a notice comes or goes: there is another free part then. */}
+          <FirstLots key={`${mapStatus} ${trouble}`} store={store} map={map} />
         </>
       )}
     </>

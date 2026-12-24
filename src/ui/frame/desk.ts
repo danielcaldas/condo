@@ -25,6 +25,8 @@ export const emptyDesk: Desk = { open: [], stack: [], places: {}, moved: [] };
 
 /** Free for windows. The frame needs the rest: the top bar, and at the bottom the computer and the row of notices. */
 const EDGE = { top: 88, bottom: 168, side: 16 };
+/** What a notice of the page takes from the windows, over the row of the game's own notices. See .page-notice. */
+export const PAGE_NOTICE = 52;
 const GAP = 8;
 /** Room for the title bar and at least one row. */
 const MIN_HEIGHT = 180;

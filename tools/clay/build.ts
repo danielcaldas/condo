@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
+import { browserPath } from '../../scripts/browser.ts';
 import type { Job } from './page.ts';
 
 const { values } = parseArgs({
@@ -31,7 +32,7 @@ if (job.only.length && !preview) throw new Error('--only needs --out: the atlas 
 const browserOptions = process.platform === 'darwin'
   ? { channel: 'chrome', args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--force-color-profile=srgb'] }
   : {
-      executablePath: process.env.CHROMIUM ?? '/opt/pw-browsers/chromium',
+      executablePath: browserPath(),
       args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--force-color-profile=srgb'],
     };
 

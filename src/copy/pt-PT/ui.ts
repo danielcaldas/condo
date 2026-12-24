@@ -293,7 +293,7 @@ const jobs = {
   'ui.jobs.cost': 'Contratar custa a primeira semana, paga já.',
   'ui.jobs.profit': 'Lucro previsto para esta semana: {amount}.',
   'ui.jobs.waiting': 'Trabalho à espera de alguém: escritório {office}, limpeza {cleaning}, manutenção {maintenance}.',
-  'ui.jobs.weekend': 'Quem folga só começa nesse dia.',
+  'ui.jobs.weekend': 'Quem folga ao fim de semana só começa na segunda-feira.',
   'ui.jobs.tomorrow': 'Amanhã há caras novas.',
   'ui.jobs.days': 'Há caras novas na segunda-feira, daqui a {days} dias.',
   'ui.jobs.hired': 'Já é da equipa',
@@ -412,6 +412,17 @@ const finances = {
   'ui.finances.sellLoses': 'Perdes os condomínios, os funcionários, as lojas, as melhorias e a reputação. Começa tudo de novo, numa vila nova.',
   'ui.finances.sellQuestion': 'Vender a empresa?',
   'ui.finances.sellConfirm': 'Vender',
+};
+
+const startAgain = {
+  'ui.startAgain': 'Começar de novo',
+  'ui.startAgain.rule': 'Fechas esta empresa e abres outra, do zero, numa vila nova. Ao contrário da venda, não levas um cêntimo.',
+  'ui.startAgain.question': 'Começar de novo?',
+  'ui.startAgain.lose': 'Ficas sem isto tudo:',
+  'ui.startAgain.forGood': 'E sem as melhorias, as carrinhas e a máquina do café. O jogo novo fica no lugar deste, e não há volta atrás.',
+  'ui.startAgain.confirm': 'Começar do zero',
+  'ui.startAgain.homeless': 'Sem condomínios',
+  'ui.startAgain.homelessDetail': 'Só uma proposta aceite te traz outro, e pode demorar.',
 };
 
 const shops = {
@@ -637,5 +648,5 @@ const alerts = {
 
 export const ui = {
   ...frame, ...firstShop, ...clay, ...game, ...player, ...buildings, ...building, ...inbox, ...workers, ...jobs,
-  ...proposals, ...finances, ...shops, ...meeting, ...endings, ...alerts,
+  ...proposals, ...finances, ...startAgain, ...shops, ...meeting, ...endings, ...alerts,
 } satisfies Record<`ui.${string}`, string>;

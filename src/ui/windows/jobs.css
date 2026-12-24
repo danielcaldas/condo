@@ -2,6 +2,7 @@
 .jobs-window .window-body { padding-block: 19px 15px; }
 .jobs-window .jobs-note { padding: 0 4px 7px; font-size: 15px; color: var(--ink-soft); }
 .jobs-window .clay-list { grid-template-columns: repeat(3, 1fr); gap: 12px; }
+@media (max-width: 939px) { .jobs-window .clay-list { grid-template-columns: 1fr 1fr; } }
 
 /* One person: a card with their face, what they can do, what they say and what they cost. */
 .jobs-window .candidate {

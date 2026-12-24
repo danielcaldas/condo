@@ -1,0 +1,2 @@
+.clay-dialog .start-again-losses { gap: 4px 18px; margin: 10px 0 12px; padding: 10px 18px 12px; border-radius: var(--round-m); background: var(--cream-light); box-shadow: var(--hollow); }
+.clay-dialog .start-again-losses > :nth-child(2n) { font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; }

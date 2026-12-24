@@ -7,6 +7,7 @@ import { dayOf } from '../../rules/time.ts';
 import { Button, ConfirmDialog, Money } from '../clay/index.ts';
 import { canAct, useGame, useGameAccess } from '../game.tsx';
 import { weekAhead } from './finances.week.ts';
+import { StartAgain } from './StartAgain.tsx';
 import type { WindowDef } from './types.ts';
 import './finances.css';
 
@@ -111,6 +112,11 @@ function Content() {
       <History profits={state.weeklyProfitCents} />
       <p className="clay-note">{t('ui.finances.investments')}</p>
       <Sale state={state} />
+      <section className="finances-again">
+        <h3>{t('ui.startAgain')}</h3>
+        <p className="clay-note">{t('ui.startAgain.rule')}</p>
+        <StartAgain tone="danger" />
+      </section>
     </>
   );
 }

@@ -143,9 +143,10 @@ function PauseSign() {
 
 export function TopBar() {
   const paused = useGameValue((state) => state.paused);
+  const seed = useGameValue((state) => state.seed);
   return (
     <header className="top-bar">
-      <div><Cash /><Reputation /></div>
+      <div><Cash key={seed} /><Reputation /></div>
       <Calendar />
       <div className="pace">
         {/* While paused the sign needs its place, and says why nothing goes any faster. */}

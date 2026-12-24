@@ -7,7 +7,7 @@ import type { CreateTownView, TownView, TownViewOptions } from '../contracts/vie
 import { t } from '../copy/index.ts';
 import { coreModule } from '../engine/core/index.ts';
 import { lotById } from '../engine/helpers.ts';
-import { makeSample } from '../testing/samples.ts';
+import { makeMeeting, makeSample } from '../testing/samples.ts';
 import { buildingName } from '../ui/format.ts';
 import { roadDistance } from '../town/roads.ts';
 import { App } from './App.tsx';
@@ -156,6 +156,53 @@ describe('the lots to choose from', () => {
     game.seconds(5);
     act(() => { window.dispatchEvent(new Event('resize')); });
     expect(game.map().view.frame.mock.calls).toHaveLength(length);
+  });
+
+  const sell = async ({ user }: Game) => {
+    await user.click(screen.getByRole('button', { name: t('ui.computer') }));
+    for (const title of ['ui.workers.title', 'ui.finances.title'] as const) await user.click(screen.getByRole('button', { name: t(title) }));
+    await user.click(screen.getByRole('button', { name: t('ui.finances.sell') }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('ui.finances.sellConfirm') }));
+  };
+
+  it('are framed after a sale as if the windows of the old company had never been there', async () => {
+    layOut({ '.top-bar': [0, 0, 1_024, 80], '.first-shop': [40, 525, 940, 243], '.window': [100, 100, 880, 500] });
+    const game = setUp({ storage: withSave(makeSample('busy')) });
+    await game.mapComes();
+    await sell(game);
+    game.seconds(0.1);
+    expect(screen.getByRole('dialog', { name: t('ui.ending.sold') })).toBeVisible();
+    expect(inFrame(game)).toEqual({ ids: offered(game.state()), free: { left: 0, top: 80, right: 1_024, bottom: 525 } });
+    await game.user.click(screen.getByRole('button', { name: t('ui.ending.sold.goOn') }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(shopChoice()).toBeVisible();
+    // Nor do they come back with the first shop.
+    await chooseFirst(game.user);
+    game.seconds(0.1);
+    expect(game.state().phase).toBe('running');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('get the room of a notice when it is closed', async () => {
+    layOut({ '.top-bar': [0, 0, 1_024, 80], '.first-shop': [40, 525, 940, 243], '.app-notice': [0, 90, 1_024, 110] });
+    const game = setUp({ blocked: true });
+    await game.mapComes();
+    expect(inFrame(game).free.top).toBe(200);
+    await game.user.click(screen.getByRole('button', { name: t('app.unsaved.close') }));
+    expect(inFrame(game).free.top).toBe(80);
+  });
+
+  it('are framed again when the map was lost and is opened anew', async () => {
+    const game = setUp();
+    await game.mapComes();
+    game.map().view.render.mockImplementation(() => { throw new Error('lost'); });
+    game.seconds(0.1);
+    expect(screen.getByRole('alert')).toHaveTextContent(t('app.map.lost'));
+    await game.user.click(screen.getByRole('button', { name: t('app.map.retry') }));
+    await game.mapComes();
+    expect(game.views).toHaveLength(2);
+    expect(inFrame(game).ids).toEqual(offered(game.state()));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('do not move the map in a saved game', async () => {
@@ -419,6 +466,59 @@ describe('after a game over', () => {
   });
 });
 
+describe('starting again in the middle of a game', () => {
+  /** No building, nothing to do, and too much money for the game to be over. */
+  const stuck = () => {
+    const state = makeSample('early');
+    Object.assign(state, { buildings: [], tasks: [], proposals: [], workers: [], cashCents: 1_000_000, reputation: 0, paused: true });
+    Object.assign(state.player, { job: null, movement: null });
+    return state;
+  };
+  const again = async ({ user }: Game) => {
+    await user.click(within(screen.getByRole('region', { name: t('ui.player') })).getByRole('button', { name: t('ui.startAgain') }));
+    // Not yet.
+    expect(shopChoice()).toBeNull();
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('ui.startAgain.confirm') }));
+  };
+
+  it('is a new game like any other: saved at once, with a free desk, in a town of its own', async () => {
+    layOut({ '.top-bar': [0, 0, 1_024, 80], '.first-shop': [40, 525, 940, 243], '.window': [100, 100, 880, 500] });
+    const storage = withSave(stuck());
+    createTutorialMemory(storage).save({ done: ['shop', 'bill'], over: true });
+    const game = setUp({ storage, tutorial: true });
+    await game.mapComes();
+    await game.user.click(screen.getByRole('button', { name: t('ui.computer') }));
+    await game.user.click(screen.getByRole('button', { name: t('ui.finances.title') }));
+    expect(game.saved()).toEqual(stuck());
+    await again(game);
+    expect(game.saved()).toEqual(newCompany(101));
+    game.seconds(0.1);
+    expect(game.state()).toEqual(newCompany(101));
+    expect(shopChoice()).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: t('ui.firstShop.lot', { number: 1 }) })).toHaveFocus();
+    expect(game.map().view.frame.mock.lastCall![1]).toEqual({ left: 0, top: 80, right: 1_024, bottom: 525 });
+    // The new money is no loss.
+    expect(document.querySelector('.cash-change')).toBeNull();
+    await chooseFirst(game.user);
+    game.seconds(1);
+    expect(game.state().tick).toBeGreaterThan(9);
+    // Who knows the job is not taught it again.
+    expect(screen.queryByRole('region', { name: t('tutorial.title') })).toBeNull();
+  });
+
+  it('leaves the save of the player alone in a sample', async () => {
+    const storage = withSave(makeSample('busy'));
+    const before = [...storage.all];
+    const game = setUp({ storage, sample: stuck() });
+    await game.mapComes();
+    await again(game);
+    game.seconds(0.1);
+    expect(shopChoice()).toBeVisible();
+    expect([...storage.all]).toEqual(before);
+  });
+});
+
 describe('a crash', () => {
   it('stops the game, keeps the last good save and offers to reload', async () => {
     const early = makeSample('early');
@@ -502,6 +602,27 @@ describe('two tabs', () => {
     expect(game.storage.all.get(SAVE_KEY)).toBe('from the other tab');
     await game.user.click(within(notice).getByRole('button', { name: t('app.unsaved.close') }));
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('the notices of the page', () => {
+  it('come one at a time, what happens to the game before what happens to the map', async () => {
+    const game = setUp({ blocked: true });
+    await game.mapComes();
+    game.map().view.render.mockImplementation(() => { throw new Error('lost'); });
+    game.seconds(0.1);
+    expect(screen.getByRole('alert')).toHaveTextContent(t('app.unsaved.title'));
+    await game.user.click(screen.getByRole('button', { name: t('app.unsaved.close') }));
+    expect(screen.getByRole('alert')).toHaveTextContent(t('app.map.lost'));
+    await game.user.click(screen.getByRole('button', { name: t('app.map.goOn') }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('cannot be reached behind a meeting, and wait for its end', async () => {
+    const game = setUp({ storage: withSave(makeMeeting()) });
+    await game.mapComes();
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: SAVE_KEY, newValue: 'from the other tab' })));
+    expect(screen.getByText(t('app.otherTab.title'), { exact: false }).closest('[inert]')).not.toBeNull();
   });
 });
 

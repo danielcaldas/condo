@@ -68,6 +68,16 @@ describe('the town map', () => {
     expect(statuses).toEqual(['loading', 'ready', 'loading', 'ready']);
   });
 
+  it('says that it could not open when it fails at its very first frame, and not that it was lost', async () => {
+    const map = open();
+    const view = fakeView();
+    view.render.mockImplementation(() => { throw new Error('no shaders'); });
+    await asked[0]!.give(view);
+    map.render(state);
+    expect(statuses).toEqual(['loading', 'failed']);
+    expect(view.destroy).toHaveBeenCalledOnce();
+  });
+
   it('hears on arrival what it missed: the last lots and the last place', async () => {
     const map = open();
     map.highlightLots(['lot-1']);
@@ -132,7 +142,7 @@ describe('the town map', () => {
     map.render(state);
     expect(view.render).toHaveBeenCalledTimes(3);
     expect(view.destroy).toHaveBeenCalledTimes(1);
-    expect(statuses).toEqual(['loading', 'ready', 'failed']);
+    expect(statuses).toEqual(['loading', 'ready', 'lost']);
   });
 
   it('throws away a view that comes after it was closed, and says nothing', async () => {

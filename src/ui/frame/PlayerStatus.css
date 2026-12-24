@@ -5,7 +5,15 @@
 .player-status.idle { width: auto; max-width: 400px; height: 46px; font-size: 16px; }
 .player-free { display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; }
 .player-free > .clay-badge { overflow: hidden; text-overflow: ellipsis; }
+.player-homeless { flex: 1; min-width: 0; display: grid; justify-items: start; gap: 3px; }
+.player-homeless > strong { font-size: 17px; font-weight: 600; }
+.player-homeless > .clay-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .player-task { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .player-task > :is(strong, span:not(.clay-progress)) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player-task > strong { font-size: 17px; font-weight: 600; }
 .player-stop { display: grid; justify-items: center; gap: 8px; width: 112px; text-align: center; color: var(--ink-soft); }
+@media (max-width: 1279px) {
+  .player-status { right: 12px; width: 350px; }
+  .player-status.idle { max-width: 350px; }
+  .player-status:has(.player-homeless) > .clay-icon { display: none; }
+}

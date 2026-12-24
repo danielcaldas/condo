@@ -60,14 +60,11 @@ export function Opening() {
   );
 }
 
-/** Over the game, under the top bar. It stays until it is answered and never takes the focus. */
+/** Goes where the interface keeps a row for it. It stays until it is answered and never takes the focus. */
 export function Notice({ title, detail, children }: { title: string; detail: string; children: ReactNode }) {
   return (
     <section className="app-notice" role="alert">
-      <div>
-        <strong>{title}</strong>
-        <p>{detail}</p>
-      </div>
+      <p><strong>{title}.</strong> {detail}</p>
       <div className="app-notice-buttons">{children}</div>
     </section>
   );

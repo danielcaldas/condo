@@ -15,5 +15,5 @@
 .finances-window .finances-gain > span { border-radius: 4px 4px 0 0; background: var(--blue); }
 .finances-window .finances-loss > span { border-radius: 0 0 4px 4px; background: var(--danger); }
 .finances-window .finances-stopped { margin-bottom: 8px; font-size: 15px; font-weight: 550; color: var(--danger); }
-.finances-window .finances-sale { display: grid; justify-items: start; gap: 8px; margin-top: 18px; }
+.finances-window :is(.finances-sale, .finances-again) { display: grid; justify-items: start; gap: 8px; margin-top: 18px; }
 .finances-window .finances-sale > .clay-facts { justify-self: stretch; }

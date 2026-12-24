@@ -1,12 +1,12 @@
 // The town map the game shows: the clay scene, a camera, picking and lot markers.
 //
 // Order of a frame: size, town, camera, hover, markers, drawing. Nothing is drawn when nothing changed,
-// so whatever adds movement to the map must say so by setting `stale`.
+// so whatever adds movement to the map must say so by setting `stale`. See layers.ts for things that move.
 import { Container, WebGLRenderer, type Sprite } from 'pixi.js';
 import type { GameState, Id, Lot, Tile } from '../../contracts/types.ts';
 import type { CreateTownView, TownView, TownViewOptions } from '../../contracts/view.ts';
 import { t } from '../../copy/index.ts';
-import { cameraLimits, STREET_ZOOM, toWorld, visibleBox } from './camera.ts';
+import { cameraLimits, STREET_ZOOM, toWorld, visibleBox, type Camera } from './camera.ts';
 import { listenToMap } from './input.ts';
 import { project, type Point } from './iso.ts';
 import { createLayers, type Placed } from './layers.ts';
@@ -81,8 +81,8 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
 
   let motion: Motion | null = null;
   let stopListening = (): void => {};
-  /** Asked for before the first frame. */
-  let firstFocus: Tile | null = null;
+  /** Asked for since the last frame. It waits for the next one, which may bring the town it is in. */
+  let asked: Tile | null = null;
 
   let pointer: Point | null = null;
   let hovered: Target | null = null;
@@ -137,10 +137,14 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
     canvas.style.cursor = under ? 'pointer' : 'grab';
   };
 
+  /** Close on the street of the first building. */
+  const firstCamera = (state: GameState): Camera => {
+    const home = lots.get(state.buildings[0]?.lotId ?? '') ?? [...lots.values()][0];
+    return { ...middleOf(home?.access ?? { x: 0, y: 0 }), zoom: STREET_ZOOM };
+  };
+
   const start = (state: GameState): Motion => {
-    const home = lots.get(state.buildings[0]?.lotId ?? '');
-    const target = firstFocus ?? home?.access ?? [...lots.values()][0]?.access ?? { x: 0, y: 0 };
-    const made = createMotion({ ...middleOf(target), zoom: STREET_ZOOM }, cameraLimits(size, pixelRatio, state.town.districts));
+    const made = createMotion(firstCamera(state), cameraLimits(size, pixelRatio, state.town.districts));
     stopListening = listenToMap(canvas, made, {
       click(point) {
         const target = pick(point);
@@ -188,6 +192,10 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       if (motion && (newSize || change.land)) motion.setLimits(cameraLimits(size, pixelRatio, state.town.districts));
       motion ??= start(state);
       motion.setStill(reducedMotion.matches);
+      // A new town, also that of a new company, is shown at once: there is nothing to glide over.
+      if (change.town) motion.jump(asked ? { ...middleOf(asked), zoom: STREET_ZOOM } : firstCamera(state));
+      else if (asked) motion.focus(middleOf(asked));
+      asked = null;
       const moved = motion.step(passed);
       const { camera } = motion;
       if (moved || newSize || change.lots) {
@@ -217,8 +225,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       retarget();
     },
     focusOn(tile) {
-      if (motion) motion.focus(middleOf(tile));
-      else firstFocus = tile;
+      asked = tile;
     },
     destroy() {
       if (destroyed) return;

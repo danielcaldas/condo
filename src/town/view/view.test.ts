@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { Texture, TextureSource } from 'pixi.js';
+import { Sprite, Texture, TextureSource, type Container } from 'pixi.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Building, GameState } from '../../contracts/types.ts';
 import type { TownView } from '../../contracts/view.ts';
 import { generateDistrict } from '../generator.ts';
 
 const fake = vi.hoisted(() => ({
-  renderers: [] as { canvas: HTMLCanvasElement; world: { position: { x: number; y: number }; scale: { x: number }; destroyed: boolean } | null; draws: number; destroyed: number; sizes: number[][] }[],
+  renderers: [] as { canvas: HTMLCanvasElement; world: Container | null; draws: number; destroyed: number; sizes: number[][] }[],
   released: 0,
   failArt: false,
   failGl: false,
@@ -49,11 +49,11 @@ const { createTownView } = await import('./view.ts');
 const { project } = await import('./iso.ts');
 
 const seed = 7;
-const makeState = (): GameState => {
-  const districts = [generateDistrict(seed, 0)];
+const makeState = (from = seed): GameState => {
+  const districts = [generateDistrict(from, 0)];
   const lotId = districts[0]!.lots.find(({ kind }) => kind === 'building')!.id;
   const building: Building = { id: 'home', nameIndex: 0, lotId, size: 'M', features: [], weeklyFeeCents: 0, anger: 0, angerLog: [] };
-  return { seed, town: { seed, districts }, buildings: [building], shops: [] } as unknown as GameState;
+  return { seed: from, town: { seed: from, districts }, buildings: [building], shops: [] } as unknown as GameState;
 };
 
 let host: HTMLElement;
@@ -79,6 +79,11 @@ const onScreen = (tile: { x: number; y: number }, height = 0): { clientX: number
   const at = project(tile.x + 0.5, tile.y + 0.5, height);
   return { clientX: at.x * scale.x + position.x, clientY: at.y * scale.x + position.y };
 };
+/** Every image in the town, wherever it is in the layers. */
+const images = (from: Container = last().world!): Sprite[] => [...(from instanceof Sprite ? [from] : []), ...from.children.flatMap((child) => images(child))];
+/** The images that make what is under the pointer brighter. */
+const glowing = (): Sprite[] => images().filter(({ blendMode }) => blendMode === 'add');
+const zoomOut = (): void => { last().canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 3000, ctrlKey: true, clientX: 640, clientY: 360 })); };
 const send = (type: string, at: object): void => { last().canvas.dispatchEvent(new PointerEvent(type, { pointerId: 1, button: 0, ...at })); };
 const click = (at: object): void => {
   send('pointerdown', at);
@@ -224,6 +229,150 @@ describe('the town view', { timeout: 20_000 }, () => {
     expect(last().draws).toBe(jumped);
   });
 
+  it('draws every district that opens, and lets the camera go there and further out', async () => {
+    reduced = true;
+    const view = await createTownView(host, options);
+    const state = makeState();
+    frames(view, state);
+    const fullyOut = (): number => {
+      for (let i = 0; i < 20; i += 1) zoomOut();
+      frames(view, state);
+      return last().world!.scale.x;
+    };
+    // With 256 around it, one district is 6656 wide and two are 9728.
+    expect(fullyOut()).toBeCloseTo(1280 / 6656, 9);
+    const land = [images().length];
+    for (const [index, middle] of [[1, { x: 36, y: 12 }], [2, { x: 36, y: 36 }]] as const) {
+      state.town.districts.push(generateDistrict(seed, index));
+      // Asked for before the map has seen the district.
+      view.focusOn(middle);
+      frames(view, state);
+      land.push(images().length);
+      expect(Math.abs(onScreen(middle).clientX - 640)).toBeLessThan(2);
+      expect(Math.abs(onScreen(middle).clientY - 360)).toBeLessThan(2);
+      const { lots } = state.town.districts[index]!;
+      const free = lots.find(({ kind }) => kind === 'building')!;
+      view.highlightLots([free.id]);
+      frames(view, state);
+      click(onScreen(free.tile));
+      expect(picked.pop()).toBe(`lot ${free.id}`);
+      if (index === 1) expect(fullyOut()).toBeCloseTo(1280 / 9728, 9);
+    }
+    // At least the ground of 24 by 24 tiles each time.
+    expect(land[1]! - land[0]!).toBeGreaterThan(576);
+    expect(land[2]! - land[1]!).toBeGreaterThan(576);
+  });
+
+  it('keeps the camera within the town when its host changes size', async () => {
+    reduced = true;
+    const view = await createTownView(host, options);
+    const state = makeState();
+    frames(view, state);
+    for (let i = 0; i < 20; i += 1) zoomOut();
+    frames(view, state);
+    setSize(2560, 1440);
+    observers[0]!.callback();
+    frames(view, state);
+    // The whole town, larger, and still in the middle.
+    expect(last().world!.scale.x).toBeCloseTo(2560 / 6656, 9);
+    expect(Math.abs(onScreen({ x: 11.5, y: 11.5 }).clientX - 1280)).toBeLessThan(2);
+    expect(Math.abs(onScreen({ x: 11.5, y: 11.5 }).clientY - 720)).toBeLessThan(2);
+  });
+
+  it('starts over on the first street of a new company, however far the camera was', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    frames(view, state);
+    for (let i = 0; i < 20; i += 1) zoomOut();
+    view.focusOn({ x: 2, y: 2 });
+    frames(view, state, 5);
+    const next = makeState(1234);
+    // Far enough from the edge of the town to be shown in the very middle.
+    const away = ({ access }: { access: { x: number; y: number } }): number => Math.hypot(access.x - 12, access.y - 12);
+    const [central] = next.town.districts[0]!.lots.filter(({ kind }) => kind === 'building').sort((a, b) => away(a) - away(b));
+    next.buildings[0]!.lotId = central!.id;
+    // The engine fills the same object with the new company.
+    Object.assign(state, next);
+    frames(view, state);
+    for (let i = 0; i < 2; i += 1) {
+      expect(last().world!.scale.x).toBe(0.45);
+      expect(Math.abs(onScreen(central!.access).clientX - 640)).toBeLessThan(2);
+      expect(Math.abs(onScreen(central!.access).clientY - 360)).toBeLessThan(2);
+      // And there it stays: the way to the old place is forgotten.
+      frames(view, state, 60);
+    }
+  });
+
+  it('forgets the way to a place in the old town, but not one asked for in the new', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    frames(view, state);
+    view.focusOn({ x: 2, y: 2 });
+    frames(view, state, 3);
+    Object.assign(state, makeState(1234));
+    view.focusOn({ x: 12, y: 12 });
+    frames(view, state);
+    for (let i = 0; i < 2; i += 1) {
+      expect(Math.abs(onScreen({ x: 12, y: 12 }).clientX - 640)).toBeLessThan(2);
+      expect(Math.abs(onScreen({ x: 12, y: 12 }).clientY - 360)).toBeLessThan(2);
+      frames(view, state, 60);
+    }
+  });
+
+  it('brightens only the building under the pointer', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    const [home, other] = state.town.districts[0]!.lots.filter(({ kind }) => kind === 'building');
+    state.buildings.push({ ...state.buildings[0]!, id: 'second', lotId: other!.id });
+    frames(view, state);
+    expect(glowing()).toEqual([]);
+    const at = (tile: { x: number; y: number }): void => {
+      send('pointermove', onScreen(tile, 0.5));
+      frames(view, state);
+    };
+    const places = () => new Set(glowing().map((image) => image.parent!.parent!));
+    at(home!.tile);
+    const first = places();
+    expect(first.size).toBe(1);
+    const { x, y } = [...first][0]!;
+    expect({ x, y }).toEqual(project(home!.tile.x + 0.5, home!.tile.y + 0.5));
+    // The whole building: as many bright copies as it has images.
+    const count = glowing().length;
+    expect([...first][0]!.children.length - 1).toBe(count);
+    at(home!.tile);
+    expect(glowing()).toHaveLength(count);
+    at(other!.tile);
+    expect(places().size).toBe(1);
+    expect(places()).not.toEqual(first);
+    expect([...first][0]!.children).toHaveLength(count);
+    send('pointerleave', {});
+    frames(view, state);
+    expect(glowing()).toEqual([]);
+    // A lost building takes its glow along.
+    at(other!.tile);
+    state.buildings.pop();
+    frames(view, state);
+    expect(glowing()).toEqual([]);
+  });
+
+  it('marks other lots when they are as many as before', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    const [one, two] = state.town.districts[0]!.lots.filter(({ kind }) => kind === 'shop');
+    reduced = true;
+    view.highlightLots([one!.id]);
+    frames(view, state);
+    view.highlightLots([two!.id]);
+    frames(view, state);
+    expect(last().draws).toBe(2);
+    for (const lot of [one!, two!]) {
+      view.focusOn(lot.tile);
+      frames(view, state);
+      click(onScreen(lot.tile));
+    }
+    expect(picked).toEqual([`lot ${two!.id}`]);
+  });
+
   it('goes where it was told before the first frame', async () => {
     const view = await createTownView(host, options);
     view.focusOn({ x: 12, y: 12 });
@@ -257,6 +406,7 @@ describe('the town view', { timeout: 20_000 }, () => {
     view.highlightLots([state.town.districts[0]!.lots[0]!.id]);
     frames(view, state);
     const { world, canvas } = last();
+    const textures = new Set(images().map(({ texture }) => texture));
     const home = state.town.districts[0]!.lots.find(({ id }) => id === state.buildings[0]!.lotId)!;
     const at = onScreen(home.tile, 0.5);
     view.destroy();
@@ -265,6 +415,8 @@ describe('the town view', { timeout: 20_000 }, () => {
     expect(world!.destroyed).toBe(true);
     expect(last().destroyed).toBe(1);
     expect(fake.released).toBe(1);
+    // The two images of the markers are the map's own; the art goes back in one piece.
+    expect([...textures].filter(({ destroyed }) => destroyed)).toHaveLength(2);
     expect(observers[0]!.connected).toBe(false);
     canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, button: 0, ...at }));
     canvas.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, button: 0, ...at }));

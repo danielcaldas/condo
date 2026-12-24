@@ -3,7 +3,9 @@
 import type { GameState } from '../../contracts/types.ts';
 
 export interface TownChange {
-  /** The open districts are others. */
+  /** It is another town: the first one seen, or that of a new company. */
+  town: boolean;
+  /** The open districts are others. Also true whenever `town` is. */
   land: boolean;
   /** What stands on the lots is different. Also true whenever `land` is. */
   lots: boolean;
@@ -34,6 +36,6 @@ export function watchTown(): (state: Pick<GameState, 'town' | 'buildings' | 'sho
       if (!building) return shops[i - buildings.length * 3]!.lotId;
       return [building.id, building.lotId, building.size][i % 3]!;
     });
-    return { land, lots: onLots || land };
+    return { town: other, land, lots: onLots || land };
   };
 }

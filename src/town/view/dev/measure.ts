@@ -4,16 +4,15 @@
 //   node src/town/view/dev/measure.ts --gpu              a visible browser on the real graphics card
 // Without --gpu WebGL runs in software, so script time and draw calls count and frame time does not.
 // CHROMIUM names the browser to use; otherwise it is the installed Chrome.
-import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
+import { browserPath } from '../../../../scripts/browser.ts';
 import type { Measured, Place } from './speed.ts';
 
 const { values } = parseArgs({ options: { minutes: { type: 'string', default: '0' }, gpu: { type: 'boolean', default: false } } });
-const CONTAINER = '/opt/pw-browsers/chromium';
-const executablePath = process.env.CHROMIUM ?? (existsSync(CONTAINER) ? CONTAINER : undefined);
+const executablePath = browserPath();
 
 const server = await createServer({ root: fileURLToPath(new URL('../../../..', import.meta.url)), logLevel: 'error', server: { port: 0, hmr: false } });
 await server.listen();

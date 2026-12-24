@@ -1,12 +1,10 @@
 /** Plays the built game in a real browser. `npm run test:e2e` builds it first. */
-import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@playwright/test';
+import { browserPath } from '../scripts/browser.ts';
 
 const PORT = 4519;
 const BUILD = '.e2e-dist';
-/** The browser of our cloud machines. Elsewhere it is the one `npx playwright install chromium` brings. */
-const CLOUD_BROWSER = '/opt/pw-browsers/chromium';
 const root = fileURLToPath(new URL('..', import.meta.url));
 
 export default defineConfig({
@@ -23,7 +21,7 @@ export default defineConfig({
     locale: 'pt-PT',
     trace: 'off',
     launchOptions: {
-      ...(existsSync(CLOUD_BROWSER) ? { executablePath: CLOUD_BROWSER } : {}),
+      executablePath: browserPath(),
       // Draws the town without a graphics card, the same everywhere.
       args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     },

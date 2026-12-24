@@ -13,6 +13,7 @@ Read this with the spec, the contracts and your own package. These are the coord
 - Code, comments, tests and commits in English. Simple code, no needless abstractions. Under 2,000 changed lines.
 - Run typecheck, tests and copy check at the same time in one call, not one after the other. Keep a test file to a few seconds at most, and give anything over one second a generous explicit timeout: the machine is shared. Never drop a check to save time. Stop only processes you started.
 - Start with `npm ci` (add `--cache` with a folder under `$TMPDIR` if the sandbox blocks the npm cache).
+- `$TMPDIR` is shared between workers. Put scratch files in your own new folder from `mktemp -d`, never under a fixed name: one worker already ran another's script by mistake.
 - Commit after each task, with a conventional message ending with `Co-Authored-By: Claude <noreply@anthropic.com>`. Leave the tree clean.
 - Do not spawn subagents or reviewers; a review is arranged.
 - If the spec is unclear or contradicts itself, ask in the final message instead of inventing a rule.
@@ -49,6 +50,10 @@ Read this with the spec, the contracts and your own package. These are the coord
 - The starter building's fee uses the 12-tile reference distance.
 - After a sale the new company starts with exactly the carried cash.
 - Someone on a route: tiles walked = `distance * elapsedTicks / totalTicks`. The teleport happens once walked is greater than `teleportAfter`, so exactly on that tile they are still at the departure shop. The map draws it the same way.
+
+- While someone travels, the job's `elapsedTicks` and `totalTicks` equal the movement's; `pos` stays at the route's start until they arrive or are stopped. A travel job always has a movement, a work job never does. A movement without a job is a walk back to a shop.
+- Work that starts on arrival is timed at the tick the trip ends (`state.tick + 1` inside a tick hook).
+- An open proposal has exactly one office task, a sent one has none. A blocked task is never assigned.
 
 ## Look
 

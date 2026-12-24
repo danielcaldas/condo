@@ -17,7 +17,8 @@ npm run dev
 ```
 
 Then open the address it prints. The game is made for a computer screen of at least 1280 by 720, with a mouse or only the keyboard.
-It saves by itself in the browser. To start from nothing, delete the site's data in the browser.
+A smaller window or a larger zoom still works, with less of the town in view.
+It saves by itself in the browser. To start with a new company, open Finanças in the game and choose «Começar de novo».
 
 While developing, two addresses help. Neither works in the published game:
 
@@ -33,8 +34,12 @@ While developing, two addresses help. Neither works in the published game:
 | `npm run test:e2e` | Builds the game and plays the first building in a real browser, with a save and a reload. About half a minute |
 | `npm run build` | Checks types and texts, then writes the game to `dist/` |
 | `npx vite preview` | Serves what `npm run build` wrote |
+| `npm run art` | Draws the clay pictures of the town again, after a change in `tools/clay/`. Add `-- --page people` or `-- --page trouble` for the others. Without a graphics card this can take most of an hour |
 
-The browser test needs Playwright's Chromium once: `npx playwright install chromium`.
+The browser test needs Playwright's Chromium once: `npx playwright install chromium`. So does `npm run art`, except on a Mac, where
+it uses the Chrome that is installed. The variable `CHROMIUM` names another browser for both.
+
+`dist/` works in any folder of a site. Its `licences.txt` holds the licences of the font and the libraries in the build and has to stay with it.
 
 ## Read about it
 

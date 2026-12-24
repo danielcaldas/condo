@@ -123,7 +123,7 @@ test('a new player learns the job in the first building, and finds it all again 
     };
   }, SEED);
   await page.clock.install();
-  await page.goto('/');
+  await page.goto('./');
   await opened(page);
 
   await test.step('chooses the shop', async () => {

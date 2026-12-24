@@ -39,7 +39,7 @@
 .pause-sign span { font-size: 14px; }
 
 /* Computer */
-.computer { position: absolute; z-index: 1; left: 18px; bottom: 16px; display: flex; align-items: end; gap: 14px; pointer-events: none; }
+.computer { position: absolute; z-index: 2; left: 18px; bottom: 16px; display: flex; align-items: end; gap: 14px; pointer-events: none; }
 .clay-root .computer-button {
   display: grid; justify-items: center; width: 112px; padding: 8px 8px 9px; pointer-events: auto; font-weight: 600; line-height: 1.1;
   border-radius: var(--round-l); background: var(--grain) var(--ochre); box-shadow: var(--light), var(--shade), 0 5px 0 #a8722a, 0 9px 12px rgb(60 32 18 / .35);

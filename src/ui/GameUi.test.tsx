@@ -113,6 +113,14 @@ describe('windows', () => {
     expect(button('Computador')).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('leaves Escape to a field or dialog that uses it', async () => {
+    const game = renderUi();
+    const inbox = await game.open('ui.inbox.title');
+    inbox.addEventListener('keydown', (event) => event.preventDefault());
+    await game.user.keyboard('{Escape}');
+    expect(inbox).toBeVisible();
+  });
+
   it('moves the focus to the next window when what opened it is gone', async () => {
     const game = renderUi();
     const shops = await game.open('ui.shops.title');
@@ -132,6 +140,9 @@ describe('windows', () => {
     expect(level(shops)).toBeGreaterThan(level(inbox));
     act(() => within(inbox).getByRole('tab', { selected: true }).focus());
     expect(level(inbox)).toBeGreaterThan(level(shops));
+    await game.user.click(within(shops).getByRole('heading', { name: 'Lojas' }));
+    expect(level(shops)).toBeGreaterThan(level(inbox));
+    act(() => inbox.focus());
     await game.open('ui.shops.title');
     expect(shops).toHaveFocus();
     expect(level(shops)).toBeGreaterThan(level(inbox));

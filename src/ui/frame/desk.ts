@@ -22,8 +22,7 @@ export const emptyDesk: Desk = { open: [], stack: [], places: {} };
 
 /** Free for windows: the bars of the frame need the rest. */
 const EDGE = { top: 96, bottom: 122, side: 24 };
-/** How much of a window always stays within reach. */
-const REACH = 72;
+const TITLE_BAR = 70;
 const CASCADE = 36;
 
 export function deskReducer(desk: Desk, action: DeskAction): Desk {
@@ -64,8 +63,11 @@ export function startPlace(def: WindowDef, viewport: Viewport, desk: Desk): Plac
   return clampPlace(place, def, viewport);
 }
 
-/** Sideways the whole window stays in view; downwards at least its title bar does. */
+/** The title bar never goes behind the top bar or the computer, which stay in front of windows. */
 export function clampPlace(place: Place, def: Pick<WindowDef, 'width'>, viewport: Viewport): Place {
-  const within = (value: number, max: number) => Math.max(0, Math.min(value, max));
-  return { x: within(place.x, viewport.width - def.width), y: within(place.y, viewport.height - REACH) };
+  const within = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
+  return {
+    x: within(place.x, 0, viewport.width - def.width),
+    y: within(place.y, EDGE.top - 12, viewport.height - EDGE.bottom - TITLE_BAR),
+  };
 }

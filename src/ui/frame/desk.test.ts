@@ -27,8 +27,8 @@ describe('starting places', () => {
 
 it('keeps the title bar within reach', () => {
   const def = { width: 400 };
-  expect(clampPlace({ x: 9999, y: 9999 }, def, small)).toEqual({ x: 880, y: 648 });
-  expect(clampPlace({ x: -50, y: -50 }, def, small)).toEqual({ x: 0, y: 0 });
+  expect(clampPlace({ x: 9999, y: 9999 }, def, small)).toEqual({ x: 880, y: 528 });
+  expect(clampPlace({ x: -50, y: -50 }, def, small)).toEqual({ x: 0, y: 84 });
 });
 
 it('raises without changing the order of the Tab key', () => {

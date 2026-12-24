@@ -48,7 +48,7 @@ export function WindowFrame({ def, x, y, level, front, maxHeight, onRaise, onClo
       ref={box} id={id} role="dialog" aria-labelledby={`${id}-title`} tabIndex={-1}
       className={`window ${def.roof}${front ? ' front' : ''}`}
       style={{ width: def.width, maxHeight, translate: `${x}px ${y}px`, zIndex: level }}
-      onFocus={onRaise} onPointerDown={onRaise}
+      onFocus={onRaise}
     >
       <header
         className="window-roof" onPointerDown={grab} onPointerMove={drag}

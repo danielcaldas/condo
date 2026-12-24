@@ -1,6 +1,6 @@
 // The town map the game shows: the clay scene, a camera, picking and lot markers.
 //
-// Order of a frame: size, town, camera, hover, markers, drawing. Nothing is drawn when nothing changed,
+// Order of a frame: size, town, camera, hover, markers, people, drawing. Nothing is drawn when nothing changed,
 // so whatever adds movement to the map must say so by setting `stale`. See layers.ts for things that move.
 import { Container, WebGLRenderer, type Sprite } from 'pixi.js';
 import type { GameState, Id, Lot, Tile } from '../../contracts/types.ts';
@@ -12,6 +12,7 @@ import { project, type Point } from './iso.ts';
 import { createLayers, type Placed } from './layers.ts';
 import { createMarkers } from './markers.ts';
 import { createMotion, type Motion } from './motion.ts';
+import { createPeople } from './people/people.ts';
 import { buildingTarget, frontFirst, lotTarget, pickAt, type Target } from './picking.ts';
 import { comparePlans, landParts, lotParts, type SceneParts } from './scene.ts';
 import { glowOf, loadArt, type Art } from './sprites.ts';
@@ -60,6 +61,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
 
   const layers = createLayers(art);
   const markers = createMarkers(layers);
+  const people = createPeople(art, layers);
   const stage = new Container({ children: [layers.world] });
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const townChange = watchTown();
@@ -197,6 +199,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
           const lot = lots.get(building.lotId);
           return lot ? [buildingTarget(building, lot)] : [];
         });
+        people.settle(state, lots);
         retarget();
       }
 
@@ -231,6 +234,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
         markers.update(now, camera.zoom, reducedMotion.matches, hovered?.kind === 'lot' ? hovered.id : null);
         if (!reducedMotion.matches) stale = true;
       }
+      if (people.update(state, now, camera, size, reducedMotion.matches)) stale = true;
       if (!stale) return;
       stale = false;
       renderer.render(stage);
@@ -263,6 +267,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       stopListening();
       canvas.removeEventListener('webglcontextrestored', redraw);
       markers.destroy();
+      people.destroy();
       stage.destroy({ children: true });
       renderer.destroy({ removeView: true });
       art.release();

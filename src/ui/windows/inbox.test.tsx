@@ -1,10 +1,11 @@
 import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../../copy/index.ts';
 import { game as straightRoad } from '../../engine/core/fixture.ts';
 import { loseBuilding } from '../../engine/helpers.ts';
 import type { GameState } from '../../contracts/types.ts';
 import { renderUi } from '../testing/render.tsx';
+import { MOMENT } from './useStill.ts';
 
 const TODAY = 3_000;
 
@@ -55,7 +56,10 @@ it('says when there is nothing to do', async () => {
 });
 
 describe('one after another', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
   it('needs only the Enter key: the focus waits on the task and then goes to the next', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
     const { state, first, second, third } = setUp();
     const { button, user, store, tick, ids } = await open(state);
     button(first.id).focus();
@@ -68,6 +72,9 @@ describe('one after another', () => {
       await user.keyboard('{Enter}');
       tick(2);
       expect(ids()).not.toContain(task.id);
+      // This one was meant for the task that has just gone.
+      await user.keyboard('{Enter}');
+      vi.advanceTimersByTime(MOMENT);
     }
     expect(button(third.id)).toHaveFocus();
     expect(store.sent).toEqual([first, second].map(({ id }) => ({ type: 'startTask', taskId: id })));

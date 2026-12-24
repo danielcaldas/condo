@@ -1,9 +1,10 @@
 /**
- * The business module: shops, proposals and workers so far. Each file handles its own commands and
- * hooks.
+ * The business module: shops, proposals, workers, money. Each file handles
+ * its own commands and hooks.
  */
 import type { EngineModule } from '../../contracts/api.ts';
 import { refreshMarketplace } from './market.ts';
+import { payCommission, payday } from './payday.ts';
 import { proposalCommand, sendProposal, tickProposals } from './proposals.ts';
 import { shopCommand } from './shops.ts';
 import { rollAbsences, staffCommand } from './staff.ts';
@@ -14,10 +15,14 @@ export const businessModule: EngineModule = {
   command: (ctx, command) => shopCommand(ctx, command) ?? proposalCommand(ctx, command)
     ?? staffCommand(ctx, command) ?? weekendCommand(ctx, command),
   tick: (ctx) => tickProposals(ctx),
-  taskCompleted: (ctx, task) => sendProposal(ctx, task),
+  taskCompleted(ctx, task) {
+    sendProposal(ctx, task);
+    payCommission(ctx, task);
+  },
   dayStart(ctx, day) {
     rollAbsences(ctx, day);
     chargeWeekend(ctx);
     refreshMarketplace(ctx, day);
   },
+  weekEnd: payday,
 };

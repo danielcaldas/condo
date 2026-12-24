@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { catalogues, type CopyKey, format, formatMoney, nameAt, t } from './index.ts';
-import { buildingNames, districtNames, ownerNames, peopleNames } from './names.ts';
+import { buildingNames, districtNames, inBuilding, ownerNames, peopleNames, theBuilding } from './names.ts';
 
 describe('t', () => {
   it('returns the text of a key', () => {
@@ -116,5 +116,35 @@ describe('names', () => {
       vasconcelos: 'Eng.ª Vasconcelos',
       cardoso: 'Sr. Tó Cardoso',
     });
+  });
+});
+
+describe('the article of a building', () => {
+  it.each([
+    ['Edifício Aurora', 'o', 'no'], ['Prédio da Ladeira 6', 'o', 'no'], ['Pátio das Buganvílias', 'o', 'no'], ['Solar do Marquês', 'o', 'no'],
+    ['Torre do Sol 2', 'a', 'na'], ['Vila Amélia', 'a', 'na'], ['Quinta das Laranjeiras', 'a', 'na'], ['Mansão do Galo', 'a', 'na'],
+    ['Residências da Ribeira', 'as', 'nas'],
+  ])('goes with %s', (name, article, place) => {
+    expect(theBuilding(name)).toBe(`${article} ${name}`);
+    expect(inBuilding(name)).toBe(`${place} ${name}`);
+  });
+
+  it('is known for every kind of building there is', () => {
+    const kinds = new Set(buildingNames.map((name) => name.split(' ')[0]));
+    expect([...kinds].sort()).toEqual(['Edifício', 'Mansão', 'Prédio', 'Pátio', 'Quinta', 'Residências', 'Solar', 'Torre', 'Vila']);
+  });
+});
+
+describe('sentences', () => {
+  // What is filled in can be one of many, so none may depend on being the right one.
+  const needsArticle = /(?<!\p{L})(o|a|os|as|do|da|no|na|em|ao|aos|à|de|um|uma|num|numa|pelo|pela|pelos|pelas|prédio) \{(building|district|client|name|who|task|issue)\}/iu;
+  // These two bring their article, and {in} its preposition too.
+  const hasArticle = /(?<!\p{L})(o|a|do|da|no|na|em|de|por) \{(the|in)\}/iu;
+  it('put no name after a word that needs an article, nor a second article', () => {
+    expect('Abrir uma loja em {district}?').toMatch(needsArticle);
+    expect('Carrega em {in}.').toMatch(hasArticle);
+    const wrong = Object.values(catalogues).flatMap((texts) => Object.entries(texts))
+      .filter(([, text]) => needsArticle.test(text) || hasArticle.test(text));
+    expect(wrong).toEqual([]);
   });
 });

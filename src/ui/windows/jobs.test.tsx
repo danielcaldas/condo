@@ -1,10 +1,10 @@
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Candidate } from '../../contracts/types.ts';
+import type { Candidate, Task } from '../../contracts/types.ts';
 import { ui } from '../../copy/pt-PT/ui.ts';
 import { type CopyKey, type CopyParams, t } from '../../copy/index.ts';
 import { peopleNames } from '../../copy/names.ts';
-import { makeWorker } from '../../testing/make.ts';
+import { makeTask, makeWorker } from '../../testing/make.ts';
 import { renderUi } from '../testing/render.tsx';
 
 // Only the clock that tells a double click from two decisions; `later` moves it.
@@ -220,4 +220,55 @@ it('leads to the new person, not to an older one with the same name', async () =
   await game.user.click(within(card).getByRole('button'));
   // 60 + 30 euros a week; the older one earns 150.
   expect(screen.getByRole('dialog', { name: t('ui.workers.title') })).toHaveTextContent(text('ui.workers.wage', { amount: '90,00 €' }));
+});
+
+describe('what the player needs to know to choose', () => {
+  it('is what the weekends of a tireless person cost on top of the wage', async () => {
+    const game = renderUi({ start: 'busy' });
+    const show = (trait: Candidate['trait']) => game.change((state) => {
+      state.candidates = [{ ...state.candidates[0]!, id: `one-${trait}`, trait, stars: { office: 0, cleaning: 1, maintenance: 1 } }];
+    });
+    show('relentless');
+    const window = await game.open('ui.jobs.title');
+    // 60 + 2 x 30 a week is 24 for each of five days, and two more at the same price.
+    expect(window).toHaveTextContent(text('ui.jobs.weekendPay', { amount: '48,00 \u20ac' }));
+    // Nobody else works at the weekend unless told to.
+    for (const trait of ['quick', 'careful', null] as const) {
+      show(trait);
+      expect(window).toHaveTextContent(t('ui.jobs.perWeek'));
+      expect(window).not.toHaveTextContent(/e dom\./);
+    }
+  });
+
+  it('is what the week brings, to hold the wages against', async () => {
+    const game = renderUi({ start: 'busy' });
+    game.change((state) => {
+      state.workers = [];
+      state.shops = state.shops.slice(0, 1);
+      state.buildings = state.buildings.slice(0, 2);
+      for (const building of state.buildings) building.weeklyFeeCents = 11_500;
+      Object.assign(state, { weekCommissionCents: 0, overtimeCents: 0 });
+    });
+    // Two fees of 115 less 50 of rent.
+    expect(await game.open('ui.jobs.title')).toHaveTextContent(text('ui.jobs.profit', { amount: '180,00 \u20ac' }));
+  });
+
+  it('is where the work piles up, not counting what somebody has or what waits for something else', async () => {
+    const game = renderUi({ start: 'busy' });
+    game.change((state) => {
+      const one = (id: string, more: Partial<Task>) => makeTask({ id, kind: 'issue', department: 'maintenance', ...more });
+      state.tasks = [
+        one('a', {}), one('b', {}), one('c', { blockedBy: 'a' }), one('d', { assignee: 'somebody' }),
+        one('e', { kind: 'email', department: 'office' }), one('f', { kind: 'meeting', department: null }),
+      ];
+    });
+    expect(await game.open('ui.jobs.title')).toHaveTextContent(t('ui.jobs.waiting', { office: 1, cleaning: 0, maintenance: 2 }));
+  });
+
+  it.each([[4, false], [5, true], [6, true], [7, false]])('is that most people are off at the weekend: day %i', async (day, shown) => {
+    const game = renderUi({ start: 'busy' });
+    game.change((state) => { state.tick = day * 300; });
+    const window = await game.open('ui.jobs.title');
+    expect(window.textContent!.includes(t('ui.jobs.weekend'))).toBe(shown);
+  });
 });

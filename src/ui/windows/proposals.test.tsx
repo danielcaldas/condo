@@ -470,6 +470,35 @@ describe('preparing', () => {
     expect(card()).toHaveTextContent(t('ui.proposals.canChange'));
   });
 
+  it('says how long it takes, and warns when that is too long', async () => {
+    const { game, card } = await withRequest();
+    game.change((state) => {
+      // At the door of the shop, with 20 seconds of work.
+      state.player.pos = { ...lotById(state, state.shops[0]!.lotId).access };
+      Object.assign(state.tasks[0]!, { place: 'shop', department: 'office', baseSeconds: 20, dueTick: state.tick + 200 });
+      state.proposals[0]!.expiresTick = state.tick + 200;
+    });
+    const times = `${t('ui.task.atShop')}, trabalho 20 s`;
+    expect(card()).toHaveTextContent(`${times}. ${t('ui.proposals.canChange')}`);
+    expect(within(card()).getByText('Prazo: 20 s')).toHaveClass('warning');
+    game.change((state) => { state.tasks[0]!.dueTick -= 1; });
+    expect(within(card()).getByText(t('ui.proposals.tooLate', { times }))).toHaveClass('proposals-error');
+    // Somebody is on it: how long it would take the player no longer matters.
+    game.change((state) => { state.tasks[0]!.assignee = 'player'; });
+    expect(card()).not.toHaveTextContent(times);
+  });
+
+  it('counts the way to the shop too', async () => {
+    const { game, card } = await withRequest();
+    game.change((state) => {
+      const door = lotById(state, state.shops[0]!.lotId).access;
+      // Four road tiles away, however the roads go: a second and more.
+      state.player.pos = state.town.districts[0]!.roads.find(({ x, y }) => Math.abs(x - door.x) + Math.abs(y - door.y) === 4)!;
+      Object.assign(state.tasks[0]!, { place: 'shop', department: 'office', baseSeconds: 20, dueTick: state.tick + 205 });
+    });
+    expect(card()).toHaveTextContent(/Loja a \d+ s, trabalho 20 s: j. n.o chegas a tempo/);
+  });
+
   it('names the worker on it, on the way and then at work', async () => {
     const { game, card } = await withRequest();
     game.change((state) => {

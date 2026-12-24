@@ -1,3 +1,4 @@
+import { type Ref, useLayoutEffect, useRef } from 'react';
 import { ANGER } from '../../config/balance.ts';
 import type { AngerEntry, Building, GameState, Id, IssueType, Task } from '../../contracts/types.ts';
 import { type CopyKey, formatMoney, t } from '../../copy/index.ts';
@@ -63,13 +64,13 @@ const featuresText = ({ features }: Building): string => (features.length
   : t('ui.building.plain'));
 
 /** Always as high, whatever happens to the building: the tasks below must not move. */
-function Hero({ state, building, tasks }: { state: GameState; building: Building; tasks: readonly Task[] }) {
+function Hero({ state, building, tasks, top }: { state: GameState; building: Building; tasks: readonly Task[]; top: Ref<HTMLDivElement> }) {
   const { focusOn } = useGameAccess();
   const lot = lotById(state, building.lotId);
   const outages = tasks.flatMap(({ issue }) => (issue && OUTAGES[issue]) ?? []);
   const called = tasks.some(({ kind }) => kind === 'meeting');
   return (
-    <div className="hero">
+    <div ref={top} className="hero">
       <BuildingPicture id={building.id} size={building.size} front={frontOf(lot)} width={104} height={122} />
       <div className="facts">
         <div className="contract">
@@ -94,13 +95,19 @@ function Content() {
   const state = useGame();
   const { selectedBuildingId } = useGameAccess();
   const building = state.buildings.find(({ id }) => id === selectedBuildingId);
+  const top = useRef<HTMLDivElement>(null);
+  // The window stays when another building takes its place, and what cannot wait is at the top.
+  useLayoutEffect(() => {
+    const body = top.current?.closest('.window-body');
+    if (body) body.scrollTop = 0;
+  }, [selectedBuildingId]);
   if (!building) return null;
 
   const tasks = urgency(state)(state.tasks.filter((task) => task.buildingId === building.id));
   const todo = tasks.filter((task) => !isHanded(state, task));
   return (
     <>
-      <Hero state={state} building={building} tasks={tasks} />
+      <Hero state={state} building={building} tasks={tasks} top={top} />
       <TaskBoard
         key={building.id} state={state} todo={todo} handed={tasks.filter((task) => !todo.includes(task))}
         empty={<EmptyState icon="buildings" title={t('ui.building.quiet')}>{t('ui.building.quietDetail')}</EmptyState>}

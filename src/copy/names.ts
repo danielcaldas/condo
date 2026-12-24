@@ -11,6 +11,14 @@ export const buildingNames: readonly string[] = [
   'Vila Esperança', 'Vila Amélia', 'Solar do Marquês', 'Quinta das Laranjeiras', 'Mansão do Galo',
 ];
 
+/** What the first word of a building's name takes before it. The others take "o". */
+const ARTICLES: Readonly<Record<string, string>> = { Torre: 'a', Vila: 'a', Quinta: 'a', Mansão: 'a', Residências: 'as' };
+
+/** "o Edifício Aurora", "as Residências do Parque 2". */
+export const theBuilding = (name: string): string => `${ARTICLES[name.split(' ')[0]!] ?? 'o'} ${name}`;
+/** "no Edifício Aurora", "nas Residências do Parque 2". */
+export const inBuilding = (name: string): string => `n${theBuilding(name)}`;
+
 /** Workers and clients. */
 export const peopleNames: readonly string[] = [
   'Ana Ribeiro', 'Rui Fonte', 'Marta Lopes', 'João Pires', 'Inês Carvalho', 'Tiago Matos', 'Sofia Nunes',

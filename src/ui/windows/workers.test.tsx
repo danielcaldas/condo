@@ -483,10 +483,10 @@ describe('specialties', () => {
     const { button, user, store, tick } = await withPerson(skilled);
     await user.click(button(name('water')));
     let dialog = screen.getByRole('alertdialog', {
-      name: t('ui.workers.specialtyAsk', { name: peopleNames[0]!, specialty: t('ui.workers.specialty.water') }),
+      name: t('ui.workers.specialtyAsk', { name: peopleNames[0]!, specialty: t('ui.workers.specialty.water').toLowerCase() }),
     });
     expect(dialog).toHaveTextContent(text('ui.workers.specialtyAskForever', { price: '600,00 €' }));
-    const issues = (['leakingPipe', 'waterFailure', 'pumpFailure'] as const).map((issue) => t(`ui.issue.${issue}`)).join(', ');
+    const issues = (['leakingPipe', 'waterFailure', 'pumpFailure'] as const).map((issue) => t(`ui.issue.${issue}`).toLowerCase()).join(', ');
     expect(dialog).toHaveTextContent(t('ui.workers.specialtyAskGives', { time: '30%', chance: '2%', issues }));
     await user.keyboard('{Enter}');
     expect(screen.queryByRole('alertdialog')).toBeNull();

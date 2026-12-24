@@ -2,7 +2,7 @@
 import { act, screen, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { t } from '../../copy/index.ts';
-import { buildingNames } from '../../copy/names.ts';
+import { buildingNames, theBuilding } from '../../copy/names.ts';
 import { game as straightRoad } from '../../engine/core/fixture.ts';
 import { renderUi } from '../testing/render.tsx';
 
@@ -49,13 +49,60 @@ it('follows the player there and through the work', () => {
   expect(status()).toHaveTextContent(t('ui.player.idle'));
 });
 
+it('says what was just done, for four seconds of game time', () => {
+  const { begin, tick, store, change } = setUp();
+  begin();
+  // 24 ticks there and 180 of work, one of them already gone.
+  tick(202);
+  expect(status()).not.toHaveTextContent('Resolvido');
+  tick(1);
+  expect(store.getState().player.job).toBeNull();
+  expect(status()).toHaveTextContent('Resolvido: cano a pingar');
+  expect(status()).toHaveTextContent(t('ui.player.idle'));
+  tick(39);
+  expect(status()).toHaveTextContent('Resolvido');
+  change((state) => { state.paused = true; });
+  tick(50);
+  expect(status()).toHaveTextContent('Resolvido');
+  change((state) => { state.paused = false; });
+  tick(1);
+  expect(status().textContent).toBe(t('ui.player.idle'));
+});
+
+it.each([['bill', 'Feito: pagar conta'], ['proposal', t('ui.player.proposalSent')]] as const)('has its own words for each kind of work: %s', (kind, words) => {
+  const { task, store, tick } = setUp();
+  store.send({ type: 'startTask', taskId: task(kind, 1, kind === 'bill' ? { place: 'mid' } : {}).id });
+  tick(41);
+  expect(status()).toHaveTextContent(words);
+});
+
+it('takes no credit for what a worker did, nor for what the player dropped', () => {
+  const { begin, tick, store, emit, leak } = setUp();
+  begin();
+  store.send({ type: 'abandonTask' });
+  tick();
+  emit({ type: 'taskCompleted', taskId: leak.id, kind: 'issue', buildingId: leak.buildingId, actorId: 'worker-1' });
+  expect(leak.assignee).toBeNull();
+  expect(status().textContent).toBe(t('ui.player.idle'));
+});
+
+it('leaves a meeting to its own screen', () => {
+  const { begin, tick, store, emit, leak } = setUp();
+  begin();
+  // Free again, so that the corner has room to say it.
+  store.send({ type: 'abandonTask' });
+  tick();
+  emit({ type: 'taskCompleted', taskId: leak.id, kind: 'meeting', buildingId: leak.buildingId, actorId: 'player' });
+  expect(status().textContent).toBe(t('ui.player.idle'));
+});
+
 it('says that paperwork is done at the shop', () => {
   const { state, task, store, tick } = setUp();
   const email = task('email', 4, { place: 'mid' });
   store.send({ type: 'startTask', taskId: email.id });
   tick();
   expect(state.player.job?.phase).toBe('work');
-  expect(status()).toHaveTextContent(`Na loja, para ${buildingNames[0]!}`);
+  expect(status()).toHaveTextContent(`Na loja, para o ${buildingNames[0]!}`);
 });
 
 it('stops the player by keyboard, and keeps the focus there', async () => {
@@ -78,4 +125,13 @@ it('is not there before the first shop, and cannot be used in a meeting', () => 
   expect(status().closest('[inert]')).not.toBeNull();
   change((state) => { state.meeting = null; state.phase = 'choosingShop'; });
   expect(screen.queryByRole('region', { name: t('ui.player') })).toBeNull();
+});
+
+it('says for whom a proposal is', () => {
+  const { state, task, store, tick } = setUp();
+  const lines = { management: 0, cleaning: 0, maintenance: 0, others: 0 };
+  state.proposals = [{ id: 'p', clientNameIndex: 1, lotId: 'mid', size: 'S', features: [], suggested: lines, lines, status: 'open', expiresTick: 9_000, answerTick: null }];
+  store.send({ type: 'startTask', taskId: task('proposal', 10, { proposalId: 'p' }).id });
+  tick();
+  expect(status()).toHaveTextContent('Na loja, cliente: Rui Fonte');
 });

@@ -69,7 +69,7 @@ const progressOf = ({ elapsedTicks, totalTicks }: NonNullable<Actor['job']>): nu
   Math.floor(100 * elapsedTicks / totalTicks / PROGRESS_STEP) * PROGRESS_STEP;
 
 /** In seconds when it is close enough to count them. */
-function countdown(dueTick: number, tick: number, close: boolean): { due: string; tone: Tone } {
+export function countdown(dueTick: number, tick: number, close: boolean): { due: string; tone: Tone } {
   const left = dueTick - tick;
   const counted = close || left <= days(1);
   return {
@@ -87,7 +87,7 @@ function cutText(state: GameState, { id, kind, utility, dueTick }: Task): string
 }
 
 /** Where it is done, how far that is for the player, and how long it takes there. */
-function timesText(task: Task, travel: number, tick: number): string {
+export function timesText(task: Task, travel: number, tick: number): string {
   const { kind, place, dueTick } = task;
   if (kind === 'meeting' && tick + travel > dueTick) return t('ui.task.tooFar', { travel: inSeconds(travel) });
   const where = travel

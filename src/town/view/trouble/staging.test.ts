@@ -21,7 +21,7 @@ const SIGNS_OF: Record<IssueType, string[]> = {
   elevatorCrash: ['crash', 'shaft'], fire: ['fire', 'blaze', 'puff'],
 };
 const ISSUES = Object.keys(SIGNS_OF) as IssueType[];
-/** Small buildings have no lift, pump or alarm. */
+/** Small buildings have no lift, pump or alarm to break. */
 const POSSIBLE: Record<Size, IssueType[]> = {
   S: ['brokenGlass', 'stuckDoor', 'deadLight', 'leakingPipe', 'powerFailure', 'waterFailure', 'fire'], M: ISSUES, L: ISSUES,
 };
@@ -88,6 +88,22 @@ describe('staging', () => {
         const onWall = props.filter(({ poses: [name] }) => /-(l|r)(-1)?$/.test(name!) && !/pull|dark/.test(name!));
         const places = onWall.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`);
         expect(new Set(places).size).toBe(places.length);
+      }
+    }
+  });
+
+  it('hangs nothing over the front door, nor over the open shaft of a lift', () => {
+    const doorName = { S: 'S-dark', M: 'M-dark', L: 'L-dark' } as const;
+    // A floor is 0.34 tiles high.
+    const storey = -project(0, 0, 0.34).y;
+    for (let i = 0; i < 40; i += 1) {
+      for (const size of SIZES) {
+        const { props } = stage(['deadLight', ...(size === 'S' ? [] : ['stuckElevator', 'elevatorCrash'] as const)], { anger: 100 }, `h${i}`, size, FACES[i % 2]);
+        const others = props.filter(({ poses: [name] }) => !/^(crash|crowd)/.test(name!));
+        for (const { x, y } of others.filter(({ poses: [name] }) => name!.startsWith(doorName[size]) || /^(lift|shaft)/.test(name!))) {
+          const above = others.filter((other) => Math.abs(other.x - x) < 1 && other.y < y - 1 && other.y > y - storey * 1.5);
+          expect(above).toEqual([]);
+        }
       }
     }
   });

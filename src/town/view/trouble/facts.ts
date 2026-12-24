@@ -48,10 +48,9 @@ function problemOf(task: Task, tick: number, cuts: ReadonlySet<Id>): Problem | n
   return { shape: 'late', icon: kind, late, dueTick };
 }
 
-const isWorse = (a: Problem, b: Problem): boolean => {
-  const difference = rankOf(a.shape) - rankOf(b.shape) || Number(a.late) - Number(b.late);
-  return difference === 0 ? a.dueTick < b.dueTick : difference > 0;
-};
+/** Between equals the one due first, so what is late comes before what is not. */
+const isWorse = (a: Problem, b: Problem): boolean =>
+  (rankOf(a.shape) - rankOf(b.shape) || b.dueTick - a.dueTick) > 0;
 
 /** The buildings with something to show. The rest are left out. */
 export function troubleIn({ tasks, buildings, tick }: Pick<GameState, 'tasks' | 'buildings' | 'tick'>): Map<Id, Trouble> {

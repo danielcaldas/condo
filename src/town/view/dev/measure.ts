@@ -29,7 +29,7 @@ try {
   await page.goto(`http://localhost:${address.port}/src/town/view/dev/speed.html`);
   await page.waitForFunction(() => 'speed' in window, undefined, { timeout: 60_000 });
   const start = await page.evaluate(() => window.speed.start);
-  console.log(`Art and WebGL ready in ${start.load.toFixed(0)} ms, whole town built and drawn in ${start.firstPicture.toFixed(0)} ms\n`);
+  console.log(`Art and WebGL ready in ${start.load.toFixed(0)} ms, first picture in ${start.firstPicture.toFixed(0)} ms\n`);
   console.log('| Zoom | Camera moves | Script ms: median | p95 | max | Draw calls | Frame ms |\n|---|---|---|---|---|---|---|');
   for (const place of ['town', 'district', 'street'] satisfies Place[]) {
     for (const moving of [false, true]) {

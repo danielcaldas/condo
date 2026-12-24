@@ -126,7 +126,7 @@ describe('trouble on the map', () => {
     game.frame();
     const before = game.sites.get('b0')!.thing;
     const after = new Container(project(40.5, 0.5));
-    game.sites.set('b0', { thing: after, front: 'r' });
+    game.sites.set('b0', { thing: after, front: 'l' });
     game.frame({ fresh: true });
     expect(after.tint).not.toBe(0xffffff);
     const far = after.x - before.x;
@@ -144,10 +144,15 @@ describe('trouble on the map', () => {
     game.settle();
     expect(thing.tint).toBeLessThan(0x808090);
     expect(game.sites.get('b1')!.thing.tint).toBe(0xffffff);
-    game.state.tasks = [];
+    // Something else may still be wrong.
+    game.issue('fire');
+    game.state.tasks.shift();
     game.settle();
     expect(thing.tint).toBe(0xffffff);
-    game.issue('fire');
+    game.issue('powerFailure');
+    game.settle();
+    expect(thing.tint).not.toBe(0xffffff);
+    game.state.tasks = [];
     game.settle();
     expect(thing.tint).toBe(0xffffff);
   });
@@ -203,15 +208,18 @@ describe('trouble on the map', () => {
     expect(drawn).toBeLessThanOrEqual(13);
   });
 
-  it('stands still in a pause and goes on where it was', () => {
+  it.each([
+    ['a pause', { paused: true }, { paused: false }],
+    ['a meeting', { meeting: {} as GameState['meeting'] }, { meeting: null }],
+  ])('stands still during %s and goes on after', (_, stop, go) => {
     const game = open();
     game.issue('fire');
     game.settle();
-    game.state.paused = true;
+    Object.assign(game.state, stop);
     game.settle();
     const held = picture(game);
     for (let i = 0; i < 100; i += 1) expect(game.frame()).toBe(false);
-    game.state.paused = false;
+    Object.assign(game.state, go);
     game.settle();
     expect(picture(game)).not.toEqual(held);
   });
@@ -232,7 +240,8 @@ describe('trouble on the map', () => {
     expect(picture(game)).toEqual(held);
     expect(things(game.names())).toEqual(moving);
     // The smoke is a whole plume, not one lump at the roof.
-    expect(new Set(game.images().filter(({ name }) => name.startsWith('puff')).map(({ sprite }) => sprite.y)).size).toBeGreaterThan(5);
+    const smoke = game.images().filter(({ name }) => name.startsWith('puff')).map(({ sprite }) => sprite.y);
+    expect(Math.max(...smoke) - Math.min(...smoke)).toBeGreaterThan(150);
     game.reduce(false);
     game.settle();
     expect(picture(game)).not.toEqual(held);
@@ -312,6 +321,47 @@ describe('signs', () => {
     game.state.tasks = [];
     game.settle();
     expect(game.map.signAt({ x, y: y - 30 / STREET }, STREET)).toBeNull();
+  });
+
+  it('answer to the pointer as they are drawn: the worse one where two meet, and not one that is hidden', () => {
+    const game = town(2);
+    game.issue('deadLight', 'b0');
+    game.issue('fire', 'b1');
+    game.reduce(true);
+    game.settle();
+    const root = (name: string): Container => game.images().find((image) => image.name === name)!.sprite.parent!.parent!;
+    const bad = root('sign-fire');
+    const y = bad.y - 30 / STREET;
+    /** Moves the building of the lesser sign, so that this is so many view pixels to the right of the worse one. */
+    const beside = (pixels: number): void => {
+      game.sites.set('b0', { thing: new Container(), front: 'l' });
+      game.settle({ fresh: true, zoom: 1 });
+      const lesser = root('sign-deadLight');
+      game.sites.set('b0', { thing: new Container({ x: bad.x + pixels / STREET, y: bad.y - lesser.y }), front: 'l' });
+      game.settle({ fresh: true });
+    };
+    beside(38);
+    expect(game.names()).toEqual(expect.arrayContaining(['sign-deadLight', 'sign-fire']));
+    expect(game.map.signAt({ x: bad.x + 18 / STREET, y }, STREET)).toBe('b1');
+    expect(game.map.signAt({ x: bad.x + 20 / STREET, y }, STREET)).toBe('b1');
+    expect(game.map.signAt({ x: bad.x + 40 / STREET, y }, STREET)).toBe('b0');
+    beside(10);
+    expect(game.names()).not.toContain('sign-deadLight');
+    expect(game.map.signAt({ x: bad.x + 17 / STREET, y: bad.y - 3 / STREET }, STREET)).toBeNull();
+  });
+
+  it('make way for a worse one as the camera moves away, and come back', () => {
+    const game = town(2);
+    game.issue('deadLight', 'b0');
+    game.issue('fire', 'b1');
+    const whole = (zoom: number): string[] => {
+      game.settle({ zoom });
+      return game.names().filter((name) => name.startsWith('sign'));
+    };
+    // Ten tiles are 1,280 world pixels across: 1,280 at zoom 1, but 19 at .015.
+    expect(whole(1)).toEqual(['sign-deadLight', 'sign-fire']);
+    expect(whole(0.015)).toEqual(['sign-fire']);
+    expect(whole(1)).toEqual(['sign-deadLight', 'sign-fire']);
   });
 
   it('hop when they cannot wait, and only then', () => {

@@ -67,13 +67,20 @@ describe('construction', () => {
     expect(standing).toContain('290');
   });
 
-  it('includes what reaches into the view from outside, such as a tree below it', () => {
-    const { land, standing } = yard();
-    land.plan(new Map([part('tree', 0), ...Array.from({ length: 9 }, (_, i) => part(`far${i}`, 200 + i))]));
+  it('counts what reaches into the view from any side, such as a tree below it', () => {
     const { x, y } = project(0, 0);
-    time += 0;
-    land.work({ left: x - 100, right: x + 100, top: y - 700, bottom: y - 250 });
-    expect(standing[0]).toBe('tree');
+    const views: Box[] = [
+      { left: x - 100, right: x + 100, top: y - 700, bottom: y - 250 }, { left: x - 100, right: x + 100, top: y + 500, bottom: y + 900 },
+      { left: x + 500, right: x + 900, top: y - 100, bottom: y + 100 }, { left: x - 900, right: x - 500, top: y - 100, bottom: y + 100 },
+    ];
+    for (const view of views) {
+      const { land, standing } = yard();
+      // It would come first in the spare time, and leave nothing of that for the tree.
+      const slow: ScenePart = { signature: '', tile: { x: 0, y: 0 }, build: () => { time += 50; return { name: 'slow' } as never; } };
+      land.plan(new Map([part('tree', 0), ['slow', slow]]));
+      land.work(view);
+      expect(standing.toSorted()).toEqual(['slow', 'tree']);
+    }
   });
 
   it('builds a changed part again, keeps the others, and drops what is gone, built or not', () => {

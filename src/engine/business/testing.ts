@@ -78,11 +78,23 @@ export function manage(state: GameState, count: number, keep: Id[] = []): void {
   }
 }
 
-/** Runs the clock until a request arrives, and returns it with the events of that tick. */
+/**
+ * Call it before each tick of a long run that is not about time passing: the clock goes round inside
+ * its day, so that nothing a new day brings (payday, a new district) changes the company.
+ */
+export function stayInDay(state: GameState): void {
+  if ((state.tick + 1) % 300 === 0) state.tick -= 299;
+}
+
+/**
+ * Runs the clock, inside its day, until a request arrives, and returns it with the events of that
+ * tick.
+ */
 export function nextRequest({ state, send }: ReturnType<typeof newCompany>): {
   proposal: Proposal; events: GameEvent[];
 } {
   for (let i = 0; i < 60_000; i += 1) {
+    stayInDay(state);
     const events = send();
     const found = events.find((event) => event.type === 'proposalRequested');
     if (found) return { proposal: state.proposals.find(({ id }) => id === found.proposalId)!, events };

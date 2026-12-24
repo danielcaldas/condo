@@ -180,3 +180,10 @@ u6-desk (new: notices covered window buttons, windows hid each other), i2-tutori
 Ruling (u2): the hold on rows ends after 4 s at rest or when nothing in view can be clicked; clicks within 400 ms of a row change are ignored — cost: constants.
 Ruling (m3): scooters before the vehicle upgrade, then cars, then vans; the map runs about 0.1 s behind the engine; a building shows at most two workers and two cars, a shop four idle workers; paperwork, absent and off-duty staff are hidden, the player always shows; traffic stops with pause and is hidden with reduced motion; a pin at the edge points to an off-screen player — cost: constants or pictures.
 Known, minor: passers-by walk through people at doors; a very short trip between two frames may leave a car at the old door.
+u6-desk: complete (..082f6b1, Sonnet review + re-check), merged 66cbe15. i2-tutorial (7.3, 7.4): complete (..f792111, Sonnet review + re-check), merged ff9c38e; main 2,215 tests and the browser test pass.
+Ruling (u6): notices have a reserved row above the computer; windows open where they hide least — cost: windows 38 px shorter at 1280x720.
+Ruling (i2): the tutorial has its own storage key; severe issues and meetings jump its order; a worker's task counts; a sale ends it; saves that already know the job get none — cost: copy and conditions.
+Ruling (i2): Dona Amélia is the guide; quiet cards fold after 8 s; a red house pin shows the first building while choosing the shop — cost: small.
+Contract change: TownView gains `Box`, `frame` and `boxOf` (framing lots, pointing at things) — contracts doc to be updated in the tidy pass.
+i3 tuning (7.6): done with numbers alone, five conditions pass on 3 x 200 seeds (d0e56db); opening pace being measured before the review. m4-trouble (5.4, 5.6): review FIX FIRST (ground drawing order, test gaps).
+i4-play (7.7): first playtest and PT-PT read-through starts on main.

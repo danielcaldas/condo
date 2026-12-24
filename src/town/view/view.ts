@@ -4,9 +4,9 @@
 // so whatever adds movement to the map must say so by setting `stale`. See layers.ts for things that move.
 import { Container, WebGLRenderer, type Sprite } from 'pixi.js';
 import type { GameState, Id, Lot, Tile } from '../../contracts/types.ts';
-import type { CreateTownView, TownView, TownViewOptions } from '../../contracts/view.ts';
+import type { Box, CreateTownView, TownView, TownViewOptions } from '../../contracts/view.ts';
 import { t } from '../../copy/index.ts';
-import { cameraLimits, STREET_ZOOM, toWorld, visibleBox, type Camera } from './camera.ts';
+import { cameraLimits, cameraShowing, roomIn, STREET_ZOOM, toView, toWorld, visibleBox, type Camera } from './camera.ts';
 import { createConstruction } from './construction.ts';
 import { listenToMap } from './input.ts';
 import { project, type Point } from './iso.ts';
@@ -88,11 +88,15 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   let buildingTargets: Target[] = [];
   let targets: Target[] = [];
   let highlighted: Id[] = [];
+  /** Over the roof of the first building, while the shop for it is chosen. */
+  let home: Point | null = null;
 
   let motion: Motion | null = null;
   let stopListening = (): void => {};
   /** Asked for since the last frame. It waits for the next one, which may bring the town it is in. */
-  let asked: Tile | null = null;
+  let asked: { tiles: readonly Tile[]; room: Box | null } | null = null;
+  /** Where places were framed. Until the player moves on, only this part has to stay within the town. */
+  let room: Box | null = null;
 
   /** Somebody walked or drove since the last picture, and when that may be drawn from far away, in seconds. */
   let crowdMoved = false;
@@ -155,6 +159,15 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
     canvas.style.cursor = under ? 'pointer' : 'grab';
   };
 
+  /** Back to the usual limits as soon as that moves nothing. */
+  const forgetRoom = (state: GameState, { camera }: Motion): void => {
+    const usual = cameraLimits(size, pixelRatio, state.town.districts);
+    const { x, y, zoom } = usual.settle(camera);
+    if (Math.abs(x - camera.x) + Math.abs(y - camera.y) > 1e-6 || zoom !== camera.zoom) return;
+    room = null;
+    motion!.setLimits(usual);
+  };
+
   /** Close on the street of the first building. */
   const firstCamera = (state: GameState): Camera => {
     const home = lots.get(state.buildings[0]?.lotId ?? '') ?? [...lots.values()][0];
@@ -162,7 +175,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   };
 
   const start = (state: GameState): Motion => {
-    const made = createMotion(firstCamera(state), cameraLimits(size, pixelRatio, state.town.districts));
+    const made = createMotion(firstCamera(state), cameraLimits(size, pixelRatio, state.town.districts, room ?? undefined));
     stopListening = listenToMap(canvas, made, {
       click(point) {
         const target = pick(point);
@@ -204,18 +217,27 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
           const lot = lots.get(building.lotId);
           return lot ? [buildingTarget(building, lot)] : [];
         });
+        home = (state.phase === 'choosingShop' && buildingTargets[0]?.outline[0]) || null;
+        markers.showHome(home);
         people.settle(state, lots);
         retarget();
       }
 
-      if (motion && (newSize || change.land)) motion.setLimits(cameraLimits(size, pixelRatio, state.town.districts));
+      if (asked?.room) room = asked.room;
+      if (motion && (newSize || change.land || asked?.room)) {
+        motion.setLimits(cameraLimits(size, pixelRatio, state.town.districts, room ?? undefined));
+      }
       motion ??= start(state);
       motion.setStill(reducedMotion.matches);
+      const places = asked?.tiles.map(middleOf) ?? [];
+      const framed = asked?.room ? cameraShowing(home ? [...places, home] : places, size, asked.room) : null;
       // A new town, also that of a new company, is shown at once: there is nothing to glide over.
-      if (change.town) motion.jump(asked ? { ...middleOf(asked), zoom: STREET_ZOOM } : firstCamera(state));
-      else if (asked) motion.focus(middleOf(asked));
+      if (change.town) motion.jump(framed ?? (places[0] ? { ...places[0], zoom: STREET_ZOOM } : firstCamera(state)));
+      else if (framed) motion.show(framed);
+      else if (places[0]) motion.focus(places[0]);
       asked = null;
       const moved = motion.step(passed);
+      if (room && !moved) forgetRoom(state, motion);
       const { camera } = motion;
       const view = visibleBox(camera, size);
       const grew = land.work(view);
@@ -237,10 +259,8 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       if (trouble.update(now, camera.zoom, view, reducedMotion.matches)) stale = true;
 
       if (canvas.style.cursor !== 'grabbing') watchPointer();
-      if (markers.any) {
-        markers.update(now, camera.zoom, reducedMotion.matches, hovered?.kind === 'lot' ? hovered.id : null);
-        if (!reducedMotion.matches) stale = true;
-      }
+      markers.update(now, camera.zoom, reducedMotion.matches, hovered?.kind === 'lot' ? hovered.id : null);
+      if (markers.any && !reducedMotion.matches) stale = true;
       if (people.update(state, now, camera, size, reducedMotion.matches)) crowdMoved = true;
       if (!stale && !(crowdMoved && (camera.zoom >= FAR.zoom || now >= crowdDue))) return;
       stale = false;
@@ -251,12 +271,23 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
     highlightLots(ids) {
       if (destroyed) return;
       const wanted = [...new Set(ids)];
-      if (wanted.length === highlighted.length && wanted.every((id) => highlighted.includes(id))) return;
+      if (wanted.length === highlighted.length && wanted.every((id, i) => highlighted[i] === id)) return;
       highlighted = wanted;
       retarget();
     },
     focusOn(tile) {
-      asked = tile;
+      asked = { tiles: [tile], room: null };
+    },
+    frame(tiles, free) {
+      if (tiles.length > 0) asked = { tiles, room: roomIn(free) };
+    },
+    boxOf(buildingId) {
+      const outline = motion && buildingTargets.find(({ id }) => id === buildingId)?.outline;
+      if (!outline) return null;
+      const { camera } = motion!;
+      const points = outline.map((point) => toView(camera, size, point));
+      const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
+      return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
     },
     destroy() {
       if (destroyed) return;

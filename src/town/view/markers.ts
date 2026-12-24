@@ -1,9 +1,10 @@
-// The signs on lots the player may pick: a ring lying on it and a pin with a plus above it. Shape and
-// position tell them apart from the town, not colour alone.
+// The signs on lots the player may pick: a ring lying on it and a numbered pin above it. Another pin, with a
+// house on it, shows the building they are chosen for. Shape and
+// position tell them apart from the town, not colour alone. The numbers are those of the lists in the windows.
 import { Container, Sprite, Texture } from 'pixi.js';
 import type { Id, Lot } from '../../contracts/types.ts';
 import { depthAt } from './depth.ts';
-import { project, TILE_HEIGHT, TILE_WIDTH } from './iso.ts';
+import { project, TILE_HEIGHT, TILE_WIDTH, type Point } from './iso.ts';
 import type { Standing, TownLayers } from './layers.ts';
 import { PIN } from './picking.ts';
 
@@ -16,11 +17,15 @@ const PIN_DETAIL = 3;
 const [PIN_WIDTH, PIN_BOX] = [56, 76];
 const CREAM = '#fff6e3';
 const TEAL = '#2b7c80';
+/** Lightest first. */
+const CLAY = { lot: ['#5fb3b2', '#358c8f', '#236a6e'], home: ['#e58a6c', '#c4492f', '#93301e'] } as const;
 
 export interface Markers {
-  /** Marks exactly these lots. Ones already marked are left alone, so nothing starts over. */
+  /** Marks exactly these lots, numbered from 1. Ones already marked are left alone, so nothing starts over. */
   mark(lots: readonly Lot[]): void;
-  /** Whether anything is marked, and therefore moving when motion is allowed. */
+  /** Puts a pin with a house on it here, in world pixels, behind the numbers; null takes it away. It keeps still. */
+  showHome(at: Point | null): void;
+  /** Whether any lot is marked, and therefore moving when motion is allowed. */
   readonly any: boolean;
   /** `time` in seconds; `still` for reduced motion. */
   update(time: number, zoom: number, still: boolean, hovered: Id | null): void;
@@ -29,12 +34,22 @@ export interface Markers {
 
 export function createMarkers({ stand, signs }: Pick<TownLayers, 'stand' | 'signs'>): Markers {
   const ringTexture = Texture.from(drawRing());
-  const pinTexture = Texture.from(drawPin());
-  for (const { source } of [ringTexture, pinTexture]) {
-    source.autoGenerateMipmaps = true;
-    source.updateMipmaps();
-  }
+  const smooth = (texture: Texture): Texture => {
+    texture.source.autoGenerateMipmaps = true;
+    texture.source.updateMipmaps();
+    return texture;
+  };
+  smooth(ringTexture);
+  /** By number, drawn when first needed. */
+  const pinTextures: Texture[] = [];
+  let homeTexture: Texture | null = null;
+  const pinTexture = (number: number): Texture => pinTextures[number] ??= smooth(Texture.from(drawPin(number)));
   const shown = new Map<Id, { ring: Sprite; spot: Standing; trace: Sprite; pin: Container; head: Sprite }>();
+  let home: { pin: Container; head: Sprite } | null = null;
+  const makePin = (texture: Texture): { pin: Container; head: Sprite } => {
+    const head = new Sprite({ texture, anchor: { x: 0.5, y: 1 }, scale: 1 / PIN_DETAIL });
+    return { pin: new Container({ children: [head] }), head };
+  };
   const remove = (id: Id): void => {
     const marker = shown.get(id);
     if (!marker) return;
@@ -49,7 +64,7 @@ export function createMarkers({ stand, signs }: Pick<TownLayers, 'stand' | 'sign
     mark(lots) {
       const wanted = new Set(lots.map(({ id }) => id));
       for (const id of [...shown.keys()]) if (!wanted.has(id)) remove(id);
-      for (const { id, tile } of lots) {
+      for (const [i, { id, tile }] of lots.entries()) {
         const at = project(tile.x + 0.5, tile.y + 0.5);
         // Just above the empty plot, and behind whatever is in front of it.
         const depth = depthAt(tile.x + 0.5, tile.y + 0.5) + 0.001;
@@ -57,20 +72,34 @@ export function createMarkers({ stand, signs }: Pick<TownLayers, 'stand' | 'sign
         if (marker) {
           for (const part of [marker.trace, marker.pin]) part.position.copyFrom(at);
           marker.pin.zIndex = at.y;
+          marker.head.texture = pinTexture(i + 1);
           marker.spot.move(at.x, at.y, depth);
           continue;
         }
         const ring = new Sprite({ texture: ringTexture, anchor: 0.5 });
         // Shows through a tower in front, which would otherwise look marked itself.
         const trace = new Sprite({ texture: ringTexture, anchor: 0.5, alpha: 0.45, ...at, zIndex: -1e9 });
-        const head = new Sprite({ texture: pinTexture, anchor: { x: 0.5, y: 1 }, scale: 1 / PIN_DETAIL });
+        const { pin, head } = makePin(pinTexture(i + 1));
         // Pins nearer the player cover the ones behind.
-        const pin = new Container({ ...at, zIndex: at.y, children: [head] });
+        Object.assign(pin, { x: at.x, y: at.y, zIndex: at.y });
         const spot = stand(ring);
         spot.move(at.x, at.y, depth);
         signs.addChild(trace, pin);
         shown.set(id, { ring, spot, trace, pin, head });
       }
+    },
+    showHome(at) {
+      if (!at) {
+        home?.pin.destroy({ children: true });
+        home = null;
+        return;
+      }
+      if (!home) {
+        home = makePin(homeTexture ??= smooth(Texture.from(drawPin(null))));
+        home.pin.zIndex = -1e8;
+        signs.addChild(home.pin);
+      }
+      home.pin.position.copyFrom(at);
     },
     get any() { return shown.size > 0; },
     update(time, zoom, still, hovered) {
@@ -85,11 +114,13 @@ export function createMarkers({ stand, signs }: Pick<TownLayers, 'stand' | 'sign
         pin.scale.set((chosen ? 1.12 : 1) / zoom);
         head.y = -BOB * wave;
       }
+      home?.pin.scale.set(1 / zoom);
     },
     destroy() {
       for (const id of [...shown.keys()]) remove(id);
+      this.showHome(null);
       ringTexture.destroy(true);
-      pinTexture.destroy(true);
+      for (const texture of [homeTexture, ...pinTextures]) texture?.destroy(true);
     },
   };
 }
@@ -122,8 +153,9 @@ function drawRing(): HTMLCanvasElement {
   return made;
 }
 
-/** A round clay pin with a plus, its tip in the middle of the bottom edge. */
-function drawPin(): HTMLCanvasElement {
+/** A round clay pin with a number, or with a house for null. Its tip is in the middle of the bottom edge. */
+function drawPin(number: number | null): HTMLCanvasElement {
+  const [light, clayColour, dark] = CLAY[number === null ? 'home' : 'lot'];
   const [made, context] = canvas(PIN_WIDTH * PIN_DETAIL, PIN_BOX * PIN_DETAIL);
   context.scale(PIN_DETAIL, PIN_DETAIL);
   const [x, y, radius] = [PIN_WIDTH / 2, PIN_BOX - PIN.height, PIN.radius];
@@ -142,20 +174,22 @@ function drawPin(): HTMLCanvasElement {
   context.fill();
   context.shadowColor = 'transparent';
   const clay = context.createRadialGradient(x - 7, y - 9, 2, x, y, radius * 1.25);
-  clay.addColorStop(0, '#5fb3b2');
-  clay.addColorStop(0.55, '#358c8f');
-  clay.addColorStop(1, '#236a6e');
+  clay.addColorStop(0, light);
+  clay.addColorStop(0.55, clayColour);
+  clay.addColorStop(1, dark);
   context.fillStyle = clay;
   drop(radius - 1, PIN_BOX - 13);
   context.fill();
-  context.lineCap = 'round';
-  context.lineWidth = 6;
-  context.strokeStyle = CREAM;
-  context.beginPath();
-  context.moveTo(x - 8.5, y);
-  context.lineTo(x + 8.5, y);
-  context.moveTo(x, y - 8.5);
-  context.lineTo(x, y + 8.5);
-  context.stroke();
+  context.fillStyle = CREAM;
+  if (number === null) {
+    context.beginPath();
+    for (const [dx, dy] of [[0, -12], [13, -1], [9, -1], [9, 10], [3, 10], [3, 3], [-3, 3], [-3, 10], [-9, 10], [-9, -1], [-13, -1]] as const) context.lineTo(x + dx, y + dy);
+    context.fill();
+    return made;
+  }
+  context.font = '700 25px Fredoka, "Arial Rounded MT Bold", sans-serif';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillText(String(number), x, y + 2);
   return made;
 }

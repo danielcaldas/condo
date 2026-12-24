@@ -325,6 +325,7 @@ describe('upgrades', () => {
     const { section, button, user, store, tick } = await withPerson({ speedLevel: 2, accuracyLevel: 3 });
     const upgrades = section('ui.workers.upgrades');
     expect(upgrades).toHaveTextContent(t('ui.workers.level', { level: 2, max: 5 }));
+    expect([...upgrades.querySelectorAll('.pips')].map((pips) => pips.querySelectorAll('.on').length)).toEqual([2, 3]);
     expect(upgrades).toHaveTextContent(t('ui.workers.speedNext', { now: '1,25', next: '1,50' }));
     expect(upgrades).toHaveTextContent(t('ui.workers.accuracyNext', { now: '90%', next: '95%' }));
     expect(button(upgradeButton('speed'))).toHaveTextContent(`${t('ui.workers.upgrade', { level: 3 })}270,00 €`);

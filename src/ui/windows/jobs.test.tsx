@@ -164,3 +164,18 @@ it('hires once for a double click', async () => {
   await game.user.dblClick(within(window).getAllByRole('button', { name: /^Contratar/ })[0]!);
   expect(game.store.sent).toHaveLength(1);
 });
+
+it('leads to the new person, not to an older one with the same name', async () => {
+  const game = renderUi({ start: 'busy' });
+  game.change((state) => {
+    state.cashCents = 1_000_000;
+    state.candidates = [{ ...state.candidates[0]!, nameIndex: 9, trait: null, stars: { office: 0, cleaning: 0, maintenance: 1 } }];
+    state.workers = [makeWorker({ id: 'old', nameIndex: 9, stars: { office: 3, cleaning: 0, maintenance: 0 } })];
+  });
+  const card = within(await game.open('ui.jobs.title')).getByRole('listitem');
+  await game.user.click(within(card).getByRole('button'));
+  game.tick();
+  await game.user.click(within(card).getByRole('button'));
+  // 60 + 30 euros a week; the older one earns 150.
+  expect(screen.getByRole('dialog', { name: t('ui.workers.title') })).toHaveTextContent(text('ui.workers.wage', { amount: '90,00 €' }));
+});

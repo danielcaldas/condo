@@ -121,5 +121,6 @@
 
 @keyframes clay-settle { from { opacity: 0; scale: .95; } }
 
-/* Reduced motion: things change in place */
-.clay-root[data-motion=reduced] :is(*, *::before, *::after) { transition: none; animation: none; }
+/* Reduced motion: things change in place. It beats every rule, however specific, so write motion as usual
+   and leave this to it. A fade that must stay needs its own !important; see motion.test.ts. */
+.clay-root[data-motion=reduced] *, .clay-root[data-motion=reduced] *::before, .clay-root[data-motion=reduced] *::after { transition: none !important; animation: none !important; }

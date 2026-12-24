@@ -17,7 +17,7 @@
 .cash-change.down { background: var(--danger); }
 @keyframes cash-change { 0% { opacity: 0; translate: 0 -14px; } 12%, 75% { opacity: 1; translate: 0; } 100% { opacity: 0; translate: 0 4px; } }
 @keyframes cash-change-still { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
-.clay-root[data-motion=reduced] .cash-change { animation: cash-change-still 2.6s linear both; }
+.clay-root[data-motion=reduced] .cash-change { animation: cash-change-still 2.6s linear both !important; }
 
 .reputation > div { display: grid; gap: 3px; width: 128px; }
 .reputation strong { float: right; font-weight: 650; }

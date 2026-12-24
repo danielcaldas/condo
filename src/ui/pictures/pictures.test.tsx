@@ -38,14 +38,14 @@ describe('faces', () => {
   });
 });
 
-it('draws the four owners apart, each in three moods', () => {
+it('draws the four owners apart, each in four moods', () => {
   const drawings = (Object.keys(ownerNames) as OwnerId[]).flatMap((owner) =>
-    (['calm', 'pleased', 'cross'] as const).map((mood) => drawingOf(<OwnerPortrait owner={owner} mood={mood} />)));
-  expect(new Set(drawings).size).toBe(12);
+    (['calm', 'pleased', 'grumpy', 'cross'] as const).map((mood) => drawingOf(<OwnerPortrait owner={owner} mood={mood} />)));
+  expect(new Set(drawings).size).toBe(16);
   // The mood is in the eyebrows as well as the mouth.
   const lines = (mood: Mood) => [...render(<Portrait nameIndex={3} mood={mood} />).container.querySelectorAll('path')].map((path) => path.getAttribute('d'));
   const calm = new Set(lines('calm'));
-  for (const mood of ['pleased', 'cross'] as const) expect(lines(mood).filter((line) => !calm.has(line))).toHaveLength(2);
+  for (const mood of ['pleased', 'grumpy', 'cross'] as const) expect(lines(mood).filter((line) => !calm.has(line))).toHaveLength(2);
 });
 
 describe('what a portrait shows', () => {

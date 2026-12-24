@@ -54,11 +54,13 @@ function hat(kind: Headwear, colour: string): ReactNode {
 const BROWS: Record<Mood, string> = {
   calm: 'M16.5 17.5q2.5-1.5 5-.3M26.5 17.2q2.5-1.2 5 .3',
   pleased: 'M16.5 16.5q2.5-2.2 5-.8M26.5 15.7q2.5-1.4 5 .8',
+  grumpy: 'M16.3 17l5 .9M31.7 17l-5 .9',
   cross: 'M16.3 15.8l5.2 2.6M31.7 15.8l-5.2 2.6',
 };
 const MOUTHS: Record<Mood, ReactNode> = {
   calm: <path stroke={DARK} strokeWidth="1.4" d="M20.5 30q3.5 1.8 7 0" />,
   pleased: <path fill="#8a3a34" stroke={DARK} strokeWidth=".8" d="M19 28.5q5 1.5 10 0-1 5-5 5t-5-5z" />,
+  grumpy: <path stroke={DARK} strokeWidth="1.5" d="M20.5 31q3.5-1.6 7-.3" />,
   cross: <path stroke={DARK} strokeWidth="1.6" d="M20 31.5q4-3 8 0" />,
 };
 

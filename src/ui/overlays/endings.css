@@ -1,0 +1,11 @@
+.ending { display: grid; place-items: center; }
+.ending.over { background: rgb(52 34 44 / .78); backdrop-filter: saturate(.3); }
+.ending.sold { background: rgb(84 58 18 / .5); }
+.ending-card { display: grid; justify-items: center; width: 560px; padding: 30px 44px 36px; text-align: center; border-radius: var(--round-l); background: var(--grain) var(--cream); box-shadow: var(--raised), 0 18px 40px rgb(40 20 10 / .5); animation: clay-settle .25s ease-out; }
+.ending.over .clay-icon { filter: grayscale(.85) brightness(.85); rotate: -9deg; }
+.ending-card h2 { margin: 14px 0 8px; font-size: 38px; font-weight: 700; line-height: 1.1; }
+.ending-card p { font-size: 18px; }
+.ending-card dl { display: grid; gap: 8px; margin: 20px 0 26px; }
+.ending-card dl > div { display: flex; justify-content: space-between; align-items: center; padding: 9px 20px 11px; border-radius: var(--round-m); background: var(--cream-light); box-shadow: var(--hollow); }
+.ending-card dd { margin: 0; font-size: 21px; font-weight: 650; }
+.ending.sold dl > div:last-child { color: var(--on-colour); background: var(--grain) var(--green); box-shadow: var(--raised); --light: inset 2px 3px 4px rgb(255 235 205 / .34); }

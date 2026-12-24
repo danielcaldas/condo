@@ -7,7 +7,7 @@ import type { CreateTownView, TownView, TownViewOptions } from '../contracts/vie
 import { t } from '../copy/index.ts';
 import { coreModule } from '../engine/core/index.ts';
 import { lotById } from '../engine/helpers.ts';
-import { makeSample } from '../testing/samples.ts';
+import { makeMeeting, makeSample } from '../testing/samples.ts';
 import { buildingName } from '../ui/format.ts';
 import { roadDistance } from '../town/roads.ts';
 import { App } from './App.tsx';
@@ -602,6 +602,27 @@ describe('two tabs', () => {
     expect(game.storage.all.get(SAVE_KEY)).toBe('from the other tab');
     await game.user.click(within(notice).getByRole('button', { name: t('app.unsaved.close') }));
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('the notices of the page', () => {
+  it('come one at a time, what happens to the game before what happens to the map', async () => {
+    const game = setUp({ blocked: true });
+    await game.mapComes();
+    game.map().view.render.mockImplementation(() => { throw new Error('lost'); });
+    game.seconds(0.1);
+    expect(screen.getByRole('alert')).toHaveTextContent(t('app.unsaved.title'));
+    await game.user.click(screen.getByRole('button', { name: t('app.unsaved.close') }));
+    expect(screen.getByRole('alert')).toHaveTextContent(t('app.map.lost'));
+    await game.user.click(screen.getByRole('button', { name: t('app.map.goOn') }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('cannot be reached behind a meeting, and wait for its end', async () => {
+    const game = setUp({ storage: withSave(makeMeeting()) });
+    await game.mapComes();
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: SAVE_KEY, newValue: 'from the other tab' })));
+    expect(screen.getByText(t('app.otherTab.title'), { exact: false }).closest('[inert]')).not.toBeNull();
   });
 });
 

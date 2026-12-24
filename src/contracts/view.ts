@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Command, GameEvent } from './api';
 import type { GameState, Id, Tile } from './types';
 
@@ -45,4 +46,6 @@ export interface GameUiProps {
   onSelectBuilding(id: Id | null): void;
   /** After a game over: the app puts a new company in the same store. */
   onNewGame(): void;
+  /** What the page itself has to say, up to two lines high. It gets a row of its own over the computer. */
+  notice?: ReactNode;
 }

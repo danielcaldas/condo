@@ -1,6 +1,10 @@
 /* A row above the bottom bars, in the room that desk.ts keeps free of windows. It fits two lines of text. */
 .alerts { position: absolute; z-index: 2; inset: auto 18px 120px; display: grid; grid-template-columns: repeat(3, minmax(0, 408px)); align-items: end; gap: 10px; }
 .alerts.high { bottom: 206px; }
+/* What the page has to say takes the row, and these go over it: PAGE_NOTICE in desk.ts keeps the room */
+.page-notice { position: absolute; z-index: 2; inset: auto 18px 120px; display: grid; justify-items: start; }
+.page-notice.high { bottom: 206px; }
+.clay-root:has(.page-notice) .alerts { margin-bottom: 52px; }
 .alerts > li { grid-row: 1; }
 .clay-root .alert {
   display: flex; align-items: center; gap: 9px; max-width: 100%; min-height: 40px; padding: 3px 16px 5px 10px; text-align: left; font-size: 15px; font-weight: 550; line-height: 1.15; text-wrap: balance;
@@ -13,3 +17,9 @@
 .clay-root button.alert.urgent:hover { filter: brightness(1.05); }
 .clay-root .alert.rejection { padding-left: 16px; color: var(--on-colour); background: var(--grain) var(--danger); pointer-events: none; --light: inset 2px 3px 4px rgb(255 235 205 / .3); }
 .alerts-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* On a small first screen there is no row to spare: next to the card of the guide, which is on the left */
+@media (max-width: 1279px) {
+  .alerts.high { bottom: 224px; }
+  .clay-root .alerts.high { margin-bottom: 0; }
+  .page-notice.high { inset: 92px 12px auto 420px; justify-items: end; }
+}

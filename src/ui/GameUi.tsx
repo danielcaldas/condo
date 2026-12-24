@@ -17,9 +17,9 @@ import './frame/frame.css';
 
 /** Everything drawn over the map. Empty areas let clicks through to it. */
 export const GameUi: FC<GameUiProps> = ({
-  store, focusOn, highlightLots, selectedBuildingId, onSelectBuilding, onNewGame,
+  store, focusOn, highlightLots, selectedBuildingId, onSelectBuilding, onNewGame, notice,
 }) => {
-  const desktop = useDesk();
+  const desktop = useDesk(Boolean(notice));
   const { openWindow, closeWindow: closeOnDesk } = desktop;
   const [selectedWorkerId, selectWorker] = useState<Id | null>(null);
   const subscribe = useCallback((listener: () => void) => store.subscribe(listener), [store]);
@@ -59,14 +59,14 @@ export const GameUi: FC<GameUiProps> = ({
       <ClayRoot>
         <PauseDim />
         <TopBar />
-        <Desktop {...desktop} />
+        <Desktop {...desktop} notice={notice} />
         {overlays.map((Overlay, i) => <Overlay key={i} />)}
       </ClayRoot>
     </GameProvider>
   );
 };
 
-function Desktop({ desk, viewport, dispatch }: ReturnType<typeof useDesk>) {
+function Desktop({ desk, viewport, dispatch, notice }: ReturnType<typeof useDesk> & Pick<GameUiProps, 'notice'>) {
   const { selectedBuildingId, closeWindow } = useGameAccess();
   const [on, setOn] = useState(false);
   const choosing = useGameValue((state) => state.phase === 'choosingShop');
@@ -127,6 +127,7 @@ function Desktop({ desk, viewport, dispatch }: ReturnType<typeof useDesk>) {
             );
           })}
         </div>
+        {notice && <div className={choosing ? 'page-notice high' : 'page-notice'}>{notice}</div>}
       </div>
     </HideLayer>
   );

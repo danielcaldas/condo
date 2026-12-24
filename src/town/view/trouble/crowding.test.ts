@@ -21,6 +21,14 @@ describe('signs that share a small space', () => {
     }
   });
 
+  it('make way for the one in front when both are as bad', () => {
+    const [behind, front] = [post('a', 0, 0, 5), post('b', 10, 30, 5)];
+    for (const posts of [[behind, front], [front, behind]]) expect(formsOf(posts, 1).b).toBe('whole');
+    expect(formsOf([behind, front], 1).a).not.toBe('whole');
+    // Also when the ids are the other way round.
+    expect(formsOf([{ ...behind, id: 'b' }, { ...front, id: 'a' }], 1).a).toBe('whole');
+  });
+
   it('shrink first and disappear only on top of a worse one', () => {
     // At this zoom a world pixel is a view pixel, and signs keep 36 apart.
     const near = (x: number) => formsOf([post('bad', 0, 0, 9), post('mild', x, 0, 1)], 1).mild;

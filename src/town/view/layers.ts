@@ -25,8 +25,14 @@ import { frames, type Piece } from './parts.ts';
 import type { Scene } from './scene.ts';
 import { sprite, type Art } from './sprites.ts';
 
-/** Tiles along the side of a flat chunk. */
-const CHUNK = 16;
+/** Tiles along the side of a flat chunk, and of one with few things in it. */
+const CHUNK = { full: 16, sparse: 48 };
+/**
+ * Kerbs and plots overlap their neighbours a little, so the order of drawing must come from the place and
+ * never from what was added first. Between things equally deep, this much for each pixel or tile to the
+ * side decides. It is too little to outweigh a real difference in depth.
+ */
+const TIE = 1e-12;
 
 interface Chunk { root: Container; box: Box }
 
@@ -78,9 +84,11 @@ export interface TownLayers {
 export function createLayers(art: Art): TownLayers {
   const [lawn, ground, shadows, things, signs] = Array.from({ length: 5 }, () => new Container()) as
     [Container, Container, Container, Container, Container];
-  things.sortableChildren = true;
+  // Over the rest of the ground: the plots of buildings are raised, and show their whole edge.
+  const plots = ground.addChild(new Container({ zIndex: Infinity }));
+  for (const layer of [lawn, ground, plots, shadows, things]) layer.sortableChildren = true;
   const world = new Container({ isRenderGroup: true, children: [lawn, ground, shadows, things, signs] });
-  const flats = new Map<Container, Map<string, Chunk>>([[lawn, new Map()], [ground, new Map()], [shadows, new Map()]]);
+  const flats = new Map<Container, Map<string, Chunk>>([lawn, ground, plots, shadows].map((layer) => [layer, new Map()]));
   const rows = new Map<number, Chunk>();
   const lanes = new Map<number, Container>();
   /** What `show` was last asked for. Everything, before that. */
@@ -90,7 +98,7 @@ export function createLayers(art: Art): TownLayers {
   const chunkIn = <Key>(chunks: Map<Key, Chunk>, key: Key, layer: Container, zIndex = 0): Chunk => {
     let chunk = chunks.get(key);
     if (!chunk) {
-      const root = new Container({ isRenderGroup: true, zIndex, sortableChildren: layer === things });
+      const root = new Container({ isRenderGroup: true, zIndex, sortableChildren: true });
       chunk = { root, box: { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity } };
       chunks.set(key, chunk);
       layer.addChild(root);
@@ -128,9 +136,13 @@ export function createLayers(art: Art): TownLayers {
 
   const lay = (layer: Container, piece: Piece): Container => {
     const tile = unproject(piece);
-    const chunk = chunkIn(flats.get(layer)!, `${Math.floor(tile.x / CHUNK)},${Math.floor(tile.y / CHUNK)}`, layer);
+    const side = layer === lawn || layer === plots ? CHUNK.sparse : CHUNK.full;
+    const [column, line] = [Math.floor(tile.x / side), Math.floor(tile.y / side)];
+    const chunk = chunkIn(flats.get(layer)!, `${column},${line}`, layer, column + line + line * TIE);
     include(chunk.box, piece, piece.x, piece.y);
-    return chunk.root.addChild(sprite(art, piece));
+    const made = sprite(art, piece);
+    made.zIndex = tile.x + tile.y + tile.y * TIE;
+    return chunk.root.addChild(made);
   };
 
   return {
@@ -138,12 +150,12 @@ export function createLayers(art: Art): TownLayers {
     signs,
     add(scene) {
       const sprites = [
-        ...scene.ground.map((piece) => lay(piece.part === 'grass' ? lawn : ground, piece)),
+        ...scene.ground.map((piece) => lay(piece.part === 'grass' ? lawn : piece.part === 'plot' ? plots : ground, piece)),
         ...scene.shadows.map((piece) => lay(shadows, piece)),
       ];
       let onLot: Container | null = null;
       for (const { x, y, depth, pieces, lotId } of scene.things) {
-        const thing = new Container({ x, y, zIndex: depth });
+        const thing = new Container({ x, y, zIndex: depth - x * TIE });
         const row = rowOf(depth);
         for (const piece of pieces) {
           thing.addChild(sprite(art, piece));

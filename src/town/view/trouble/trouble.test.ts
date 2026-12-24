@@ -224,6 +224,19 @@ describe('trouble on the map', () => {
     expect(picture(game)).not.toEqual(held);
   });
 
+  it('goes on from where it was after the tab was hidden, without a leap', () => {
+    const [away, here] = [town(), town()];
+    for (const game of [away, here]) {
+      game.issue('fire');
+      game.settle();
+    }
+    away.frame({ seconds: 600 });
+    here.frame({ seconds: 0.25 });
+    expect(picture(away)).toEqual(picture(here));
+    away.map.destroy();
+    here.map.destroy();
+  });
+
   it('stands still with reduced motion, and shows as much', () => {
     const game = open(2);
     game.issue('fire');
@@ -298,6 +311,18 @@ describe('signs', () => {
     };
     expect(width(1)).toBeCloseTo(width(0.45), 5);
     expect(width(FAR)).toBeGreaterThan(width(1) * 0.6);
+  });
+
+  it('stay large from far away when they cannot wait: a severe problem and a called meeting', () => {
+    const game = town(3);
+    game.issue('deadLight', 'b0');
+    game.issue('fire', 'b1');
+    game.state.tasks.push(makeTask({ id: 'm', kind: 'meeting', buildingId: 'b2', dueTick: game.state.tick + 100 }));
+    game.settle({ zoom: FAR });
+    const sizeOfSign = (name: string): number => game.images().find((image) => image.name === name)!.sprite.parent!.parent!.scale.x * FAR;
+    expect(sizeOfSign('sign-fire')).toBeCloseTo(0.8, 5);
+    expect(sizeOfSign('sign-meeting')).toBeCloseTo(0.8, 5);
+    expect(sizeOfSign('sign-deadLight')).toBeCloseTo(0.56, 5);
   });
 
   it('answer to the pointer, the worst in front', () => {
@@ -376,6 +401,27 @@ describe('signs', () => {
       expect(heights.size > 1).toBe(hops);
       expect(Math.max(...heights)).toBeLessThanOrEqual(0);
     }
+  });
+
+  it('never hop with reduced motion, nor as a token', () => {
+    const lifts = (game: ReturnType<typeof town>, name: string, zoom: number): Set<number> => {
+      const seen = new Set<number>();
+      for (let i = 0; i < 60; i += 1) {
+        game.frame({ zoom });
+        seen.add(game.images().find((image) => image.name === name)!.sprite.parent!.y);
+      }
+      return seen;
+    };
+    const calm = town();
+    calm.issue('fire');
+    calm.reduce(true);
+    expect(lifts(calm, 'sign-fire', STREET)).toEqual(new Set([0]));
+
+    const crowded = town(2);
+    crowded.sites.set('b1', { thing: new Container({ x: crowded.sites.get('b0')!.thing.x + 32 / STREET, y: crowded.sites.get('b0')!.thing.y }), front: 'l' });
+    crowded.issue('fire', 'b0');
+    crowded.state.tasks.push(makeTask({ id: 'm', kind: 'meeting', buildingId: 'b1', dueTick: crowded.state.tick + 100 }));
+    expect(lifts(crowded, 'token-severe', STREET)).toEqual(new Set([0]));
   });
 
   it('are gone with the map', () => {

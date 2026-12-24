@@ -95,6 +95,15 @@ describe('construction', () => {
     }
   });
 
+  it('builds a part again that was gone for a while', () => {
+    const { land, standing } = yard();
+    for (const wanted of [[part('a', 0), part('b', 1)], [part('a', 0)], [part('a', 0), part('b', 1)]]) {
+      land.plan(new Map(wanted));
+      while (land.work(around(0)));
+      expect(standing.toSorted()).toEqual(wanted.map(([key]) => key));
+    }
+  });
+
   it('builds a changed part again, keeps the others, and drops what is gone, built or not', () => {
     const { land, standing } = yard();
     land.plan(new Map([part('a', 0), part('b', 1), part('c', 2), part('later', 100), part('never', 200)]));

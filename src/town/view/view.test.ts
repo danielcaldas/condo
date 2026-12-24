@@ -167,6 +167,43 @@ describe('the town view', { timeout: 20_000 }, () => {
     expect(last().draws).toBe(draws);
   });
 
+  it('builds and draws the whole town in the frames after the first, and then rests', async () => {
+    const state = makeState();
+    const whole = await createTownView(host, options);
+    frames(whole, state, 3);
+    const all = images().length;
+    whole.destroy();
+
+    // Now building takes time: two milliseconds for each look at the clock.
+    vi.spyOn(performance, 'now').mockImplementation(() => time += 2);
+    const view = await createTownView(host, options);
+    frames(view, state);
+    expect(images().length).toBeLessThan(all);
+    for (let i = 0; i < 2_000 && images().length < all; i += 1) {
+      const [{ draws }, before] = [last(), images().length];
+      frames(view, state);
+      expect([images().length > before, last().draws]).toEqual([true, draws + 1]);
+    }
+    expect(images().length).toBe(all);
+    frames(view, state, 5);
+    const { draws } = last();
+    frames(view, state, 50);
+    expect(last().draws).toBe(draws);
+  });
+
+  it('takes the sign away in the very frame in which the building goes', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    state.phase = 'running';
+    state.tasks.push(makeIssue({ id: 'light', issue: 'powerFailure', buildingId: 'home', dueTick: state.tick + 100 }));
+    const signs = () => (last().world!.children.at(-1) as Container).children.filter(({ zIndex }) => zIndex < 0);
+    frames(view, state, 2);
+    expect(signs()).toHaveLength(1);
+    state.buildings.pop();
+    frames(view, state);
+    expect(signs()).toEqual([]);
+  });
+
   it('selects a building by the sign above its roof', async () => {
     const view = await createTownView(host, options);
     const state = makeState();

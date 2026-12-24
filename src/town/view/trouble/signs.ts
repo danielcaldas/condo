@@ -31,7 +31,7 @@ interface Posted { post: Post; sign: Sign; root: Container; body: Container; for
 
 export function createSigns(layer: Container, art: Art): Signs {
   // Above the marks that lie on the ground, below the pins of the lots to pick.
-  const root = layer.addChild(new Container({ zIndex: -1e8, sortableChildren: true }));
+  const root = new Container({ zIndex: -2e8, sortableChildren: true });
   const posted = new Map<Id, Posted>();
   let settled: number | null = null;
   let scaled: number | null = null;
@@ -59,6 +59,7 @@ export function createSigns(layer: Container, art: Art): Signs {
       if (!sign) {
         old!.root.destroy({ children: true });
         posted.delete(id);
+        if (posted.size === 0) root.removeFromParent();
         return;
       }
       const rank = rankOf(sign.shape) * 2 + Number(sign.late);
@@ -72,6 +73,7 @@ export function createSigns(layer: Container, art: Art): Signs {
       made.body.y = 0;
       scaled = null;
       posted.set(id, made);
+      if (!root.parent) layer.addChild(root);
       dress(made);
     },
     update(time, zoom, view) {

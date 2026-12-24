@@ -18,6 +18,8 @@ function ChoiceRow({ choice, number, now, cost, short, possible, onBuy }: {
   const { focusOn } = useGameAccess();
   const name = t('ui.shops.lot', { number, district: nameAt(districtNames, choice.district) });
   const id = useId();
+  const whyId = useId();
+  const why = !possible ? t('ui.cannotActNow') : short > 0 ? t('ui.shops.short', { amount: formatMoney(short) }) : null;
   const { closer, seconds, tile } = choice;
   return (
     <li className="shops-choice" aria-labelledby={id} onPointerEnter={() => focusOn(tile)}>
@@ -28,6 +30,7 @@ function ChoiceRow({ choice, number, now, cost, short, possible, onBuy }: {
           {closer === 0 ? t('ui.shops.noCloser')
             : closer === 1 ? t('ui.shops.closerOne') : t('ui.shops.closer', { count: closer })}
         </span>
+        {why && <span id={whyId} className="shops-short">{why}</span>}
       </div>
       <div className="shops-choice-buttons" onFocus={() => focusOn(tile)}>
         <Button small icon="pin" label={t('ui.proposals.show', { name })} onClick={() => focusOn(tile)}>
@@ -35,7 +38,7 @@ function ChoiceRow({ choice, number, now, cost, short, possible, onBuy }: {
         </Button>
         <Button
           small tone="primary" disabled={!possible || short > 0} label={t('ui.shops.openLot', { number })}
-          onClick={onBuy}
+          describedBy={why ? whyId : undefined} onClick={onBuy}
         >
           {t('ui.shops.open')}
         </Button>
@@ -109,20 +112,25 @@ function Vehicles({ level, cash, possible }: { level: number; cash: number; poss
   const [asking, setAsking] = useState(false);
   const step = VEHICLES.levels[level];
   const short = step ? Math.max(0, step.costCents - cash) : 0;
+  const topId = useId();
+  const shortId = useId();
+  const stoppedId = useId();
+  const why = [!step && topId, short > 0 && shortId, !possible && stoppedId].filter(Boolean).join(' ') || undefined;
   return (
     <section className="shops-vehicles">
       <h3>{t('ui.shops.vehicles')}</h3>
       <p><strong>{t('ui.shops.level', { level, max: VEHICLES.levels.length })}</strong></p>
       <p>{level ? t('ui.shops.speed', { percent: bonus(level) }) : t('ui.shops.baseSpeed')}</p>
-      <p>
+      <p id={step ? undefined : topId}>
         {step ? t('ui.shops.nextSpeed', { percent: bonus(level + 1), price: formatMoney(step.costCents) })
           : t('ui.shops.topLevel')}
       </p>
-      {short > 0 && <p className="shops-short">{t('ui.shops.short', { amount: formatMoney(short) })}</p>}
+      {short > 0 && <p id={shortId} className="shops-short">{t('ui.shops.short', { amount: formatMoney(short) })}</p>}
       {/* Stays at the top level too, so that the keyboard keeps its place. */}
-      <Button small tone="primary" disabled={!possible || !step || short > 0} onClick={() => setAsking(true)}>
+      <Button small tone="primary" disabled={!possible || !step || short > 0} describedBy={why} onClick={() => setAsking(true)}>
         {t('ui.shops.upgrade')}
       </Button>
+      {!possible && <p id={stoppedId} className="shops-short">{t('ui.cannotActNow')}</p>}
       {asking && step && (
         <ConfirmDialog
           title={t('ui.shops.upgradeQuestion')} confirm={t('ui.shops.upgradeConfirm')} onCancel={() => setAsking(false)}

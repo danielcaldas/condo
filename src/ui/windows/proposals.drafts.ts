@@ -26,15 +26,22 @@ export function draftsOf(store: GameStore): Map<string, Draft> {
   return drafts;
 }
 
-/** Whole cents, or null when a typed line is not an amount of zero or more, or the total is zero. */
+/** Whole cents, or null when the text is not an amount from zero to a million euros. */
+export function lineCents(text: string): number | null {
+  // A comma with nothing after it yet is a price half typed: "120," is 120.
+  const euros = parseNumber(text.trim().replace(/,$/, ''), 2);
+  return euros === null || euros < 0 || euros > 1_000_000 ? null : Math.round(euros * 100);
+}
+
+/** The price with what was typed, or null when a typed line is not an amount or the total is zero. */
 export function typedLines(saved: ProposalLines, texts: Draft['texts']): ProposalLines | null {
   const lines = { ...saved };
   for (const line of LINES) {
     const text = texts[line];
     if (text === undefined) continue;
-    const euros = parseNumber(text, 2);
-    if (euros === null || euros < 0 || euros > 1_000_000) return null;
-    lines[line] = Math.round(euros * 100);
+    const cents = lineCents(text);
+    if (cents === null) return null;
+    lines[line] = cents;
   }
   return LINES.some((line) => lines[line] > 0) ? lines : null;
 }

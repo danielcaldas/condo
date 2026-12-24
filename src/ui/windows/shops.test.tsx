@@ -165,3 +165,76 @@ describe('vehicles', () => {
     expect(game.store.sent).toEqual([]);
   });
 });
+
+describe('buttons that cannot be used', () => {
+  const lotButton = (offer: HTMLElement) =>
+    within(offer).getByRole('button', { name: t('ui.shops.openLot', { number: 1 }) });
+  const upgrade = () => screen.getByRole('button', { name: t('ui.shops.upgrade') });
+
+  it('do nothing while the clock is stopped, and say so on themselves', async () => {
+    const { game, choose, offers } = await withShops((state) => { state.paused = true; });
+    await choose();
+    for (const button of [lotButton(offers()[0]!), upgrade()]) {
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).toHaveAccessibleDescription(t('ui.cannotActNow'));
+      await game.user.click(button);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    }
+    expect(game.store.sent).toEqual([]);
+  });
+
+  it('say how much money is missing', async () => {
+    const { choose, offers } = await withShops((state) => { state.cashCents = 39_000; });
+    await choose();
+    expect(lotButton(offers()[0]!)).toHaveAccessibleDescription(t('ui.shops.short', { amount: formatMoney(111_000) }));
+    expect(upgrade()).toHaveAccessibleDescription(t('ui.shops.short', { amount: formatMoney(1_000) }));
+  });
+
+  it('say that the vehicles are at the top', async () => {
+    await withShops((state) => { state.vehicleLevel = 2; });
+    expect(upgrade()).toHaveAccessibleDescription(t('ui.shops.topLevel'));
+  });
+});
+
+describe('the lots on offer', () => {
+  it('counts the vehicles in the walk', async () => {
+    const { choose, offers } = await withShops((state) => { state.vehicleLevel = 2; });
+    await choose();
+    // Half as fast again: 6 tiles a second instead of 4.
+    expect(offers()[0]!.textContent).toContain(walk('1,9', '0,4'));
+  });
+
+  it('are shop lots only, however well a building lot would do', async () => {
+    const { game, choose } = await withShops((state) => {
+      state.town.districts[0]!.lots.push(lot('spare', 'building', 17));
+    });
+    await choose();
+    expect(game.highlightLots.mock.lastCall![0]).not.toContain('spare');
+  });
+
+  it('says so when none is left', async () => {
+    const { game, window, choose } = await withShops((state) => {
+      for (const id of ['at2', 'at10', 'at20', 'at5', 'at3', 'at4']) state.shops.push({ id, lotId: id });
+    });
+    await choose();
+    expect(window).toHaveTextContent(t('ui.shops.noLots'));
+    expect(game.highlightLots).not.toHaveBeenCalled();
+  });
+
+  it('are forgotten with the company they were measured for', async () => {
+    const { game, window, choose } = await withShops();
+    await choose();
+    game.change((state) => { state.seed += 1; });
+    expect(within(window).queryByRole('list', { name: t('ui.shops.choices') })).toBeNull();
+  });
+
+  it('keeps listing the shops when one is in a district opened while playing', async () => {
+    const { game, window } = await withShops();
+    game.change((state) => {
+      // Pushed in place, as the engine does.
+      state.town.districts.push({ ...state.town.districts[0]!, index: 1, lots: [lot('far', 'shop', 1)] });
+      state.shops.push({ id: 'second', lotId: 'far' });
+    });
+    expect(within(window).getByRole('list', { name: t('ui.shops.title') })).toHaveTextContent(districtNames[1]!);
+  });
+});

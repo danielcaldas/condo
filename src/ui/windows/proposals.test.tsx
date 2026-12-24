@@ -1,5 +1,6 @@
 import { cleanup, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import type { GameState } from '../../contracts/types.ts';
 import { formatMoney, t } from '../../copy/index.ts';
 import { districtNames, peopleNames } from '../../copy/names.ts';
 import { lotById } from '../../engine/helpers.ts';
@@ -50,7 +51,7 @@ describe('the list', () => {
     expect(card()).toHaveTextContent(peopleNames[2]!);
     expect(card()).toHaveTextContent(t('ui.size.M'));
     expect(card()).toHaveTextContent(t('ui.proposals.features', {
-      features: `${t('ui.proposals.feature.elevator')}, ${t('ui.proposals.feature.pump')}`,
+      features: `${t('ui.proposals.feature.elevator')} e ${t('ui.proposals.feature.pump')}`,
     }));
     const lot = lotById(state, state.proposals[0]!.lotId);
     const district = state.town.districts.find(({ lots }) => lots.includes(lot))!;
@@ -157,8 +158,8 @@ describe('the price', () => {
     const { game, card, button, field } = await withRequest();
     await game.user.clear(field('cleaning'));
     if (text) await game.user.type(field('cleaning'), text);
-    expect(card()).toHaveTextContent(t('ui.proposals.invalid'));
     await game.user.click(button('ui.proposals.save'));
+    expect(card()).toHaveTextContent(t('ui.proposals.invalid'));
     await game.user.type(field('cleaning'), '{Enter}');
     expect(game.store.sent).toEqual([]);
   });
@@ -183,6 +184,248 @@ describe('the price', () => {
     await game.user.click(button('ui.proposals.useSuggested'));
     expect(game.store.sent).toEqual([]);
     expect(field('cleaning')).toHaveValue('45');
+  });
+});
+
+describe('a price half typed', () => {
+  it('raises no error and keeps the total and the chance, until the field is left', async () => {
+    const { game, card, field, button } = await withRequest();
+    const complaint = () => within(card()).queryByRole('alert');
+    const invalid = () => within(card()).getAllByRole('textbox').map((box) => box.getAttribute('aria-invalid'));
+    await game.user.clear(field('cleaning'));
+    expect(complaint()).toBeNull();
+    expect(card()).toHaveTextContent(chance(70, 'likely'));
+    expect(card().textContent).toContain(formatMoney(11_500));
+    expect(invalid()).toEqual(['false', 'false', 'false', 'false']);
+    expect(button('ui.proposals.save')).toHaveAttribute('aria-disabled', 'true');
+    await game.user.tab();
+    expect(complaint()).toHaveTextContent(t('ui.proposals.invalid'));
+    expect(within(card()).queryByRole('progressbar')).toBeNull();
+    // Only the field that is wrong.
+    expect(invalid()).toEqual(['false', 'true', 'false', 'false']);
+    expect(field('cleaning')).toHaveAccessibleDescription(t('ui.proposals.invalid'));
+    expect(button('ui.proposals.save')).toHaveAccessibleDescription(t('ui.proposals.invalid'));
+    await game.user.type(field('cleaning'), '30');
+    expect(complaint()).toBeNull();
+    // Once put right, a new slip is again only told on leaving.
+    await game.user.clear(field('cleaning'));
+    expect(complaint()).toBeNull();
+    await game.user.keyboard('{Enter}');
+    expect(complaint()).not.toBeNull();
+    expect(game.store.sent).toEqual([]);
+  });
+
+  it('reads a comma with nothing after it as the whole number', async () => {
+    const { game, card, field, type } = await withRequest();
+    await type('management', '120,');
+    expect(within(card()).queryByRole('alert')).toBeNull();
+    expect(card().textContent).toContain(formatMoney(18_500));
+    await game.user.keyboard('{Enter}');
+    expect(game.store.sent).toEqual([{ type: 'setProposalPrice', proposalId: 'p', lines: { ...LINES, management: 12_000 } }]);
+    expect(field('management')).toHaveValue('120,');
+  });
+
+  it('marks every touched field when it is the total that is zero, and sends nothing', async () => {
+    const { game, card, field, button, type } = await withRequest();
+    for (const line of ['management', 'cleaning', 'maintenance', 'others'] as const) await type(line, '0');
+    await game.user.click(button('ui.proposals.save'));
+    await game.user.type(field('others'), '{Enter}');
+    expect(game.store.sent).toEqual([]);
+    expect(card()).toHaveTextContent(t('ui.proposals.invalid'));
+    for (const box of within(card()).getAllByRole('textbox')) expect(box).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it.each([['12,34', 1_234], ['1,005', 100], ['1000000', 100_000_000]])('reads %s as %i cents', async (text, cents) => {
+    const { game, type } = await withRequest();
+    await type('cleaning', `${text}{Enter}`);
+    expect(game.store.sent).toEqual([{ type: 'setProposalPrice', proposalId: 'p', lines: { ...LINES, cleaning: cents } }]);
+  });
+
+  it('refuses more than a million', async () => {
+    const { game, card, type } = await withRequest();
+    await type('cleaning', '1000000,01{Enter}');
+    expect(game.store.sent).toEqual([]);
+    expect(card()).toHaveTextContent(t('ui.proposals.invalid'));
+  });
+
+  it('keeps what was typed in one field while another is typed in', async () => {
+    const { game, field, button, type } = await withRequest();
+    await type('cleaning', '40');
+    await type('others', '10');
+    expect(field('cleaning')).toHaveValue('40');
+    await game.user.click(button('ui.proposals.save'));
+    expect(game.store.sent).toEqual([
+      { type: 'setProposalPrice', proposalId: 'p', lines: { ...LINES, cleaning: 4_000, others: 1_000 } },
+    ]);
+  });
+
+  it('lets the lines not touched go on following the game', async () => {
+    const { game, card, field, button, type } = await withRequest();
+    await type('cleaning', '40');
+    game.change((state) => { state.proposals[0]!.lines = { ...LINES, management: 7_000 }; });
+    expect(field('management')).toHaveValue('70,00');
+    expect(card().textContent).toContain(formatMoney(14_500));
+    await game.user.click(button('ui.proposals.save'));
+    expect(game.store.sent).toEqual([
+      { type: 'setProposalPrice', proposalId: 'p', lines: { ...LINES, management: 7_000, cleaning: 4_000 } },
+    ]);
+  });
+
+  it('is neither sent nor left as typed when it is the price already there', async () => {
+    const { game, field, type } = await withRequest();
+    await type('cleaning', '30{Enter}');
+    expect(game.store.sent).toEqual([]);
+    await type('cleaning', '30');
+    await game.user.tab();
+    expect(field('cleaning')).toHaveValue('30,00');
+    expect(game.store.sent).toEqual([]);
+  });
+
+  it('is not reported as lost when the proposal leaves right after it is saved', async () => {
+    const { game, window, type } = await withRequest();
+    await type('cleaning', '40{Enter}');
+    game.change((state) => { state.proposals = []; });
+    expect(within(window).queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the chance between 1 and 99, however cheap or dear', async () => {
+    const { card, type } = await withRequest();
+    for (const line of ['cleaning', 'maintenance', 'others'] as const) await type(line, '0');
+    await type('management', '1');
+    expect(card()).toHaveTextContent(chance(99, 'sure'));
+    await type('management', '900');
+    expect(card()).toHaveTextContent(chance(1, 'hopeless'));
+  });
+});
+
+describe('buttons that cannot be used', () => {
+  it('say on themselves that the clock is stopped', async () => {
+    const { game, button, type, window } = await withRequest();
+    await type('cleaning', '45');
+    game.change((state) => { state.paused = true; });
+    for (const key of ['ui.proposals.save', 'ui.proposals.useSuggested', 'ui.proposals.prepare'] as const) {
+      expect(button(key)).toHaveAttribute('aria-disabled', 'true');
+      expect(button(key)).toHaveAccessibleDescription(t('ui.cannotActNow'));
+    }
+    const percentage = within(window).getByRole('textbox', { name: t('ui.proposals.autoField') });
+    expect(percentage).toHaveAccessibleDescription(t('ui.cannotActNow'));
+    expect(within(window).getByRole('button', { name: t('ui.moreOf', { label: t('ui.proposals.autoField') }) }))
+      .toHaveAccessibleDescription(t('ui.cannotActNow'));
+  });
+
+  it('say why when there is nothing to do', async () => {
+    const { button, type } = await withRequest();
+    expect(button('ui.proposals.useSuggested')).toHaveAttribute('aria-disabled', 'true');
+    expect(button('ui.proposals.useSuggested'))
+      .toHaveAccessibleDescription(expect.stringContaining(t('ui.proposals.isSuggested')) as unknown as string);
+    await type('cleaning', '45');
+    expect(button('ui.proposals.prepare')).toHaveAccessibleDescription(t('ui.proposals.prepareFirst'));
+  });
+});
+
+describe('when the game moves a request', () => {
+  const sendIt = (state: GameState) => {
+    Object.assign(state.proposals[0]!, { status: 'sent', answerTick: state.tick + 300 });
+    state.tasks = [];
+  };
+
+  it('keeps the keyboard on it once sent, and in the window after the notice', async () => {
+    const { game, window, card, field } = await withRequest();
+    await game.user.type(field('cleaning'), '5');
+    game.change(sendIt);
+    expect(card()).toHaveFocus();
+    await game.user.click(within(card()).getByRole('button', { name: t('ui.proposals.ok') }));
+    expect(window).toContainElement(document.activeElement as HTMLElement);
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('keeps the keyboard in the window when it goes while being typed, and after the notice', async () => {
+    const { game, window, field } = await withRequest();
+    await game.user.type(field('cleaning'), '5');
+    game.change((state) => { state.proposals = []; state.tasks = []; });
+    expect(document.activeElement).not.toBe(document.body);
+    expect(window).toContainElement(document.activeElement as HTMLElement);
+    await game.user.click(within(window).getByRole('button', { name: t('ui.proposals.ok') }));
+    expect(document.activeElement).not.toBe(document.body);
+    expect(window).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('keeps the keyboard on it when a worker takes the task from under Preparar', async () => {
+    const { game, card, button } = await withRequest();
+    button('ui.proposals.prepare').focus();
+    game.change((state) => {
+      state.workers = [makeWorker({ id: 'w' })];
+      state.tasks[0]!.assignee = 'w';
+    });
+    expect(card()).toHaveFocus();
+  });
+
+  it('does not take the keyboard from elsewhere', async () => {
+    const { game } = await withRequest();
+    const outside = screen.getByRole('button', { name: t('ui.computer') });
+    outside.focus();
+    game.change((state) => { state.proposals = []; });
+    expect(outside).toHaveFocus();
+  });
+
+  it('keeps the keyboard on the request after Descartar', async () => {
+    const { game, card, button, type } = await withRequest();
+    await type('cleaning', '45');
+    await game.user.click(button('ui.proposals.discard'));
+    expect(card()).toContainElement(document.activeElement as HTMLElement);
+  });
+});
+
+describe('the order and the marks', () => {
+  it('puts the nearest deadline and the nearest answer first', async () => {
+    const { game, window } = await withRequest();
+    game.change((state) => {
+      const [first] = state.proposals;
+      const make = (id: string, name: number, status: 'open' | 'sent', when: number) => ({
+        ...first!, id, clientNameIndex: name, status,
+        expiresTick: state.tick + when, answerTick: status === 'sent' ? state.tick + when : null,
+      });
+      state.proposals = [
+        make('a', 3, 'open', 900), make('b', 4, 'sent', 600), make('c', 5, 'open', 600), make('d', 6, 'sent', 300),
+      ];
+      state.tasks = [];
+    });
+    const names = (list: 'ui.proposals.open' | 'ui.proposals.sent') =>
+      within(within(window).getByRole('list', { name: t(list) })).getAllByRole('listitem')
+        .map((item) => item.querySelector('strong')!.textContent);
+    expect(names('ui.proposals.open')).toEqual([peopleNames[5], peopleNames[3]]);
+    expect(names('ui.proposals.sent')).toEqual([peopleNames[6], peopleNames[4]]);
+  });
+
+  it('counts only the requests still to send, on the computer', async () => {
+    const { game, window } = await withRequest();
+    game.change((state) => {
+      state.proposals.push({ ...state.proposals[0]!, id: 's', status: 'sent', answerTick: state.tick + 300 });
+    });
+    expect(window).toBeInTheDocument();
+    const entry = screen.getByRole('button', { name: t('ui.proposals.title') });
+    expect(entry).toHaveAccessibleDescription(expect.stringMatching(/^\D*1\D*$/) as unknown as string);
+  });
+
+  it('marks an overdue request in red', async () => {
+    const { game, card } = await withRequest();
+    game.change((state) => { state.proposals[0]!.expiresTick = state.tick; });
+    expect(within(card()).getByText(t('ui.due.late'))).toHaveClass('bad');
+  });
+});
+
+describe('a district opened while playing', () => {
+  it('shows a request on one of its lots', async () => {
+    const { game, card } = await withRequest();
+    game.change((state) => {
+      // Pushed in place, as the engine does.
+      const district = structuredClone(state.town.districts[0]!);
+      district.index = 1;
+      district.lots = [{ id: 'new', kind: 'building', tile: { x: 3, y: 3 }, access: { x: 3, y: 4 } }];
+      state.town.districts.push(district);
+      state.proposals[0]!.lotId = 'new';
+    });
+    expect(card()).toHaveTextContent(districtNames[1]!);
   });
 });
 

@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PROPOSALS } from '../../config/balance.ts';
 import type { GameState, Id, Proposal, ProposalLines, Size } from '../../contracts/types.ts';
 import { formatMoney, nameAt, t } from '../../copy/index.ts';
@@ -10,7 +10,7 @@ import { formatNumber } from '../clay/number.ts';
 import { dueText } from '../format.ts';
 import { canAct, CommandButton, useGame, useGameAccess } from '../game.tsx';
 import { Portrait } from '../pictures/index.ts';
-import { differs, type Draft, draftsOf, LINES, typedLines } from './proposals.drafts.ts';
+import { differs, type Draft, draftsOf, lineCents, LINES, typedLines } from './proposals.drafts.ts';
 import { type PlacedLot, placedLots } from './shops.town.ts';
 import type { WindowDef } from './types.ts';
 import './proposals.css';
@@ -20,6 +20,8 @@ const WORDS = [
   [85, 'ui.proposals.chance.sure'], [60, 'ui.proposals.chance.likely'], [40, 'ui.proposals.chance.toss'],
   [15, 'ui.proposals.chance.unlikely'], [0, 'ui.proposals.chance.hopeless'],
 ] as const;
+
+const listed = new Intl.ListFormat('pt-PT');
 
 /** Props are plain, so prices travel as text: the four lines in order. */
 const pack = (lines: ProposalLines) => LINES.map((line) => lines[line]).join();
@@ -50,7 +52,7 @@ const RequestHead = memo(({ clientNameIndex, size, features, district, x, y, due
   const { focusOn } = useGameAccess();
   const name = nameAt(peopleNames, clientNameIndex);
   const extras = features
-    ? t('ui.proposals.features', { features: features.split(',').map((f) => t(`ui.proposals.feature.${f}` as 'ui.proposals.feature.pump')).join(', ') })
+    ? t('ui.proposals.features', { features: listed.format(features.split(',').map((f) => t(`ui.proposals.feature.${f}` as 'ui.proposals.feature.pump'))) })
     : t('ui.proposals.noFeatures');
   return (
     <div className="proposals-head">
@@ -76,6 +78,9 @@ const OpenProposal = memo(({ draftKey, id, lines, suggested, reputation, taskId,
 }) => {
   const { store, send } = useGameAccess();
   const nameId = useId();
+  const errorId = useId();
+  const suggestedId = useId();
+  const statusId = useId();
   const card = useRef<HTMLLIElement>(null);
   const drafts = draftsOf(store);
   const [texts, setTexts] = useState<Draft['texts']>(() => drafts.get(draftKey)?.texts ?? {});
@@ -85,9 +90,22 @@ const OpenProposal = memo(({ draftKey, id, lines, suggested, reputation, taskId,
   const dirty = differs(saved, texts);
   const name = nameAt(peopleNames, head.clientNameIndex);
   const label = (text: string) => `${text}: ${name}`;
+  // A price is wrong only once the field is left or Enter pressed: half typed, it is not yet wrong.
+  const [reported, setReported] = useState(() => !typed);
+  const wrong = reported && !typed;
+  // Meanwhile the total and the chance stay as they last were, so that nothing moves.
+  const last = useRef(saved);
+  if (typed) last.current = typed;
+  const shown = wrong ? null : last.current;
+  const amounts = LINES.every((line) => texts[line] === undefined || lineCents(texts[line]) !== null);
+  // With every amount readable, it is the total that is zero: each typed field has its part in that.
+  const isWrong = (line: typeof LINES[number]) =>
+    wrong && texts[line] !== undefined && (amounts || lineCents(texts[line]) === null);
+  const atSuggested = !dirty && pack(base) === lines;
 
   function keep(next: Draft['texts'], against = saved) {
     setTexts(next);
+    if (typedLines(against, next)) setReported(false);
     if (Object.keys(next).length) {
       drafts.set(draftKey, { clientNameIndex: head.clientNameIndex, saved: against, texts: next });
     } else drafts.delete(draftKey);
@@ -104,7 +122,7 @@ const OpenProposal = memo(({ draftKey, id, lines, suggested, reputation, taskId,
   const stay = () => card.current?.focus();
 
   function saveTyped() {
-    if (!typed) return;
+    if (!typed) return setReported(true);
     // Saving what the game already has would change nothing, and the draft would never clear.
     if (!dirty) return keep({});
     if (!possible) return;
@@ -114,7 +132,7 @@ const OpenProposal = memo(({ draftKey, id, lines, suggested, reputation, taskId,
   }
 
   return (
-    <li ref={card} tabIndex={-1} className="proposals-card" aria-labelledby={nameId}>
+    <li ref={card} tabIndex={-1} className="proposals-card" data-card={draftKey} aria-labelledby={nameId}>
       <RequestHead {...head} nameId={nameId} />
       <div className="proposals-lines">
         {LINES.map((line) => (
@@ -123,9 +141,12 @@ const OpenProposal = memo(({ draftKey, id, lines, suggested, reputation, taskId,
             <span className="clay-field-box">
               <input
                 inputMode="decimal" autoComplete="off" value={texts[line] ?? formatNumber(saved[line] / 100, 2)}
-                aria-invalid={!typed}
+                aria-invalid={isWrong(line)} aria-describedby={isWrong(line) ? errorId : undefined}
                 onChange={(event) => keep({ ...texts, [line]: event.target.value })}
-                onBlur={() => { if (!differs(saved, texts)) keep({}); }}
+                onBlur={() => {
+                  if (!typed) setReported(true);
+                  else if (!dirty) keep({});
+                }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') saveTyped();
                   if (event.key !== 'Escape' || !Object.keys(texts).length) return;
@@ -139,25 +160,34 @@ const OpenProposal = memo(({ draftKey, id, lines, suggested, reputation, taskId,
           </label>
         ))}
       </div>
-      {!typed && <p className="proposals-error" role="alert">{t('ui.proposals.invalid')}</p>}
       <div className="proposals-total">
         <span>{t('ui.proposals.total')}</span>
-        <strong>{typed ? <Money cents={totalOf(typed)} /> : <>&ndash;</>}</strong>
-        <span>{t('ui.proposals.suggested', { amount: formatMoney(totalOf(base)) })}</span>
+        <strong>{shown ? <Money cents={totalOf(shown)} /> : <>&ndash;</>}</strong>
+        <span id={suggestedId}>
+          {t('ui.proposals.suggested', { amount: formatMoney(totalOf(base)) })}
+          {atSuggested && ` ${t('ui.proposals.isSuggested')}`}
+        </span>
         <Button
-          small disabled={!possible || (!dirty && pack(base) === lines)} label={label(t('ui.proposals.useSuggested'))}
+          small disabled={!possible || atSuggested} label={label(t('ui.proposals.useSuggested'))}
+          describedBy={!possible ? statusId : atSuggested ? suggestedId : undefined}
           onClick={() => { keep({}); save(base); }}
         >
           {t('ui.proposals.useSuggested')}
         </Button>
       </div>
+      {/* The complaint takes the place of the chance: the buttons below do not move under the pointer. */}
       <div className="proposals-chance">
-        {typed && <Chance ratio={totalOf(typed) / totalOf(base)} reputation={reputation} />}
+        {shown ? <Chance ratio={totalOf(shown) / totalOf(base)} reputation={reputation} />
+          : <p id={errorId} className="proposals-error" role="alert">{t('ui.proposals.invalid')}</p>}
       </div>
       {dirty && (
         <div className="proposals-draft">
           <Badge tone="warning">{t('ui.proposals.unsaved')}</Badge>
-          <Button small tone="primary" disabled={!possible || !typed} label={label(t('ui.proposals.save'))} onClick={() => { saveTyped(); stay(); }}>
+          <Button
+            small tone="primary" disabled={!possible || !typed} label={label(t('ui.proposals.save'))}
+            describedBy={!possible ? statusId : wrong ? errorId : undefined}
+            onClick={() => { saveTyped(); stay(); }}
+          >
             {t('ui.proposals.save')}
           </Button>
           <Button small label={label(t('ui.proposals.discard'))} onClick={() => { keep({}); stay(); }}>{t('ui.proposals.discard')}</Button>
@@ -167,19 +197,18 @@ const OpenProposal = memo(({ draftKey, id, lines, suggested, reputation, taskId,
         {who !== null ? (
           <strong>{t(going ? 'ui.proposals.going' : 'ui.proposals.preparing', { name: who })}</strong>
         ) : taskId !== null && (
-          <span onClick={() => { if (!dirty && possible) stay(); }}>
-            <CommandButton
-              small tone="primary" icon="proposals" disabled={dirty} label={label(t('ui.proposals.prepare'))}
-              command={{ type: 'startTask', taskId }}
-            >
-              {t('ui.proposals.prepare')}
-            </CommandButton>
-          </span>
+          <CommandButton
+            small tone="primary" icon="proposals" disabled={dirty} label={label(t('ui.proposals.prepare'))}
+            describedBy={dirty || !possible ? statusId : undefined} command={{ type: 'startTask', taskId }}
+          >
+            {t('ui.proposals.prepare')}
+          </CommandButton>
         )}
-        <span>
-          {!dirty ? t('ui.proposals.canChange')
-            : who === null ? t('ui.proposals.prepareFirst')
-              : t('ui.proposals.sendsSaved', { amount: formatMoney(totalOf(saved)) })}
+        <span id={statusId}>
+          {!possible ? t('ui.cannotActNow')
+            : !dirty ? t('ui.proposals.canChange')
+              : who === null ? t('ui.proposals.prepareFirst')
+                : t('ui.proposals.sendsSaved', { amount: formatMoney(totalOf(saved)) })}
         </span>
       </div>
     </li>
@@ -192,7 +221,7 @@ const SentProposal = memo(({ draftKey, lines, answer, onDismiss, unsent, ...head
   const nameId = useId();
   const total = formatMoney(totalOf(unpack(lines)));
   return (
-    <li className="proposals-card" aria-labelledby={nameId}>
+    <li tabIndex={-1} className="proposals-card" data-card={draftKey} aria-labelledby={nameId}>
       <RequestHead {...head} nameId={nameId} />
       <div className="proposals-total">
         <span>{t('ui.proposals.total')}</span>
@@ -212,15 +241,18 @@ const SentProposal = memo(({ draftKey, lines, answer, onDismiss, unsent, ...head
 /** The percentage new proposals start at. */
 function StartingPrice({ percent, possible }: { percent: number; possible: boolean }) {
   const { send } = useGameAccess();
+  const whyId = useId();
   const { min, max } = PROPOSALS.autoPricePercent;
   return (
     <section className="proposals-auto">
       <h3>{t('ui.proposals.auto')}</h3>
       <NumberField
         label={t('ui.proposals.autoField')} value={percent} min={min} max={max} step={5} unit="%" disabled={!possible}
+        describedBy={possible ? undefined : whyId}
         onChange={(next) => send({ type: 'setAutoPrice', percent: next })}
       />
       <p className="clay-note">{t('ui.proposals.autoDetail')} {t('ui.proposals.autoLimits', { min, max })}</p>
+      {!possible && <p id={whyId} className="proposals-error">{t('ui.cannotActNow')}</p>}
     </section>
   );
 }
@@ -252,9 +284,19 @@ function Content() {
   const drafts = draftsOf(store);
   const possible = canAct(state);
 
+  // The game moves requests on its own: one is sent, expires or is taken by a worker. Where the
+  // keyboard was is noted before the screen changes; if what held it went, it stays on the request,
+  // or in the window.
+  const active = document.activeElement;
+  const held = content.current?.contains(active) ? active!.closest('[data-card]')?.getAttribute('data-card') ?? '' : null;
+  useLayoutEffect(() => {
+    const box = content.current!;
+    if (held === null || box.contains(document.activeElement)) return;
+    (box.querySelector<HTMLElement>(`[data-card="${held}"]`) ?? box).focus();
+  });
+
   const dismiss = useMemo(() => (key: string) => {
     drafts.delete(key);
-    content.current?.focus();
     setDismissed((count) => count + 1);
   }, [drafts]);
 

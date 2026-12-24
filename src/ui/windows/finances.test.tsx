@@ -46,6 +46,7 @@ describe('the week so far and what Sunday brings', () => {
     expect(amount('ui.finances.rent')).toBe(formatMoney(-5_000));
     // 345 + 80 - 120 - 66 - 50.
     expect(amount('ui.finances.result')).toBe(formatMoney(18_900));
+    expect(amount('ui.finances.cashNow')).toBe(formatMoney(1_000));
     // The commission is in cash already: 10 + 345 - 120 - 66 - 50.
     expect(amount('ui.finances.cashAfter')).toBe(formatMoney(11_900));
     expect(window).toHaveTextContent(t('ui.finances.investments'));
@@ -93,6 +94,10 @@ describe('the last weeks', () => {
       formatMoney(-2_500) + t('ui.finances.weeksAgo', { count: 2 }),
       formatMoney(7_000) + t('ui.finances.lastWeek'),
     ]);
+    // Bars against the largest amount: gains above the line, losses below it.
+    const heights = (side: string) => bars.map((bar) => bar.querySelector<HTMLElement>(`.finances-${side} > span`)!.style.height);
+    expect(heights('gain')).toEqual(['100%', '0%', '70%']);
+    expect(heights('loss')).toEqual(['0%', '25%', '0%']);
   });
 });
 
@@ -137,6 +142,7 @@ describe('selling the company', () => {
 
     await game.user.click(sell(window));
     await game.user.click(within(question()).getByRole('button', { name: t('ui.finances.sellConfirm') }));
+    expect(within(document.body).queryByRole('alertdialog')).toBeNull();
     expect(game.store.sent).toEqual([{ type: 'sellCompany' }]);
     const events: GameEvent[] = [];
     game.store.onEvents((batch) => events.push(...batch));
@@ -161,5 +167,29 @@ describe('selling the company', () => {
     expect(window).toHaveTextContent(t('ui.cannotActNow'));
     await game.user.click(sell(window));
     expect(within(document.body).queryByRole('alertdialog')).toBeNull();
+  });
+
+  it.each([
+    { why: 'a building is lost', stop: (state: GameState) => { state.buildings.pop(); },
+      resume: (state: GameState) => { state.buildings.push({ ...state.buildings[0]!, id: 'won' }); } },
+    { why: 'the clock stops', stop: (state: GameState) => { state.paused = true; },
+      resume: (state: GameState) => { state.paused = false; } },
+  ])('drops the question for good when $why', async ({ stop, resume }) => {
+    const { game, window } = await withCompany();
+    await game.user.click(sell(window));
+    game.change(stop);
+    expect(within(document.body).queryByRole('alertdialog')).toBeNull();
+    game.change(resume);
+    expect(within(document.body).queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('says on the button why it cannot be used', async () => {
+    const { game, window } = await withCompany((state) => { state.buildings = state.buildings.slice(0, 2); });
+    const missing = t('ui.finances.sellMissing', { min: 5, count: 3 });
+    expect(sell(window)).toHaveAccessibleDescription(missing);
+    game.change(ready);
+    expect(sell(window)).not.toHaveAccessibleDescription();
+    game.change((state) => { state.paused = true; });
+    expect(sell(window)).toHaveAccessibleDescription(t('ui.cannotActNow'));
   });
 });

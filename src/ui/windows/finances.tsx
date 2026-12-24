@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { SELLING, TIME } from '../../config/balance.ts';
 import type { GameState } from '../../contracts/types.ts';
 import { formatMoney, t } from '../../copy/index.ts';
@@ -38,6 +38,12 @@ function Sale({ state }: { state: GameState }) {
   const [asking, setAsking] = useState(false);
   const missing = Math.max(0, SELLING.minBuildings - state.buildings.length);
   const { valueCents, carriedCents } = saleOf(state);
+  const missingId = useId();
+  const stoppedId = useId();
+  const possible = canAct(state);
+  const why = [missing > 0 && missingId, !possible && stoppedId].filter(Boolean).join(' ') || undefined;
+  // Something permanent is only asked when the player asks for it: the question never comes back by itself.
+  if (asking && (missing > 0 || !possible)) setAsking(false);
   const numbers = (
     <div className="clay-facts">
       <span>{t('ui.finances.value')}</span><Money cents={valueCents} />
@@ -51,12 +57,13 @@ function Sale({ state }: { state: GameState }) {
         {t('ui.finances.sellRule', { multiple: SELLING.profitMultiple, weeks: SELLING.averageWeeks })}
       </p>
       {missing > 0 ? (
-        <p>{t(missing === 1 ? 'ui.finances.sellMissingOne' : 'ui.finances.sellMissing', { min: SELLING.minBuildings, count: missing })}</p>
+        <p id={missingId}>{t(missing === 1 ? 'ui.finances.sellMissingOne' : 'ui.finances.sellMissing', { min: SELLING.minBuildings, count: missing })}</p>
       ) : numbers}
-      <Button tone="danger" small disabled={missing > 0 || !canAct(state)} onClick={() => setAsking(true)}>
+      <Button tone="danger" small disabled={missing > 0 || !possible} describedBy={why} onClick={() => setAsking(true)}>
         {t('ui.finances.sell')}
       </Button>
-      {asking && missing === 0 && (
+      {!possible && <p id={stoppedId} className="finances-stopped">{t('ui.cannotActNow')}</p>}
+      {asking && (
         <ConfirmDialog
           danger title={t('ui.finances.sellQuestion')} confirm={t('ui.finances.sellConfirm')}
           onCancel={() => setAsking(false)}

@@ -5,6 +5,8 @@ import type { WindowDef } from '../windows/types.ts';
 import type { Place } from './desk.ts';
 
 const KEY_STEP = 24;
+/** A hand that shakes during a click moves nothing. */
+const DRAG_FROM = 4;
 const ARROWS: Record<string, Place> = {
   ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
 };
@@ -19,7 +21,7 @@ export function WindowFrame({ def, x, y, level, front, maxHeight, onRaise, onClo
   onRaise(): void; onClose(): void; onMove(place: Place): void;
 }) {
   const box = useRef<HTMLElement>(null);
-  const grabbed = useRef<Place | null>(null);
+  const grabbed = useRef<(Place & { moving: boolean }) | null>(null);
   const id = windowElementId(def.id);
   const name = t(def.title);
 
@@ -28,12 +30,15 @@ export function WindowFrame({ def, x, y, level, front, maxHeight, onRaise, onClo
   function grab(event: PointerEvent) {
     if (event.button !== 0 || (event.target as Element).closest('button:not(.grip)')) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    grabbed.current = { x: event.clientX - x, y: event.clientY - y };
+    grabbed.current = { x: event.clientX - x, y: event.clientY - y, moving: false };
   }
 
   function drag(event: PointerEvent) {
     const from = grabbed.current;
-    if (from) onMove({ x: event.clientX - from.x, y: event.clientY - from.y });
+    if (!from) return;
+    const place = { x: event.clientX - from.x, y: event.clientY - from.y };
+    from.moving ||= Math.hypot(place.x - x, place.y - y) >= DRAG_FROM;
+    if (from.moving) onMove(place);
   }
 
   function nudge(event: KeyboardEvent) {

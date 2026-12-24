@@ -142,6 +142,69 @@ describe('windows', () => {
     expect(button(t('ui.inbox.title'))).not.toHaveAccessibleDescription();
   });
 
+  it('can all be seen in the computer and brought forward from there, the building as well', async () => {
+    const game = renderUi({ start: 'busy' });
+    await game.open('ui.inbox.title');
+    const programs = within(screen.getByRole('navigation'));
+    const inFront = () => programs.getAllByRole('button').filter((each) => each.getAttribute('aria-current') === 'true').map(({ textContent }) => textContent);
+    const others = programs.getAllByRole('button').map(({ textContent }) => textContent);
+    expect(inFront()).toEqual([t('ui.inbox.title')]);
+
+    const [building] = game.store.getState().buildings;
+    game.change(() => { building!.nameIndex = 0; });
+    game.clickOnMap(building!.id);
+    // At the end, so that no other program moves.
+    expect(programs.getAllByRole('button').map(({ textContent }) => textContent)).toEqual([...others, buildingNames[0]]);
+    expect(inFront()).toEqual([buildingNames[0]]);
+
+    await game.user.click(programs.getByRole('button', { name: t('ui.inbox.title') }));
+    expect(inFront()).toEqual([t('ui.inbox.title')]);
+    await game.user.click(programs.getByRole('button', { name: buildingNames[0]! }));
+    expect(inFront()).toEqual([buildingNames[0]]);
+    expect(dialog(buildingNames[0]!)).toHaveFocus();
+    await game.user.keyboard('{Escape}');
+    expect(programs.queryByRole('button', { name: buildingNames[0]! })).toBeNull();
+    expect(dialog(t('ui.inbox.title'))).toHaveFocus();
+  });
+
+  it('keep the place of the keyboard when the building leaves the computer', async () => {
+    const game = renderUi({ start: 'busy' });
+    await game.user.click(button('Computador'));
+    const [building] = game.store.getState().buildings;
+    game.change(() => { building!.nameIndex = 0; });
+    game.clickOnMap(building!.id);
+    act(() => within(screen.getByRole('navigation')).getByRole('button', { name: buildingNames[0]! }).focus());
+    await game.user.keyboard('{Escape}');
+    expect(dialog(buildingNames[0]!)).toBeNull();
+    expect(button('Computador')).toHaveFocus();
+  });
+
+  it('follow a slow hand all the way', async () => {
+    const game = renderUi();
+    const shops = await game.open('ui.shops.title');
+    const [x = 0, y = 0] = shops.style.translate.split(' ').map(parseFloat);
+    const title = within(shops).getByRole('heading', { name: 'Lojas' });
+    await game.user.pointer([
+      { keys: '[MouseLeft>]', target: title, coords: { clientX: 500, clientY: 200 } },
+      ...[498, 496, 494, 492, 491].map((clientX) => ({ target: title, coords: { clientX, clientY: 200 } })),
+      { keys: '[/MouseLeft]', target: title },
+    ]);
+    expect(shops.style.translate).toBe(`${x - 9}px ${y}px`);
+  });
+
+  it('are not moved by a hand that shakes during a click on the title', async () => {
+    const game = renderUi();
+    const shops = await game.open('ui.shops.title');
+    const before = shops.style.translate;
+    const title = within(shops).getByRole('heading', { name: 'Lojas' });
+    await game.user.pointer([
+      { keys: '[MouseLeft>]', target: title, coords: { clientX: 500, clientY: 200 } },
+      { target: title, coords: { clientX: 502, clientY: 199 } },
+      { keys: '[/MouseLeft]', target: title },
+    ]);
+    expect(shops.style.translate).toBe(before);
+  });
+
   it('puts the focus on the computer when Escape switches it off from inside', async () => {
     const game = renderUi();
     await game.user.click(button('Computador'));
@@ -207,10 +270,10 @@ describe('windows', () => {
       const jobs = await game.open('ui.jobs.title');
       act(() => button('Mover Bolsa de emprego').focus());
       await game.user.keyboard('{ArrowRight>40/}{ArrowDown>40/}');
-      // 940 wide; 180 stay free above the 122 of the computer.
-      expect(jobs.style.translate).toBe('980px 778px');
+      // 940 wide; 180 stay free above the 168 of the computer and the notices.
+      expect(jobs.style.translate).toBe('980px 732px');
       resize(1280, 720);
-      expect(jobs.style.translate).toBe('340px 418px');
+      expect(jobs.style.translate).toBe('340px 372px');
       expect(jobs.style.maxHeight).toBe('180px');
     } finally {
       resize(before.innerWidth, before.innerHeight);
@@ -304,6 +367,18 @@ describe('building window', () => {
     // Selecting the same one again only works if closing cleared the selection.
     game.clickOnMap(second!.id);
     expect(dialog(buildingNames[1]!)).toBeVisible();
+  });
+
+  it('gives the focus back to the row of the building it shows, not of the one before', async () => {
+    const game = renderUi({ start: 'busy' });
+    const list = await game.open('ui.buildings.title');
+    const rows = within(list).getAllByRole('listitem').map((row) => within(row).getByRole('button'));
+    for (const row of rows.slice(0, 2)) {
+      act(() => row.focus());
+      await game.user.keyboard('{Enter}');
+    }
+    await game.user.keyboard('{Escape}');
+    expect(rows[1]).toHaveFocus();
   });
 
   it('opens from the list, starts a task, and closes when the building is lost', async () => {

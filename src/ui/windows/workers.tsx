@@ -156,5 +156,5 @@ function Content() {
 
 export const workers: WindowDef = {
   id: 'workers', title: 'ui.workers.title', icon: 'workers', roof: 'green',
-  width: 760, height: 700, start: { x: 0.1, y: 0.1 }, Content,
+  width: 760, height: 700, start: { x: 0, y: 0.1 }, Content,
 };

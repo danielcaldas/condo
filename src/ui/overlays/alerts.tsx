@@ -1,8 +1,8 @@
 /**
- * Notices in a lower corner, that jump to the place. They come and go by themselves, never
- * take the focus, and there are never more than three.
+ * Notices that jump to the place, in a row of their own over the computer, where no window goes (see desk.ts).
+ * They come and go by themselves, never take the focus, and there are never more than three.
  */
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import { TOWN } from '../../config/balance.ts';
 import type { GameEvent, RejectReason } from '../../contracts/api.ts';
 import { t } from '../../copy/index.ts';
@@ -12,7 +12,7 @@ import { COMPUTER_BUTTON } from '../frame/useDesk.ts';
 import { useGame, useGameAccess } from '../game.tsx';
 import {
   afterVisit, type Card, cardsOf, ICONS, isCurrent, type Item, lastRejection, learnNames, meetingCard, MOST_CARDS, type Names,
-  newsFrom, SHOWN_TICKS, sinceSale, URGENT, visibleCards,
+  newsFrom, SHOWN_TICKS, sinceSale, slotsFor, URGENT, visibleCards,
 } from './notices.ts';
 import { useCountdown } from './useCountdown.ts';
 import './alerts.css';
@@ -45,15 +45,17 @@ function reduce(model: Model, action: Action): Model {
   }
 }
 
-function Rejection({ reason, onEnd }: { reason: RejectReason; onEnd(): void }) {
+function Rejection({ reason, slot, onEnd }: { reason: RejectReason; slot: number; onEnd(): void }) {
   useCountdown(REJECTION_SECONDS, true, onEnd);
-  return <li className="alert rejection">{t(`ui.reject.${reason}`)}</li>;
+  return <li style={{ gridColumn: slot }}><div className="alert rejection">{t(`ui.reject.${reason}`)}</div></li>;
 }
 
-const Notice = memo(({ kind, text, onGo }: { kind: Card['kind']; text: string; onGo: ((kind: Card['kind']) => void) | null }) => {
+const Notice = memo(({ kind, text, slot, onGo }: {
+  kind: Card['kind']; text: string; slot: number; onGo: ((kind: Card['kind']) => void) | null;
+}) => {
   const content = <><Icon name={ICONS[kind]} size={26} /><span>{text}</span></>;
   return (
-    <li>
+    <li data-kind={kind} style={{ gridColumn: slot }}>
       {onGo ? <button type="button" className={URGENT.has(kind) ? 'alert urgent' : 'alert'} onClick={() => onGo(kind)}>{content}</button>
         : <div className="alert">{content}</div>}
     </li>
@@ -61,34 +63,26 @@ const Notice = memo(({ kind, text, onGo }: { kind: Card['kind']; text: string; o
 });
 
 /**
- * Under the pointer or the focus nothing goes away or moves. Following a notice lets go of them, or
- * they would stay in front of the window it has just opened.
+ * The notice under the pointer or the focus does not move, and nothing goes away. Following it lets go of
+ * them, or they would stay after the player has gone.
  */
 function useHold() {
   const list = useRef<HTMLUListElement>(null);
   const followed = useRef(false);
-  return useMemo(() => ({
-    list,
-    isHeld: () => (list.current !== null && !followed.current && list.current.matches(':hover')) || list.current?.contains(document.activeElement) === true,
-    letGo: () => { followed.current = true; },
-    onPointerEnter: () => { followed.current = false; },
-  }), []);
-}
-
-/** The room a notice takes from a side of the screen. */
-const SIDE_WIDTH = 420;
-
-/** The right corner, unless the window in front is there and the left one is free of it. */
-function useFreeSide(isHeld: () => boolean, active: boolean): 'left' | 'right' {
-  const [side, setSide] = useState<'left' | 'right'>('right');
-  // After every render: windows move without telling anyone.
-  useLayoutEffect(() => {
-    if (!active || isHeld()) return;
-    const front = document.querySelector('.window.front')?.getBoundingClientRect();
-    const taken = front && front.right > window.innerWidth - SIDE_WIDTH && front.left >= SIDE_WIDTH;
-    setSide(taken ? 'left' : 'right');
-  });
-  return side;
+  return useMemo(() => {
+    const held = () => {
+      const on = [...list.current?.children ?? []].find((card) =>
+        (!followed.current && card.matches(':hover')) || card.contains(document.activeElement)) as HTMLElement | undefined;
+      return on ? { kind: on.dataset.kind!, slot: Number(on.style.gridColumn) } : null;
+    };
+    return {
+      list,
+      held,
+      isHeld: () => held() !== null,
+      letGo: () => { followed.current = true; },
+      onPointerEnter: () => { followed.current = false; },
+    };
+  }, []);
 }
 
 export function Alerts() {
@@ -97,7 +91,7 @@ export function Alerts() {
   const [model, dispatch] = useReducer(reduce, NOTHING);
   /** The latest items, for the listeners. */
   const items = useRef<readonly Item[]>([]);
-  const { list, isHeld, letGo, onPointerEnter } = useHold();
+  const { list, held, isHeld, letGo, onPointerEnter } = useHold();
 
   useEffect(() => {
     const names: Names = new Map();
@@ -171,13 +165,17 @@ export function Alerts() {
 
   const { rejection } = model;
   const quiet = state.phase !== 'running' || state.meeting !== null;
-  const cards = quiet ? [] : visibleCards(state, model.items, rejection ? MOST_CARDS - 1 : MOST_CARDS);
-  const side = useFreeSide(isHeld, cards.length > 0 || rejection !== null);
+  // Read from the page each time: a card that appears or goes away under a still pointer sends no event.
+  const on = held();
+  const cards = quiet ? [] : visibleCards(state, model.items, rejection ? MOST_CARDS - 1 : MOST_CARDS, on?.kind);
+  // The cards stay in the order of importance here, so that React never moves the one that has the focus.
+  const slots = slotsFor([...(rejection ? ['rejection'] : []), ...cards.map(({ kind }) => kind)], on);
+  const slotOf = new Map(cards.map(({ kind }, i) => [kind, slots.at(i - cards.length)!]));
   return (
     <>
-      <ul ref={list} onPointerEnter={onPointerEnter} className={`alerts ${side}${state.phase === 'choosingShop' ? ' high' : ''}`} aria-label={t('ui.alert.label')}>
-        {rejection && <Rejection key={rejection.count} reason={rejection.reason} onEnd={() => dispatch({ type: 'read' })} />}
-        {cards.map(({ kind, text, place }) => <Notice key={kind} kind={kind} text={text} onGo={place && go} />)}
+      <ul ref={list} onPointerEnter={onPointerEnter} className={state.phase === 'choosingShop' ? 'alerts high' : 'alerts'} aria-label={t('ui.alert.label')}>
+        {rejection && <Rejection key={rejection.count} reason={rejection.reason} slot={slots[0]!} onEnd={() => dispatch({ type: 'read' })} />}
+        {cards.map(({ kind, text, place }) => <Notice key={kind} kind={kind} text={text} slot={slotOf.get(kind)!} onGo={place && go} />)}
       </ul>
       <div className="alerts-said" aria-live="polite">
         <p>{!quiet && model.said}</p>

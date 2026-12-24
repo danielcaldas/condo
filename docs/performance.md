@@ -19,22 +19,23 @@ has all of them. A cell is milliseconds of script in one frame, median / 95th pe
 
 | Zoom | Camera | Before | After |
 |---|---|---|---|
-| Whole town | still | 0.1 / 0.2, 0 | 6.4 / 16.8, 569 |
-| Whole town | zooming | 7.3 / 17.9, 632 | 5.1 / 8.8, 532 |
-| District | still | 0.1 / 0.2, 0 | 4.3 / 9.2, 187 |
-| District | panning | 2.0 / 7.9, 153 | 5.0 / 12.1, 186 |
-| Street | still | 0.1 / 0.2, 0 | 3.0 / 7.2, 75 |
-| Street | panning | 1.7 / 5.5, 58 | 2.9 / 5.9, 62 |
+| Whole town | still | 0.1 / 0.2, 0 | 5.1 / 12.4, 509 |
+| Whole town | zooming | 7.3 / 17.9, 632 | 6.9 / 15.2, 475 |
+| District | still | 0.1 / 0.2, 0 | 4.3 / 10.2, 180 |
+| District | panning | 2.0 / 7.9, 153 | 4.9 / 14.1, 177 |
+| Street | still | 0.1 / 0.2, 0 | 3.1 / 7.8, 74 |
+| Street | panning | 1.7 / 5.5, 58 | 3.1 / 8.4, 61 |
 
 - **A still camera used to cost nothing** because nothing moved. Now people and vehicles do.
-- **Whole town, still: over the target of 6 ms** in a frame that is drawn. From that far the map draws the
+- **Whole town**: around the target of 6 ms in a frame that is drawn, a little over it in some runs and while
+  zooming. From that far the map draws the
   steps of people at most 20 times a second, so at 60 frames a second two in three frames draw nothing.
   Here a frame takes longer than that pause, so the table shows drawn frames only.
-- **First picture** of the huge town, after the art is loaded: 3.0 s before, 0.5 s after. What is in view is
+- **First picture** of the huge town, after the art is loaded: 3.0 s before, 0.4 s after. What is in view is
   built first. The rest follows in spare time, some 160 frames that cost about 20 ms each here.
 - **Memory**, after collecting garbage: 261.4 MB at first and 262.2 MB after 5 minutes of panning and
   zooming, 0.1 MB of that in the last 3. The still town took 255 MB.
-- The slowest single frames (up to 95 ms here) were garbage collection where we looked into them.
+- The slowest single frames (up to 166 ms here) were garbage collection where we looked into them.
 
 ## What keeps it fast
 

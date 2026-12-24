@@ -30,7 +30,7 @@ const CHUNK = { full: 16, sparse: 48 };
 /**
  * Kerbs and plots overlap their neighbours a little, so the order of drawing must come from the place and
  * never from what was added first. Between things equally deep, this much for each pixel or tile to the
- * side decides. It is too little to outweigh a real difference in depth.
+ * side decides. It is too little to outweigh a real difference in depth. PixiJS sorts whatever has a zIndex.
  */
 const TIE = 1e-12;
 
@@ -86,7 +86,7 @@ export function createLayers(art: Art): TownLayers {
     [Container, Container, Container, Container, Container];
   // Over the rest of the ground: the plots of buildings are raised, and show their whole edge.
   const plots = ground.addChild(new Container({ zIndex: Infinity }));
-  for (const layer of [lawn, ground, plots, shadows, things]) layer.sortableChildren = true;
+  things.sortableChildren = true;
   const world = new Container({ isRenderGroup: true, children: [lawn, ground, shadows, things, signs] });
   const flats = new Map<Container, Map<string, Chunk>>([lawn, ground, plots, shadows].map((layer) => [layer, new Map()]));
   const rows = new Map<number, Chunk>();
@@ -98,7 +98,7 @@ export function createLayers(art: Art): TownLayers {
   const chunkIn = <Key>(chunks: Map<Key, Chunk>, key: Key, layer: Container, zIndex = 0): Chunk => {
     let chunk = chunks.get(key);
     if (!chunk) {
-      const root = new Container({ isRenderGroup: true, zIndex, sortableChildren: true });
+      const root = new Container({ isRenderGroup: true, zIndex, sortableChildren: layer === things });
       chunk = { root, box: { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity } };
       chunks.set(key, chunk);
       layer.addChild(root);

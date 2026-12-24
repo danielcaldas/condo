@@ -6,8 +6,10 @@ import { businessModule } from '../src/engine/business/index.ts';
 import { coreModule } from '../src/engine/core/index.ts';
 import { createEngine } from '../src/engine/engine.ts';
 import { troubleModule } from '../src/engine/trouble/index.ts';
+import { isOverdue } from '../src/rules/time.ts';
 import { netWorthCents } from './conditions.ts';
 import { createBot } from './bot.ts';
+import { HUMAN } from './human.ts';
 import type { GameResult, WeekRecord } from './results.ts';
 import type { Strategy } from './strategies.ts';
 
@@ -32,6 +34,7 @@ export function playGame(engine: Engine, strategy: Strategy, seed: number, weeks
   };
   const { meetings, proposals } = result;
   let playerTicks: WeekRecord['playerTicks'] = { travel: 0, work: 0, other: 0 };
+  let calledBefore = 0;
 
   while (state.tick < weeks * TICKS_PER_WEEK && state.phase !== 'gameOver') {
     const week = Math.floor(state.tick / TICKS_PER_WEEK) + 1;
@@ -63,7 +66,11 @@ export function playGame(engine: Engine, strategy: Strategy, seed: number, weeks
           result.weeks.push({
             buildings: state.buildings.length, workers: state.workers.length, shops: state.shops.length,
             cashCents: state.cashCents, profitCents: event.profitCents, reputation: state.reputation, playerTicks,
+            meetings: meetings.called - calledBefore,
+            upset: state.buildings.filter(({ anger }) => anger >= HUMAN.upsetFromAnger).length,
+            late: state.tasks.filter((task) => task.kind !== 'proposal' && isOverdue(task, state.tick)).length,
           });
+          calledBefore = meetings.called;
           playerTicks = { travel: 0, work: 0, other: 0 };
           break;
         default:

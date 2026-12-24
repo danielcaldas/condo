@@ -7,6 +7,12 @@ export interface WeekRecord {
   cashCents: number;
   profitCents: number;
   reputation: number;
+  /** Buildings with an anger of 30 or more. */
+  upset: number;
+  /** Tasks past their deadline. */
+  late: number;
+  /** Meetings called during the week. */
+  meetings: number;
   /** How the player spent the week. */
   playerTicks: { travel: number; work: number; other: number };
 }

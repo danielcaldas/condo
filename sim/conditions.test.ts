@@ -8,7 +8,7 @@ interface Made { worth?: number; buildings?: (week: number) => number; hire?: nu
 
 function game(strategy: string, seed: number, { worth = 0, buildings = () => 4, hire = 4, over = null }: Made): GameResult {
   const week = (number: number): WeekRecord => ({
-    buildings: buildings(number), workers: 0, shops: 1, cashCents: 0, profitCents: 0, reputation: 50,
+    buildings: buildings(number), workers: 0, shops: 1, cashCents: 0, profitCents: 0, reputation: 50, meetings: 0, upset: 0, late: 0,
     playerTicks: { travel: 0, work: 0, other: 0 },
   });
   return {
@@ -77,7 +77,7 @@ describe('the five conditions', () => {
   });
 
   it('2: solo does not go up and down', () => {
-    expect(failing({ solo: { buildings: (week) => (week % 2 ? 3 : 5) } })).toEqual([2]);
+    expect(failing({ solo: { buildings: (week) => (week === 25 ? 5 : 3) } })).toEqual([2]);
     expect(failing({ solo: { buildings: (week) => (week % 2 ? 3 : 4) } })).toEqual([]);
   });
 

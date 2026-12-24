@@ -201,6 +201,9 @@ describe('the counts of a game', () => {
     expect(result.dismissals).toBe(dismissals);
     expect(result.meetings).toEqual({ called: count(({ type }) => type === 'meetingCalled'), won, lost });
     expect(result.buildingsLost).toBe(lost);
+    expect(result.weeks.reduce((sum, week) => sum + week.meetings, 0)).toBe(result.meetings.called);
+    expect(result.weeks.some(({ upset }) => upset > 0)).toBe(true);
+    expect(result.weeks.some(({ late }) => late > 0)).toBe(true);
     expect(result.brokenPromises).toBe(count(({ type }) => type === 'promiseBroken'));
     expect(result.firstHireWeek).toBe(firstHire);
   }, 20_000);

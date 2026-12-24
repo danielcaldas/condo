@@ -74,7 +74,20 @@ export function report(games: readonly GameResult[], weeks: number): string {
         average(list, (g) => g.vehicleLevel), share('travel'), share('work'), share('other')];
     }),
   );
-  return [money, growth, trouble].join('\n\n');
+  // What the weeks up to each one shown were like. Averages: in a calm company the median is zero.
+  const periods = shown.slice(1).map((to, i) => [shown[i]! + 1, to] as const);
+  const pressure = table(
+    ['Average in weeks', ...periods.flatMap(([from, to]) => [`${from}-${to}`, 'upset', 'late', 'cash'])],
+    all.map(([name, list]) => [name, ...periods.flatMap(([from, to]) => {
+      const weeksIn = list.flatMap((game) => game.weeks.slice(from - 1, to));
+      if (weeksIn.length === 0) return ['-', '-', '-', '-'];
+      const buildings = mean(weeksIn.map((week) => week.buildings));
+      return [`${mean(weeksIn.map((week) => week.meetings)).toFixed(2)} met`,
+        `${(100 * mean(weeksIn.map((week) => week.upset)) / Math.max(1, buildings)).toFixed(0)}%`,
+        mean(weeksIn.map((week) => week.late)).toFixed(1), euros(median(weeksIn.map((week) => week.cashCents)))];
+    })]),
+  );
+  return [money, growth, trouble, pressure].join('\n\n');
 }
 
 export function verdictLines(verdicts: readonly Verdict[]): string {

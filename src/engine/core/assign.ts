@@ -7,7 +7,7 @@ import { isOnDuty } from '../../rules/work.ts';
 import { roadDistance, roadPath } from '../../town/roads.ts';
 import { lotById, stopActor } from '../helpers.ts';
 import { startJob } from './jobs.ts';
-import { nearestShopAccess, travelTicks } from './routes.ts';
+import { nearestShopAccess, shopAccesses, travelTicks } from './routes.ts';
 
 const isSevere = (task: Task): boolean => task.issue !== null && ISSUES[task.issue].severity === 'severe';
 
@@ -39,7 +39,7 @@ function tileOf(state: GameState, worker: Worker): Tile {
  */
 function routeMeasure(state: GameState) {
   const { town } = state;
-  const shops = state.shops.map((shop) => lotById(state, shop.lotId).access);
+  const shops = shopAccesses(state);
   const toShop = (tile: Tile) =>
     shops.reduce((nearest, shop) => Math.min(nearest, roadDistance(town, tile, shop)), Infinity);
   const sites = new Map<Id, { access: Tile; fromShop: number }>();
@@ -116,7 +116,7 @@ function assignTasks(ctx: Ctx): void {
 
 /** Sends everyone with nothing to do, on duty or not, walking to the nearest shop. */
 function walkBack(state: GameState): void {
-  const shops = state.shops.map((shop) => lotById(state, shop.lotId).access);
+  const shops = shopAccesses(state);
   for (const worker of state.workers) {
     if (worker.job || worker.movement) continue;
     const { pos } = worker;

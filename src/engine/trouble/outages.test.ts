@@ -220,7 +220,7 @@ describe('power and pumps', () => {
       play.state.relapses = [];
     }
     expect(failures).toBeGreaterThan(5);
-  }, 30_000);
+  });
 
   it('cut both, each for its own bill, when the water bill comes first in the list', () => {
     const play = setup('L');

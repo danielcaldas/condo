@@ -68,7 +68,7 @@ describe('trouble', () => {
     expect(rowsOf(list)[0]).toHaveTextContent('Por tratar: 1');
     expect(rowsOf(list)[1]).toHaveTextContent('Em ordem');
     expect(screen.getByRole('button', { name: t('ui.buildings.title') })).not.toHaveAccessibleDescription();
-  }, 20_000);
+  });
 
   it('puts the meeting that starts soonest before the others', async () => {
     const { state, task, named } = setUp();
@@ -126,7 +126,7 @@ describe('trouble', () => {
     expect(rowsOf(list)[0]).toHaveTextContent('Em ordem');
     await game.user.click(within(list).getByRole('button', { name: buildingNames[0]! }));
     expect(screen.getByRole('dialog', { name: buildingNames[0]! })).toBeVisible();
-  }, 20_000);
+  });
 
   it('leaves the keyboard on the next building when the row with the focus goes away', async () => {
     const { state, named } = setUp();
@@ -176,5 +176,5 @@ describe('trouble', () => {
     game.change(() => { state.buildings = state.buildings.slice(0, 6); });
     expect(screen.queryByRole('tab')).toBeNull();
     expect(rowsOf(list)).toHaveLength(6);
-  }, 20_000);
+  });
 });

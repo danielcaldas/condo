@@ -60,13 +60,13 @@ describe('games in threads', () => {
     const engine = realEngine();
     const here = [5, 6].flatMap((seed) => ['solo', 'mixed'].map((name) => playGame(engine, strategyByName(name), seed, 2)));
     expect(await playAll(run)).toEqual(here);
-  }, 30_000);
+  });
 
   it('use the other numbers, from the first tick on', async () => {
     const poor = await playAll({ ...run, strategies: ['solo'], overrides: settings('START.cashCents=1234500') });
     const usual = await playAll({ ...run, strategies: ['solo'] });
     expect(poor.map((game, i) => game.cashCents - usual[i]!.cashCents)).toEqual([1_184_500, 1_184_500]);
-  }, 30_000);
+  });
 });
 
 describe('the report', () => {
@@ -102,7 +102,7 @@ describe('the command', () => {
     const raw = JSON.parse(readFileSync(file, 'utf8')) as { games: GameResult[]; run: Run };
     expect(raw.games.map(({ strategy, seed }) => [strategy, seed])).toEqual([['solo', 31], ['solo', 32]]);
     expect(raw.run.overrides).toEqual({ PROPOSALS: { maxOpen: 0 } });
-  }, 30_000);
+  });
 
   it('ends with 0 when none fails', () => {
     const file = join(folder, 'balance.json');
@@ -111,13 +111,13 @@ describe('the command', () => {
     expect(stdout).toContain('Changed: {"HIRING":{"baseWageCents":7000}}');
     expect(stdout).not.toMatch(/FAIL|PASS/);
     expect(status).toBe(0);
-  }, 30_000);
+  });
 
   it('ends with 2 when a game breaks down, not as if a condition had failed', () => {
     const { status, stderr } = sim('--seeds', '1', '--weeks', '1', '--strategies', 'solo', '--set', 'START.buildingSize=X');
     expect(status).toBe(2);
     expect(stderr).toContain('Error');
-  }, 30_000);
+  });
 
   it.each([['--seeds', 'many'], ['--first-seed', '0'], ['--strategies', 'rush-everything'], ['--set', 'PRICING.nothing=1'], ['--speed', '3']])(
     'ends with 2 for %s %s', (...options) => {

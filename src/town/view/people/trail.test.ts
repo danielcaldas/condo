@@ -296,7 +296,7 @@ describe('a new trip that starts at the end of one still on show', () => {
   });
 });
 
-describe('with the real engine', { timeout: 30_000 }, () => {
+describe('with the real engine', () => {
   /** Tiles moved in a frame of 1/60 s: 6 per second at most, and somewhat more while catching up. */
   const FARTHEST = 0.3;
 

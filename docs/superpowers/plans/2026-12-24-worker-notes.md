@@ -11,7 +11,7 @@ Read this with the spec, the contracts and your own package. These are the coord
 - No balance number in logic. No `Math.random`, clock or browser API in the engine.
 - Player text only in `src/copy/`, in European Portuguese (AO90, "tu", glossary in spec section 3). Accented letters fail the copy check elsewhere, escapes and regexes included.
 - Code, comments, tests and commits in English. Simple code, no needless abstractions. Under 2,000 changed lines.
-- Run typecheck, tests and copy check at the same time in one call, not one after the other. Keep a test file to a few seconds at most, and give anything over one second a generous explicit timeout: the machine is shared. Never drop a check to save time. Stop only processes you started.
+- Run typecheck, tests and copy check at the same time in one call, not one after the other. Keep a test file to a few seconds at most. The limit for one test is 30 seconds, as the machine is shared; only a test that may need more sets its own. Never drop a check to save time. Stop only processes you started.
 - Start with `npm ci` (add `--cache` with a folder under `$TMPDIR` if the sandbox blocks the npm cache).
 - `$TMPDIR` is shared between workers. Put scratch files in your own new folder from `mktemp -d`, never under a fixed name: one worker already ran another's script by mistake.
 - Commit after each task, with a conventional message ending with `Co-Authored-By: Claude <noreply@anthropic.com>`. Leave the tree clean.

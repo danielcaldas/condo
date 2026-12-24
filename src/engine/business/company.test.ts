@@ -117,7 +117,7 @@ describe('whole companies, with core, trouble and business', () => {
     const again = wholeStory(seed);
     expect(again.state).toEqual(state);
     expect(again.events).toEqual(events);
-  }, 30_000);
+  });
 
   it.each(SEEDS)('are sold for what they earn and start again, once big enough (seed %i)', (seed) => {
     const { state, events, sequel } = stories.get(seed)!;

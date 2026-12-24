@@ -25,7 +25,7 @@ describe('a game that can be played', () => {
     expect(JSON.stringify(state)).toBe(text);
   });
 
-  it('is accepted at any moment of three weeks', { timeout: 30_000 }, () => {
+  it('is accepted at any moment of three weeks', () => {
     const store = createGameStore(newCompany(11));
     const phases = new Set<string>();
     for (let i = 0; i < 3 * 7 * 300; i += 1) {

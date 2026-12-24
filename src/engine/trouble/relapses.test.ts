@@ -46,7 +46,7 @@ describe('a repaired issue', () => {
     const share = relapseShare(repairs, worker, tick);
     expect(share).toBeGreaterThan(chance * (1 - tolerance));
     expect(share).toBeLessThan(chance * (1 + tolerance));
-  }, 30_000);
+  });
 
   it('comes back after a water failure that nothing was blocking', () => {
     const play = setup();

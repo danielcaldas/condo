@@ -4,10 +4,11 @@ import { nameAt, t } from '../../copy/index.ts';
 import { peopleNames } from '../../copy/names.ts';
 import { isOnDuty, workTicks } from '../../rules/work.ts';
 import { Button, Dialog, EmptyState, List, ListRow, Stars } from '../clay/index.ts';
-import { taskName } from '../format.ts';
+import { buildingName, taskName } from '../format.ts';
 import { canAct, useGame, useGameAccess } from '../game.tsx';
 import { Portrait } from '../pictures/index.ts';
-import { inSeconds, TwoLines, whoIs } from './TaskRow.tsx';
+import { inSeconds, whoIs } from './taskFacts.ts';
+import { TwoLines } from './TaskRow.tsx';
 import { useTravel } from './useTravel.ts';
 
 type Status = 'free' | 'travelling' | 'working' | 'absent' | 'offDuty';
@@ -102,7 +103,11 @@ export function SendSomeone({ taskId, onClose }: { taskId: Id; onClose(): void }
   const state = useGame();
   const { send } = useGameAccess();
   const task = state.tasks.find(({ id }) => id === taskId);
-  const [name] = useState(() => (task ? taskName(task) : ''));
+  // Kept for when the task is gone.
+  const [about] = useState(() => {
+    const building = state.buildings.find(({ id }) => id === task?.buildingId);
+    return { name: task ? taskName(task) : '', place: building ? buildingName(building) : '' };
+  });
   const latest = useRef(onClose);
   latest.current = onClose;
   const [onSend] = useState(() => (workerId: Id) => {
@@ -111,7 +116,8 @@ export function SendSomeone({ taskId, onClose }: { taskId: Id; onClose(): void }
   });
 
   return (
-    <Dialog title={t('ui.send.title', { task: name })} className="send-dialog" onClose={onClose}>
+    <Dialog title={t('ui.send.title', { task: about.name })} className="send-dialog" onClose={onClose}>
+      <p>{about.place}</p>
       <p role="status">
         {task?.assignee && t('ui.send.taken', { who: whoIs(state, task.assignee) })}
       </p>

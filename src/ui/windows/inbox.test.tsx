@@ -79,12 +79,13 @@ describe('one after another', () => {
     const { state, worker, first, second, third } = setUp();
     worker(0);
     const { ids, button, user, store, tick, inbox } = await open(state);
-    await user.click(button(first.id, 1));
+    button(first.id, 1).focus();
+    await user.keyboard('{Enter}');
     await user.keyboard('{Enter}');
     expect(store.sent).toEqual([{ type: 'assignWorker', workerId: state.workers[0]!.id, taskId: first.id }]);
     tick();
     expect(ids()).toEqual([second.id, third.id]);
-    expect(ids(t('ui.inbox.handed', { count: 1 }))).toEqual([first.id]);
+    expect(ids(t('ui.tasks.handed', { count: 1 }))).toEqual([first.id]);
     // Still on "send someone", to hand out the next.
     expect(button(second.id, 1)).toHaveFocus();
     expect(inbox).toBeVisible();
@@ -108,6 +109,79 @@ describe('one after another', () => {
     expect(ids()).toEqual([first.id, second.id, third.id]);
     expect(button(second.id)).toHaveTextContent(t('ui.start.mine'));
   });
+});
+
+describe('while the pointer is on the list', () => {
+  const placed = (list: HTMLElement) => within(list).getAllByRole('listitem').map((row) => row.textContent);
+
+  it('leaves every row where it is, done or handed over, until the pointer goes away', async () => {
+    const { state, task, worker, first, second, third } = setUp();
+    const ana = worker(0);
+    const { ids, button, user, store, tick, inbox, change } = await open(state);
+    const list = within(inbox).getByRole('list', { name: 'Por tratar' });
+    await user.hover(button(third.id));
+    const [, middle, last] = within(list).getAllByRole('listitem');
+    change(() => { state.tasks = state.tasks.filter((other) => other !== first); });
+    store.send({ type: 'assignWorker', workerId: ana.id, taskId: second.id });
+    tick();
+    const urgent = task('bill', 5, { place: 'far', dueTick: TODAY - 100 });
+    change(() => {});
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toHaveTextContent('Resolvido');
+    expect(within(rows[0]!).queryByRole('button')).toBeNull();
+    expect(rows[1]).toBe(middle);
+    expect(within(middle!).getAllByRole('button')[0]).toHaveTextContent('Entregue');
+    expect(rows[2]).toBe(last);
+    // New ones last, however urgent.
+    expect(ids()).toEqual([second.id, third.id, urgent.id]);
+    // Not in both lists.
+    expect(within(inbox).queryByRole('heading', { name: /entregues/ })).toBeNull();
+
+    await user.unhover(button(third.id));
+    await user.hover(screen.getByRole('button', { name: 'Computador' }));
+    expect(ids()).toEqual([urgent.id, third.id]);
+    expect(ids(t('ui.tasks.handed', { count: 1 }))).toEqual([second.id]);
+    expect(placed(list).join()).not.toContain('Resolvido');
+  }, 20_000);
+
+  it('moves the keyboard on when the task is done all the same', async () => {
+    const { state, first, second } = setUp();
+    const { button, user, tick } = await open(state);
+    await user.click(button(first.id));
+    tick(102);
+    expect(button(second.id)).toHaveFocus();
+  });
+
+  it('starts afresh with another tab', async () => {
+    const { state, first, third } = setUp();
+    const { ids, button, user, change } = await open(state);
+    await user.hover(button(first.id));
+    change(() => { state.tasks = state.tasks.filter((other) => other !== first); });
+    screen.getByRole('tab', { name: /^Tudo/ }).focus();
+    await user.keyboard('{ArrowRight}');
+    expect(ids()).toEqual([third.id]);
+    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('Resolvido');
+  });
+});
+
+it('has the major repairs too, which are also arranged at the shop, but not what is done on site', async () => {
+  const { state, task } = setUp();
+  const repair = task('majorRepair', 10, { dueTick: TODAY + 100 });
+  task('issue', 60, { issue: 'fire' });
+  const { ids, user } = await open(state);
+  expect(screen.getByRole('button', { name: t('ui.inbox.title') })).toHaveAccessibleDescription('4');
+  await user.click(screen.getByRole('tab', { name: 'Obras1' }));
+  expect(ids()).toEqual([repair.id]);
+});
+
+it('says what lateness costs only once it is late: the list is long', async () => {
+  const { state } = setUp();
+  const { inbox } = await open(state);
+  const [late, soon] = within(inbox).getAllByRole('listitem');
+  expect(late).toHaveTextContent(t('ui.task.daily', { anger: 4 }));
+  expect(soon).toHaveTextContent('trabalho 4 s');
+  expect(soon).not.toHaveTextContent('+3');
 });
 
 it('shows 30 at a time', async () => {

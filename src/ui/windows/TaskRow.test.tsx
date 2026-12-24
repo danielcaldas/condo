@@ -83,6 +83,20 @@ describe('a task', () => {
     expect(row(name)).toHaveTextContent('Em atraso');
   });
 
+  it.each([[30, true], [28, false]])('says whether a meeting due in %i ticks can still be reached: %s', async (left, reachable) => {
+    const { state, task, show } = setUp();
+    // 12 tiles are 30 ticks.
+    task('meeting', 0, { place: 'mid', dueTick: TODAY + left });
+    const { row, start, user, tick } = show();
+    const lost = t('ui.task.tooFar', { travel: 3 });
+    if (reachable) expect(row(t('ui.task.meeting'))).not.toHaveTextContent(lost);
+    else expect(row(t('ui.task.meeting'))).toHaveTextContent(lost);
+    // The engine agrees.
+    await user.click(start(t('ui.task.meeting')));
+    tick(30);
+    expect(state.buildings).toHaveLength(reachable ? 4 : 3);
+  });
+
   it('stands out in words when it is severe, and counts the seconds down', () => {
     const { task, show } = setUp();
     task('issue', 60, { place: 'mid', issue: 'fire', dueTick: TODAY + 400 });

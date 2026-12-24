@@ -36,20 +36,23 @@ it('shows the contract and anger, and finds the building on the map', async () =
   expect(shown).toHaveTextContent(t('ui.building.at100', { limit: 100 }));
   expect(shown.textContent).toContain(formatMoney(12_300));
   expect(shown).toHaveTextContent('Grande');
-  expect(within(shown).getByText('Elevador')).toBeVisible();
-  expect(within(shown).getByText('Alarme')).toBeVisible();
-  expect(within(shown).queryByText(t('ui.building.pump'))).toBeNull();
+  expect(within(shown).getByText('Elevador e alarme')).toBeVisible();
   await game.user.click(within(shown).getByRole('button', { name: t('ui.building.show') }));
   expect(game.focusOn.mock.calls).toEqual([[lotById(state, building.lotId).tile]]);
 }, 20_000);
 
-it('puts the called meeting before everything, then promises, issues and the rest, each task once', () => {
+it('lists first what cannot wait: the meeting, then severe, promised or behind an outage, then the rest by deadline', () => {
   const { state, task, show, building } = setUp();
   const mid = { place: 'mid' } as const;
   const email = task('email', 4, { ...mid, dueTick: TODAY + 400 });
-  const bill = task('bill', 5, { ...mid, dueTick: TODAY - 400 });
   const glass = task('issue', 8, { ...mid, issue: 'brokenGlass', dueTick: TODAY - 300 });
+  const service = task('bill', 5, { ...mid, dueTick: TODAY - 400 });
+  // At the same deadline, the one that can cut a supply.
+  const water = task('bill', 5, { ...mid, utility: 'water', dueTick: TODAY - 400 });
+  const power = task('bill', 5, { ...mid, utility: 'power', dueTick: TODAY + 150 });
+  const outage = task('issue', 35, { ...mid, issue: 'powerFailure', dueTick: TODAY + 100, blockedBy: power.id });
   const fire = task('issue', 60, { ...mid, issue: 'fire', dueTick: TODAY + 200 });
+  // Long overdue, but its promise is the later one.
   const pipe = task('issue', 18, { ...mid, issue: 'leakingPipe', dueTick: TODAY - 900 });
   state.promises.push({ buildingId: building.id, taskId: pipe.id, dueTick: TODAY + 450 });
   const meeting = task('meeting', 0, { ...mid, dueTick: TODAY + 550 });
@@ -57,18 +60,26 @@ it('puts the called meeting before everything, then promises, issues and the res
   building.anger = 100;
   const { lists, window } = show();
   expect(lists()).toEqual([
-    ['Antes de mais', [meeting.id]],
-    ['Promessas por cumprir', [pipe.id]],
-    // Severe first, however late the other is.
-    ['Avarias', [fire.id, glass.id]],
-    ['Por tratar', [bill.id, email.id]],
+    ['Por tratar', [meeting, outage, power, fire, pipe, water, service, glass, email].map(({ id }) => id)],
   ]);
-  const called = within(window).getByRole('list', { name: 'Antes de mais' });
-  expect(called).toHaveTextContent('Prazo: 55 s');
-  expect(called).toHaveTextContent(t('ui.task.ifMissed', { reputation: 15 }));
-  // Before the picture too.
-  expect(called.compareDocumentPosition(window.querySelector('canvas')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const first = within(window).getAllByRole('listitem')[0]!;
+  expect(first).toHaveTextContent('Prazo: 55 s');
+  expect(first).toHaveTextContent(t('ui.task.ifMissed', { reputation: 15 }));
   expect(window).toHaveTextContent(t('ui.building.called', { limit: 100 }));
+});
+
+it('puts what workers have below what still needs somebody, with whatever waits for it', () => {
+  const { task, show, worker, assign, start } = setUp();
+  const mid = { place: 'mid' } as const;
+  const bill = task('bill', 5, { ...mid, utility: 'power', dueTick: TODAY - 1_000 });
+  const outage = task('issue', 35, { ...mid, issue: 'powerFailure', dueTick: TODAY + 100, blockedBy: bill.id });
+  const own = task('issue', 60, { ...mid, issue: 'fire', dueTick: TODAY + 200 });
+  const email = task('email', 4, { ...mid, dueTick: TODAY + 400 });
+  assign(worker(5), bill);
+  start(own);
+  const { lists } = show();
+  // The player's own task stays where it was.
+  expect(lists()).toEqual([['Por tratar', [own.id, email.id]], [t('ui.tasks.handed', { count: 2 }), [bill.id, outage.id]]]);
 });
 
 it('gives a promise its own deadline and price', () => {
@@ -76,7 +87,7 @@ it('gives a promise its own deadline and price', () => {
   const pipe = task('issue', 18, { place: 'mid', issue: 'leakingPipe', dueTick: TODAY - 900 });
   state.promises.push({ buildingId: building.id, taskId: pipe.id, dueTick: TODAY + 450 });
   const { window } = show();
-  const promise = within(window).getByRole('list', { name: 'Promessas por cumprir' });
+  const promise = within(window).getByRole('listitem');
   expect(promise).toHaveTextContent('Prometido');
   expect(promise).toHaveTextContent('Prazo: 45 s');
   expect(promise).toHaveTextContent(t('ui.task.ifBroken', { anger: 40 }));
@@ -102,6 +113,34 @@ it('names the three tasks that angered the owners most, added up, and whether th
   expect(causes()).toEqual(['+5 Vidro partido resolvido', '+5 Luz da escada fundida resolvido', '+5 Porta encravada resolvido']);
   change(() => { building.anger = 0; });
   expect(causes()).toEqual([]);
+});
+
+it('warns of the cut that a late power or water bill leads to', () => {
+  const { task, show } = setUp();
+  // Cut 3 days after the deadline, which was 1 day and 1 second ago.
+  const bill = task('bill', 5, { place: 'mid', utility: 'power', dueTick: TODAY - 310 });
+  const { window, change } = show();
+  const row = () => within(window).getAllByRole('listitem')[0]!;
+  expect(row()).toHaveTextContent('Corte em 59 s');
+  change(() => { bill.dueTick = TODAY + 1; });
+  expect(row()).not.toHaveTextContent('Corte');
+  change(() => { bill.dueTick = TODAY - 900; });
+  expect(row()).toHaveTextContent('Em atraso');
+  change(() => { bill.utility = null; bill.dueTick = TODAY - 310; });
+  expect(row()).not.toHaveTextContent('Corte');
+  change(() => { bill.utility = 'water'; });
+  task('issue', 35, { place: 'mid', issue: 'waterFailure', dueTick: TODAY + 300, blockedBy: bill.id });
+  change(() => {});
+  const paying = within(window).getAllByRole('listitem').find((item) => item.textContent!.startsWith(t('ui.task.bill.water')))!;
+  expect(paying).toHaveTextContent(t('ui.task.cut.water'));
+});
+
+it('says what a major repair earns', () => {
+  const { task, show, building } = setUp();
+  building.size = 'M';
+  task('majorRepair', 10, { place: 'mid' });
+  // Whatever space the browser's own format uses.
+  expect(within(show().window).getByRole('listitem')).toHaveTextContent(t('ui.task.commission', { amount: formatMoney(20_000).replace(/\s/g, ' ') }));
 });
 
 it('says which supplies are off', () => {

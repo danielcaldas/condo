@@ -36,7 +36,7 @@ function Doing({ task, where, travelling, progress, left, done }: Status) {
       </div>
       <div className="player-stop">
         <CommandButton small command={{ type: 'abandonTask' }} label={t('ui.player.stopTask', { task })}>{t('ui.player.stop')}</CommandButton>
-        <span>{travelling ? t('ui.player.loseTrip') : t('ui.player.loseWork', { seconds: done })}</span>
+        <span>{travelling ? t('ui.player.loseTrip') : done ? t('ui.player.loseWork', { seconds: done }) : t('ui.player.loseNothing')}</span>
       </div>
     </>
   );

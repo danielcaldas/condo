@@ -38,7 +38,10 @@ it('follows the player there and through the work', () => {
   expect(status()).toHaveTextContent('A caminho, mais 2 s');
   expect(within(status()).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
   expect(status()).toHaveTextContent('Ficas a meio do caminho.');
-  tick(15 + 45);
+  tick(16);
+  expect(status()).toHaveTextContent('A trabalhar');
+  expect(status()).toHaveTextContent(t('ui.player.loseNothing'));
+  tick(44);
   expect(status()).toHaveTextContent('A trabalhar, mais 14 s');
   expect(within(status()).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
   expect(status()).toHaveTextContent('Perdes 4 s de trabalho.');

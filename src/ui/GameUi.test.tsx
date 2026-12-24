@@ -207,10 +207,10 @@ describe('windows', () => {
       const jobs = await game.open('ui.jobs.title');
       act(() => button('Mover Bolsa de emprego').focus());
       await game.user.keyboard('{ArrowRight>40/}{ArrowDown>40/}');
-      // 500 wide; 180 stay free above the 122 of the computer.
-      expect(jobs.style.translate).toBe('1420px 778px');
+      // 940 wide; 180 stay free above the 122 of the computer.
+      expect(jobs.style.translate).toBe('980px 778px');
       resize(1280, 720);
-      expect(jobs.style.translate).toBe('780px 418px');
+      expect(jobs.style.translate).toBe('340px 418px');
       expect(jobs.style.maxHeight).toBe('180px');
     } finally {
       resize(before.innerWidth, before.innerHeight);

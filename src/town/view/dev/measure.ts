@@ -30,11 +30,11 @@ try {
   await page.waitForFunction(() => 'speed' in window, undefined, { timeout: 60_000 });
   const start = await page.evaluate(() => window.speed.start);
   console.log(`Art and WebGL ready in ${start.load.toFixed(0)} ms, whole town built and drawn in ${start.firstPicture.toFixed(0)} ms\n`);
-  console.log('| Zoom | Panning | Script ms: median | p95 | max | Draw calls | Frame ms |\n|---|---|---|---|---|---|---|');
+  console.log('| Zoom | Camera moves | Script ms: median | p95 | max | Draw calls | Frame ms |\n|---|---|---|---|---|---|---|');
   for (const place of ['town', 'district', 'street'] satisfies Place[]) {
-    for (const panning of [false, true]) {
-      const { script, drawCalls, frameMs }: Measured = await page.evaluate(([to, pan]) => window.speed.run(to, { panning: pan }), [place, panning] as const);
-      const cells = [place, panning ? 'yes' : 'no', ...[script.median, script.p95, script.max].map((ms) => ms.toFixed(2)), drawCalls, frameMs.toFixed(1)];
+    for (const moving of [false, true]) {
+      const { script, drawCalls, frameMs }: Measured = await page.evaluate(([to, move]) => window.speed.run(to, { moving: move }), [place, moving] as const);
+      const cells = [place, moving ? 'yes' : 'no', ...[script.median, script.p95, script.max].map((ms) => ms.toFixed(2)), drawCalls, frameMs.toFixed(1)];
       console.log(`| ${cells.join(' | ')} |`);
     }
   }
@@ -47,7 +47,7 @@ try {
     console.log(`\nHeap after collecting garbage: ${(await heap()).toFixed(1)} MB`);
     for (let minute = 1; minute <= minutes; minute += 1) {
       const until = Date.now() + 60_000;
-      while (Date.now() < until) await page.evaluate((to) => window.speed.run(to, { panning: true, frames: 120 }), minute % 2 ? 'street' as const : 'town' as const);
+      while (Date.now() < until) await page.evaluate((to) => window.speed.run(to, { moving: true, frames: 120 }), minute % 2 ? 'street' as const : 'town' as const);
       console.log(`after ${minute} min: ${(await heap()).toFixed(1)} MB`);
     }
   }

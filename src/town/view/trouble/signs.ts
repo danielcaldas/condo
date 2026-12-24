@@ -14,12 +14,13 @@ const TOUCH = 27;
 /** The largest count that has a badge of its own. */
 const MOST = 9;
 /** The hop of the signs that cannot wait: how high in view pixels, and how often a second. */
+const URGENT = ['severe', 'meeting'];
 const HOP = { severe: { height: 4, pace: 0.9 }, meeting: { height: 7, pace: 1.3 } } as const;
 
 export interface Signs {
   /** Puts up, changes or, with null, takes down the sign of a building. `at` is where its tip goes. */
   post(id: Id, at: Point, sign: Sign | null): void;
-  /** `time` in seconds, or null for reduced motion. Returns whether the picture changed. */
+  /** `time` in seconds, or null when nothing may move. Returns whether the picture changed. */
   update(time: number | null, zoom: number, view: Box): boolean;
   /** The building whose sign is at a world point. */
   at(point: Point, zoom: number): Id | null;
@@ -63,7 +64,7 @@ export function createSigns(layer: Container, art: Art): Signs {
       const rank = rankOf(sign.shape) * 2 + Number(sign.late);
       const body = old?.body ?? new Container();
       const made: Posted = {
-        post: { id, x, y, rank }, sign, body, form: 'none',
+        post: { id, x, y, rank, urgent: URGENT.includes(sign.shape) }, sign, body, form: 'none',
         root: old?.root ?? root.addChild(new Container({ children: [body] })),
       };
       made.root.position.set(x, y);
@@ -90,7 +91,7 @@ export function createSigns(layer: Container, art: Art): Signs {
       }
       if (scaled !== zoom) {
         scaled = zoom;
-        for (const one of posted.values()) one.root.scale.set(signSize(zoom) / zoom);
+        for (const { root: own, post: { urgent } } of posted.values()) own.scale.set(signSize(zoom, urgent) / zoom);
         changed ||= posted.size > 0;
       }
       const reach = 80 / zoom;
@@ -111,10 +112,10 @@ export function createSigns(layer: Container, art: Art): Signs {
       return changed;
     },
     at(point, zoom) {
-      const size = signSize(zoom) / zoom;
       let best: Posted | null = null;
       for (const one of posted.values()) {
         if (one.form === 'none') continue;
+        const size = signSize(zoom, one.post.urgent) / zoom;
         const [middle, touch] = one.form === 'whole' ? [MIDDLE, TOUCH] : [10, 11];
         const away = Math.hypot(point.x - one.post.x, point.y - (one.post.y - middle * size));
         if (away <= touch * size && (!best || one.root.zIndex > best.root.zIndex)) best = one;

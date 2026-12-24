@@ -45,23 +45,25 @@ const frame = (count: number): void => {
   view.render(state);
 };
 
+/** As the player does it. A pinch zooms by a factor of at most 1.35 at a time. */
 async function goTo(place: Place): Promise<void> {
-  wheel(0, 20_000, true);
-  for (let i = 0; i < 80; i += 1) { await nextFrame(); view.render(state); }
-  if (place === 'town') return;
-  const closer = place === 'street' ? { x: 12, y: 12 } : null;
-  if (closer) view.focusOn(closer);
-  else wheel(0, -120, true);
-  for (let i = 0; i < 80; i += 1) { await nextFrame(); view.render(state); }
+  if (place === 'town') for (let i = 0; i < 16; i += 1) wheel(0, 30, true);
+  else {
+    for (let i = 0; i < 16; i += 1) wheel(0, -30, true);
+    // From the closest the camera gets, at 1, to the street the game starts on or to all of a district.
+    for (let i = 0; i < (place === 'street' ? 3 : 6); i += 1) wheel(0, 30, true);
+  }
+  for (let i = 0; i < 3; i += 1) { await nextFrame(); view.render(state); }
 }
 
-async function measure(frames: number, panning: boolean): Promise<Measured> {
+async function measure(place: Place, frames: number, moving: boolean): Promise<Measured> {
   const times: number[] = [];
   calls = 0;
   const began = await nextFrame();
   for (let i = 0; i < frames; i += 1) {
-    // Back and forth, so that the edge of the town never stops it.
-    if (panning) wheel(i % 60 < 30 ? 18 : -18, i % 80 < 40 ? 9 : -9, false);
+    // Back and forth, so that the edge of the town never stops it. A town in full view only zooms.
+    if (moving && place === 'town') wheel(0, i % 20 < 10 ? -4 : 4, true);
+    else if (moving) wheel(i % 60 < 30 ? 18 : -18, i % 80 < 40 ? 9 : -9, false);
     const from = performance.now();
     frame(i);
     times.push(performance.now() - from);
@@ -82,9 +84,9 @@ const speed = {
   start,
   state,
   view,
-  async run(place: Place, { frames = 180, panning = false } = {}): Promise<Measured> {
+  async run(place: Place, { moving = false, frames = moving ? 60 : 180 }: { moving?: boolean; frames?: number } = {}): Promise<Measured> {
     await goTo(place);
-    return measure(frames, panning);
+    return measure(place, frames, moving);
   },
 };
 declare global { interface Window { speed: typeof speed } }

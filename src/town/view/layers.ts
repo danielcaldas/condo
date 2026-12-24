@@ -26,7 +26,7 @@ import type { Scene } from './scene.ts';
 import { sprite, type Art } from './sprites.ts';
 
 /** Tiles along the side of a flat chunk. */
-const CHUNK = 12;
+const CHUNK = 16;
 
 interface Chunk { root: Container; box: Box }
 

@@ -19,7 +19,7 @@ import { signHeight, stageOf, type Prop, type Staging } from './staging.ts';
 
 const READS = 10;
 const BEATS = 12;
-/** From further away effects are specks. */
+/** From further away effects are specks, and signs keep still: moving one would draw the whole town again. */
 const CLOSE = 0.13;
 /** World pixels effects may reach from the middle of the lot: sideways, up over a burning tower, and down. */
 const REACH = { side: 320, up: 760, down: 110 };
@@ -128,7 +128,7 @@ export function createTrouble(layers: Pick<TownLayers, 'stand' | 'signs'>, art: 
       moved = true;
       const share = still ? phase : (time / rise.seconds + phase) % 1;
       sprite.position.set(x + rise.drift * share ** 1.5, y - rise.height * share);
-      sprite.scale.set(0.7 + 1.7 * share);
+      sprite.scale.set(sizeOf(poses[index]!) * (0.7 + 1.7 * share));
       sprite.alpha = alpha * Math.min(1, share * 7) * (1 - share ** 3);
     }
     return moved;
@@ -170,7 +170,7 @@ export function createTrouble(layers: Pick<TownLayers, 'stand' | 'signs'>, art: 
         if (!acts && !entering) continue;
         if (act(scene.stage!.actors, time, still)) stale = true;
       }
-      const changed = signs.update(still ? null : time, zoom, view) || stale;
+      const changed = signs.update(still || zoom < CLOSE ? null : time, zoom, view) || stale;
       stale = false;
       return changed;
     },

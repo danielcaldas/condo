@@ -4,7 +4,7 @@ import { project } from '../iso.ts';
 import { formsAt, signSize, zoomStep, type Post } from './crowding.ts';
 import { rankOf, troubleIn } from './facts.ts';
 
-const post = (id: string, x: number, y: number, rank: number): Post => ({ id, x, y, rank });
+const post = (id: string, x: number, y: number, rank: number): Post => ({ id, x, y, rank, urgent: false });
 const formsOf = (posts: Post[], zoom: number) => Object.fromEntries(formsAt(posts, zoom));
 
 describe('signs that share a small space', () => {
@@ -39,14 +39,13 @@ describe('signs that share a small space', () => {
     const posts = state.buildings.flatMap(({ id, lotId }) => {
       const sign = trouble.get(id)?.sign;
       const { x, y } = lots.get(lotId)!;
-      return sign ? [{ id, ...project(x, y), rank: rankOf(sign.shape) }] : [];
+      return sign ? [{ id, ...project(x, y), rank: rankOf(sign.shape), urgent: sign.shape === 'severe' || sign.shape === 'meeting' }] : [];
     });
     expect(posts.length).toBeGreaterThan(100);
     for (const zoom of [0.06, 0.09, 0.14, 0.22, 0.45]) {
       const forms = formsAt(posts, zoom);
       const whole = posts.filter(({ id }) => forms.get(id) === 'whole');
-      const least = 36 * signSize(zoom) - 1e-6;
-      const covers = (a: Post, b: Post) => Math.abs(a.x - b.x) * zoom < least && Math.abs(a.y - b.y) * zoom < least;
+      const covers = (a: Post, b: Post, least = 18 * (signSize(zoom, a.urgent) + signSize(zoom, b.urgent)) - 1e-6) => Math.abs(a.x - b.x) * zoom < least && Math.abs(a.y - b.y) * zoom < least;
       for (const one of posts) {
         const others = whole.filter((other) => other !== one && covers(one, other));
         if (forms.get(one.id) === 'whole') expect(others).toEqual([]);
@@ -58,12 +57,15 @@ describe('signs that share a small space', () => {
 
 describe('the size of signs', () => {
   it('is full on the street and a little less from afar', () => {
-    expect(signSize(0.45)).toBe(1);
-    expect(signSize(1)).toBe(1);
-    expect(signSize(0.03)).toBe(signSize(0.08));
-    expect(signSize(0.08)).toBeGreaterThan(0.5);
-    expect(signSize(0.2)).toBeGreaterThan(signSize(0.1));
-    expect(signSize(0.2)).toBeLessThan(1);
+    for (const urgent of [true, false]) {
+      expect(signSize(0.45, urgent)).toBe(1);
+      expect(signSize(1, urgent)).toBe(1);
+      expect(signSize(0.03, urgent)).toBe(signSize(0.08, urgent));
+      expect(signSize(0.08, urgent)).toBeGreaterThan(0.5);
+      expect(signSize(0.2, urgent)).toBeGreaterThan(signSize(0.1, urgent));
+      expect(signSize(0.2, urgent)).toBeLessThan(1);
+    }
+    expect(signSize(0.08, true)).toBeGreaterThan(signSize(0.08, false) * 1.3);
   });
 
   it('settles in steps, so that a slow zoom does not make signs flicker', () => {

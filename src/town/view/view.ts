@@ -7,6 +7,7 @@ import type { GameState, Id, Lot, Tile } from '../../contracts/types.ts';
 import type { CreateTownView, TownView, TownViewOptions } from '../../contracts/view.ts';
 import { t } from '../../copy/index.ts';
 import { cameraLimits, STREET_ZOOM, toWorld, visibleBox, type Camera } from './camera.ts';
+import { createConstruction } from './construction.ts';
 import { listenToMap } from './input.ts';
 import { project, type Point } from './iso.ts';
 import { createLayers, type Placed } from './layers.ts';
@@ -74,7 +75,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   let resized = true;
   let pixelRatio = 0;
 
-  const land = new Map<string, { signature: string; placed: Placed }>();
+  const land = createConstruction(layers);
   const onLots = new Map<string, { signature: string; placed: Placed }>();
   let lots = new Map<Id, Lot>();
   let buildingTargets: Target[] = [];
@@ -97,7 +98,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   const redraw = (): void => { stale = true; };
   canvas.addEventListener('webglcontextrestored', redraw);
 
-  const update = (drawn: typeof land, wanted: SceneParts): void => {
+  const update = (drawn: typeof onLots, wanted: SceneParts): void => {
     const { remove, build } = comparePlans(new Map([...drawn].map(([key, { signature }]) => [key, signature])), wanted);
     for (const key of remove) {
       layers.remove(drawn.get(key)!.placed);
@@ -183,7 +184,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
 
       const change = townChange(state);
       if (change.land) {
-        update(land, landParts({ seed: state.town.seed, districts: state.town.districts }));
+        land.plan(landParts({ seed: state.town.seed, districts: state.town.districts }));
         lots = new Map(state.town.districts.flatMap((district) => district.lots.map((lot) => [lot.id, lot])));
       }
       if (change.lots) {
@@ -204,13 +205,15 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       asked = null;
       const moved = motion.step(passed);
       const { camera } = motion;
-      if (moved || newSize || change.lots) {
+      const view = visibleBox(camera, size);
+      const grew = land.work(view);
+      if (moved || newSize || change.lots || grew) {
         const { world } = layers;
         world.scale.set(camera.zoom);
         // Whole screen pixels keep the art sharp.
         const snap = (value: number): number => Math.round(value * pixelRatio) / pixelRatio;
         world.position.set(snap(size.width / 2 - camera.x * camera.zoom), snap(size.height / 2 - camera.y * camera.zoom));
-        layers.show(visibleBox(camera, size));
+        layers.show(view);
         stale = true;
       }
 
@@ -219,7 +222,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
         const thing = onLots.get(lotId)?.placed.thing;
         return lot && thing ? { thing, front: frontOf(lot) } : null;
       });
-      if (trouble.update(now, camera.zoom, visibleBox(camera, size), reducedMotion.matches)) stale = true;
+      if (trouble.update(now, camera.zoom, view, reducedMotion.matches)) stale = true;
 
       if (canvas.style.cursor !== 'grabbing') watchPointer();
       if (markers.any) {

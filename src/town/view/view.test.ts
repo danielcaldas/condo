@@ -3,6 +3,7 @@ import { Sprite, Texture, TextureSource, type Container } from 'pixi.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Building, GameState } from '../../contracts/types.ts';
 import type { TownView } from '../../contracts/view.ts';
+import { createBaseState } from '../../engine/helpers.ts';
 import { generateDistrict } from '../generator.ts';
 
 const fake = vi.hoisted(() => ({
@@ -53,7 +54,8 @@ const makeState = (from = seed): GameState => {
   const districts = [generateDistrict(from, 0)];
   const lotId = districts[0]!.lots.find(({ kind }) => kind === 'building')!.id;
   const building: Building = { id: 'home', nameIndex: 0, lotId, size: 'M', features: [], weeklyFeeCents: 0, anger: 0, angerLog: [] };
-  return { seed: from, town: { seed: from, districts }, buildings: [building], shops: [] } as unknown as GameState;
+  // Paused, so that nobody in town moves unless a test wants it.
+  return { ...createBaseState(from), town: { seed: from, districts }, buildings: [building], shops: [], paused: true };
 };
 
 let host: HTMLElement;

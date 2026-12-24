@@ -1,0 +1,55 @@
+# Notes for every worker
+
+Read this with the spec, the contracts and your own package. These are the coordinator's decisions where the spec is silent, plus lessons from earlier reviews.
+
+## Working rules
+
+- Failing test first for each rule, then code. No sleeps, skips, weakened assertions, or tests that cannot fail. Reviews break the code on purpose and expect a test to notice, so do the same for your key rules, then restore the code.
+- Expected values in tests come from the spec, worked out by hand. Never re-derive them from `balance.ts` or copy them from your output. Avoid values that coincide with another rule's.
+- Typical gaps reviewers found: order of events, only the first week tested, one lucky seed, factors that are 1 in the test, array order.
+- Edit only the files your task names, plus your own copy file. Never edit `src/contracts`, `package.json` or another package's files. If you need a change there, or a number missing from `balance.ts`, ask in your final message.
+- No balance number in logic. No `Math.random`, clock or browser API in the engine.
+- Player text only in `src/copy/`, in European Portuguese (AO90, "tu", glossary in spec section 3). Accented letters fail the copy check elsewhere, escapes and regexes included.
+- Code, comments, tests and commits in English. Simple code, no needless abstractions. Under 2,000 changed lines.
+- Run typecheck, tests and copy check at the same time in one call, not one after the other. Keep a test file to a few seconds at most, and give anything over one second a generous explicit timeout: the machine is shared. Never drop a check to save time. Stop only processes you started.
+- Start with `npm ci` (add `--cache` with a folder under `$TMPDIR` if the sandbox blocks the npm cache).
+- Commit after each task, with a conventional message ending with `Co-Authored-By: Claude <noreply@anthropic.com>`. Leave the tree clean.
+- Do not spawn subagents or reviewers; a review is arranged.
+- If the spec is unclear or contradicts itself, ask in the final message instead of inventing a rule.
+- Final message, short: status, commits, check results, exported signatures, concerns, and what the next worker must know.
+
+## Engine modules
+
+- Read the headers of `src/engine/engine.ts` and `src/engine/helpers.ts`. Modules run in the order core, trouble, business.
+- **Validate a command fully, then change state.** On a rejection the engine restores only the random state and the events.
+- Return `undefined` for commands that belong to another module.
+- Read `ctx.state` each time; do not keep it between hooks.
+- Replace arrays when removing (use the helpers), so loops over the old array skip nothing.
+- A meeting or game over raised mid-tick lets that tick finish, `lateTick` included.
+- When an earlier hook loses a building, later `taskCompleted` hooks still receive its task: check that the building still exists.
+- State must survive JSON: no undefined, Infinity, NaN, Map or class instance. Randomness only through `ctx.random()`.
+- Days are 0-based and day 0 is a Monday. A task is overdue when `tick >= dueTick`.
+- Averages "per week" become an independent chance per tick, unless the spec gives fixed days.
+- Speed matters: 200 buildings, 100 workers, about 1,500 tasks, under 2 ms per tick for the whole engine. `lotById` costs about 1.2 microseconds and `distanceToNearestShop` about 3, so never call them for every worker and task pair on every tick. Always pass the fixed place as `to` in `roadDistance` and `roadPath`.
+- Test your module through `createEngine`, with your module plus small fakes, wherever a hook or command is involved.
+
+## Who does what between modules
+
+- **core**: `startTask`, `abandonTask`, `assignWorker`; travel, work, the accuracy check, completing tasks; bills, emails, cleaning and major repairs appearing; automatic assignment.
+- **trouble**: issues, outages, returning issues, anger, meetings, promises.
+- **business**: everything about shops, proposals, workers, money, districts, selling and game over, including the major repair commission and `absentToday`.
+- A meeting task has 0 base seconds. Core completes it on arrival like any other task; trouble's `taskCompleted` hook then opens `state.meeting`.
+- `loseBuilding` already takes the reputation loss. It does not clear `state.meeting`: trouble does, or the clock stays stopped.
+- A proposal task completes in core; business's `taskCompleted` hook then sends the proposal.
+
+## Decisions where the spec is silent
+
+- Suggested fee lines follow the price formula's own parts; only the total matters to clients.
+- Inspections have no department, take 10 s on site and add no daily anger. A broken promise costs 40 anger.
+- The starter building's fee uses the 12-tile reference distance.
+- After a sale the new company starts with exactly the carried cash.
+- Someone on a route: tiles walked = `distance * elapsedTicks / totalTicks`. The teleport happens once walked is greater than `teleportAfter`, so exactly on that tile they are still at the departure shop. The map draws it the same way.
+
+## Look
+
+- Polished clay, spec section 5, for the map and the windows. Reference images, for look and feel only, never to copy or commit: `/Users/danielcaldas/.o/artifacts/468/art-reference/1.png` and `2.png`. Our own first street: `/Users/danielcaldas/.o/artifacts/468/clay-street/street-1280.png`.

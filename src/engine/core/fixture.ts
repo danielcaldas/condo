@@ -7,7 +7,7 @@ import type { Ctx, EngineModule, GameEvent } from '../../contracts/api.ts';
 import type { GameState, Lot, Task, TaskKind, Tile, Worker } from '../../contracts/types.ts';
 import { createEngine } from '../engine.ts';
 import { addBuilding, addTask, type NewTask } from '../helpers.ts';
-import { coreModule } from './index.ts';
+import { workModule } from './index.ts';
 
 export const at = (x: number): Tile => ({ x, y: 0 });
 
@@ -24,9 +24,12 @@ const LOTS: Lot[] = [
 
 export type Place = 'near' | 'mid' | 'far' | 'end';
 
-/** A running game in that town, with two shops, four buildings and the player in shop-a. */
-export function game(others: EngineModule[] = []) {
-  const engine = createEngine([coreModule, ...others]);
+/**
+ * A running game in that town, with two shops, four buildings and the player in shop-a. By default
+ * no task appears or is assigned by itself; pass `core` to have that too.
+ */
+export function game(others: EngineModule[] = [], core: EngineModule = workModule) {
+  const engine = createEngine([core, ...others]);
   const state = engine.create(1);
   state.phase = 'running';
   state.town = {

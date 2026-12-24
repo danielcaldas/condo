@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type {
   Building, District, GameState, Meeting, Route, Task, Worker,
 } from '../contracts/types.ts';
-import { createBaseState } from '../engine/helpers.ts';
+import { addBuilding, addTask, createBaseState } from '../engine/helpers.ts';
+import { generateDistrict } from '../town/generator.ts';
 import { checkState } from './check.ts';
+import { makeWorker } from './make.ts';
 import { makeMeeting, makeSample } from './samples.ts';
 
 const busy = makeSample('busy');
@@ -257,6 +259,9 @@ const cases: Case[] = [
   ['over with a building', /is over with/, (s) => { s.phase = 'gameOver'; s.cashCents = 0; }],
   ['over with money', /is over with/, (s) => { s.phase = 'gameOver'; s.buildings = []; s.cashCents = 1; }],
   ['choosing a shop with an old company', /choosing a shop/, (s) => { s.phase = 'choosingShop'; }],
+  ['a district that is not the seed’s own', /district 0 is not the one of the seed/, (s) => {
+    s.town.districts[0]!.roads.pop();
+  }],
 ];
 
 const meetingCases: Case[] = [
@@ -348,6 +353,47 @@ describe('checkState', () => {
     ['a game that is over', () => ({ ...emptied(-1), phase: 'gameOver' })],
   ])('allows %s', (_, make) => {
     expect(() => checkState(make())).not.toThrow();
+  });
+
+  /** Each a single thing an old company could leave behind in a new one, or a part it would lack. */
+  const leftovers: [field: string, leave: (s: GameState) => void][] = [
+    ['cashCents', (s) => { s.cashCents = -1; }],
+    ['rng', (s) => { s.rng += 1; }],
+    ['tick', (s) => { s.tick = 1; }],
+    ['nextId', (s) => { s.nextId += 1; }],
+    ['paused', (s) => { s.paused = true; }],
+    ['town', (s) => { s.town.districts.push(generateDistrict(s.seed, 1)); }],
+    ['shops', (s) => { s.shops.push({ id: 'shop-0', lotId: 'lot-0-0' }); }],
+    ['buildings', (s) => { s.buildings = []; }],
+    ['buildings', (s) => {
+      const lots = s.town.districts[0]!.lots.filter((lot) => lot.kind === 'building' && lot.id !== s.buildings[0]!.lotId);
+      for (let i = 0; i < 5; i += 1) {
+        addBuilding({ state: s, emit: () => {} }, { lotId: lots[i]!.id, size: 'S', weeklyFeeCents: 11_500 });
+      }
+    }],
+    ['tasks', (s) => {
+      const spec = { kind: 'cleaning', buildingId: s.buildings[0]!.id, baseSeconds: 10, dueTick: 900 } as const;
+      addTask({ state: s, emit: () => {} }, spec);
+    }],
+    ['player', (s) => { s.player.pos = { ...s.town.districts[0]!.roads[0]! }; }],
+    ['workers', (s) => { s.workers.push(makeWorker({ id: 'worker-0', pos: { ...s.player.pos } })); }],
+    ['candidates', (s) => { s.candidates = structuredClone(busy.candidates.slice(0, 1)); }],
+    ['proposals', (s) => { s.proposals = structuredClone(busy.proposals.slice(0, 1)); }],
+    ['reputation', (s) => { s.reputation = 65; }],
+    ['vehicleLevel', (s) => { s.vehicleLevel = 1; }],
+    ['autoPricePercent', (s) => { s.autoPricePercent = 90; }],
+    ['overtimeCents', (s) => { s.overtimeCents = 2_700; }],
+    ['weekCommissionCents', (s) => { s.weekCommissionCents = 8_000; }],
+    ['weeklyProfitCents', (s) => { s.weeklyProfitCents = [1_000]; }],
+    ['relapses', (s) => { s.relapses = structuredClone(busy.relapses.slice(0, 1)); }],
+    ['promises', (s) => { s.promises = structuredClone(busy.promises.slice(0, 1)); }],
+    ['meeting', (s) => { s.meeting = { buildingId: s.buildings[0]!.id, complaints: [], current: 0, score: 0 }; }],
+  ];
+  it.each(leftovers)('catches a shop-choosing company whose %s is not new', (field, leave) => {
+    const state = createBaseState(1, 123_400);
+    expect(() => checkState(state)).not.toThrow();
+    leave(state);
+    expect(() => checkState(state)).toThrow(new RegExp(`choosing a shop: ${field} is not`));
   });
 
   it('lists every problem at once', () => {

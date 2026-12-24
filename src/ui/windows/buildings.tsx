@@ -6,6 +6,7 @@ import { Badge, EmptyState, List, ListRow, ProgressBar } from '../clay/index.ts'
 import { angerTone, buildingName } from '../format.ts';
 import { useGame, useGameAccess } from '../game.tsx';
 import type { WindowDef } from './types.ts';
+import './buildings.css';
 
 /** An example of a long list that stays cheap: plain props in a memo row. */
 const Row = memo(({ id, name, size, feeCents, anger, open, late, onOpen }: {

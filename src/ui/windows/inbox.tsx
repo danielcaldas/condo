@@ -6,6 +6,7 @@ import { buildingName } from '../format.ts';
 import { useGame } from '../game.tsx';
 import { TaskRow, taskRowProps } from './TaskRow.tsx';
 import type { WindowDef } from './types.ts';
+import './inbox.css';
 
 type Kind = 'bill' | 'email';
 const SHOWN = 40;

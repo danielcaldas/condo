@@ -5,6 +5,7 @@ import { EmptyState, List, ListRow } from '../clay/index.ts';
 import { CommandButton, useGame } from '../game.tsx';
 import { Skills } from './Skills.tsx';
 import type { WindowDef } from './types.ts';
+import './jobs.css';
 
 function Content() {
   const { candidates, cashCents } = useGame();

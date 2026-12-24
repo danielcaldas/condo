@@ -1,0 +1,3 @@
+/* Stars by department, in the windows of workers and of the job market. */
+.skills { display: flex; gap: 16px; width: 100%; font-size: 14px; }
+.skills > span { display: grid; justify-items: start; }

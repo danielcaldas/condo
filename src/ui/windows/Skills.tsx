@@ -2,6 +2,7 @@ import { memo } from 'react';
 import type { Department } from '../../contracts/types.ts';
 import { t } from '../../copy/index.ts';
 import { Stars } from '../clay/index.ts';
+import './Skills.css';
 
 const DEPARTMENTS: readonly Department[] = ['office', 'cleaning', 'maintenance'];
 

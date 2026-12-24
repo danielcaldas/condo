@@ -4,6 +4,7 @@ import { weeklyWageCents } from '../../rules/money.ts';
 import { Money } from '../clay/index.ts';
 import { useGame } from '../game.tsx';
 import type { WindowDef } from './types.ts';
+import './finances.css';
 
 function Content() {
   const { buildings, workers, shops } = useGame();

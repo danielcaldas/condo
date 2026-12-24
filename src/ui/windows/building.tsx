@@ -5,6 +5,7 @@ import { angerTone, buildingName } from '../format.ts';
 import { useGame, useGameAccess, useGameValue } from '../game.tsx';
 import { TaskRow, taskRowProps } from './TaskRow.tsx';
 import type { WindowDef } from './types.ts';
+import './building.css';
 
 function Title() {
   const { selectedBuildingId } = useGameAccess();

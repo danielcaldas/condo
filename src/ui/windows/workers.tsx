@@ -7,6 +7,7 @@ import { taskName } from '../format.ts';
 import { useGame } from '../game.tsx';
 import { Skills } from './Skills.tsx';
 import type { WindowDef } from './types.ts';
+import './workers.css';
 
 function doing(worker: Worker, tasks: ReadonlyMap<Id, Task>): string {
   if (worker.absentToday) return t('ui.workers.absent');

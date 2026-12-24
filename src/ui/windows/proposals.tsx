@@ -4,6 +4,7 @@ import { totalOf } from '../../rules/money.ts';
 import { Badge, EmptyState, List, ListRow } from '../clay/index.ts';
 import { useGame } from '../game.tsx';
 import type { WindowDef } from './types.ts';
+import './proposals.css';
 
 function Content() {
   const { proposals: all } = useGame();

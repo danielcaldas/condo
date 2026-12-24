@@ -4,6 +4,7 @@ import { nextShopCents } from '../../rules/money.ts';
 import { EmptyState, List, ListRow } from '../clay/index.ts';
 import { useGame, useGameAccess } from '../game.tsx';
 import type { WindowDef } from './types.ts';
+import './shops.css';
 
 function Content() {
   const { shops: owned, town } = useGame();

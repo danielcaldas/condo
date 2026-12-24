@@ -1,3 +1,8 @@
+// Tasks: the commands that hand them out, and each tick of travel and work.
+//
+// Within a tick each person finishes their whole tick before the next one starts: the player first,
+// then the workers in list order. A completion that removes someone else's task can therefore differ
+// from the spec's "travel, task progress, completions" by at most one tick of walking.
 import type { Command, CommandResult, Ctx, EngineModule, RejectReason } from '../../contracts/api.ts';
 import type { Id, Task, Worker } from '../../contracts/types.ts';
 import { isOnDuty } from '../../rules/work.ts';

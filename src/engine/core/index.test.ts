@@ -3,7 +3,7 @@ import type { Command, EngineModule, GameEvent, RejectReason } from '../../contr
 import type { GameState, Task, Worker } from '../../contracts/types.ts';
 import { nextRandom } from '../../rules/random.ts';
 import { createEngine } from '../engine.ts';
-import { addTask } from '../helpers.ts';
+import { addTask, stopActor } from '../helpers.ts';
 import { at, completed, game, recorder, taskOf } from './fixture.ts';
 import { coreModule } from './index.ts';
 
@@ -12,6 +12,12 @@ function rngDrawing(wanted: (draw: number) => boolean): number {
   let rng = 0;
   while (!wanted(nextRandom({ rng }))) rng += 1;
   return rng;
+}
+
+/** Whether the next two draws from this random state pass the test. */
+function twoDraws(rng: number, wanted: (first: number, second: number) => boolean): boolean {
+  const state = { rng };
+  return wanted(nextRandom(state), nextRandom(state));
 }
 
 describe('a trip and a task, by hand', () => {
@@ -89,6 +95,27 @@ describe('where the work is', () => {
     expect(ana).toMatchObject({ pos: at(x), movement: null, job: { phase: 'work', elapsedTicks: 1, totalTicks: 40 } });
   });
 
+  it('picks the shop from the tile actually reached', () => {
+    const { state, task, start, run } = game();
+    start(task('cleaning', 10, { place: 'end' }));
+    run(54);
+    // 55 of 90 ticks over 36 tiles: x = 22, 8 tiles from shop-b and 22 from shop-a.
+    start(task('bill', 5));
+    expect(state.player.movement!.route).toMatchObject({ distance: 8 });
+    expect(state.player.movement!.route.path[0]).toEqual(at(22));
+    expect(state.player.movement!.route.path.at(-1)).toEqual(at(30));
+  });
+
+  it('puts a worker at the door when the teleport leaves nothing to walk', () => {
+    const { state, task, worker, assign } = game();
+    const district = state.town.districts[0]!;
+    district.lots = district.lots.map((lot) => (lot.id === 'end' ? { ...lot, access: at(30) } : lot));
+    const ana = worker(0);
+    assign(ana, task('cleaning', 10, { place: 'end' }));
+    // Work starts at once, so the command's own tick is already a tick of work.
+    expect(ana).toMatchObject({ pos: at(30), movement: null, job: { phase: 'work', elapsedTicks: 1 } });
+  });
+
   it('does inspections at the building, not at a shop', () => {
     const { state, task, start } = game();
     start(task('inspection', 10, { place: 'mid' }));
@@ -126,6 +153,13 @@ describe('work time', () => {
     expect(state.player.job).toMatchObject({ phase: 'work', totalTicks: ticks });
   });
 
+  it.each([[50, 100], [51, 50]])('times work that starts at once at the present: bill due at %i', (dueTick, ticks) => {
+    const { state, task, start } = game();
+    state.tick = 50;
+    start(task('bill', 5, { dueTick }));
+    expect(state.player.job).toMatchObject({ phase: 'work', totalTicks: ticks });
+  });
+
   it('halves the speed of work that starts as Saturday begins', () => {
     const { state, task, worker, assign, run } = game();
     state.tick = 5 * 300 - 18;
@@ -138,10 +172,10 @@ describe('work time', () => {
 });
 
 describe('the accuracy check', () => {
-  /** A worker one tick from the end of a 50-tick bill, with 80% accuracy. */
-  function almostDone() {
+  /** A worker one tick from the end of a 50-tick bill, with 80% accuracy unless told otherwise. */
+  function almostDone(more: Partial<Worker> = {}) {
     const set = game();
-    const ana = set.worker(0, { accuracyLevel: 1 });
+    const ana = set.worker(0, { accuracyLevel: 1, ...more });
     const bill = set.task('bill', 5);
     set.assign(ana, bill);
     const before = set.state.rng;
@@ -177,6 +211,47 @@ describe('the accuracy check', () => {
     const events = run(1);
     expect(events.map(({ type }) => type)).toEqual(['taskCompleted']);
     expect(completed(events)).toEqual([[bill.id, ana.id]]);
+  });
+
+  const level3 = { accuracyLevel: 3 };
+  const carefulLevel3 = { accuracyLevel: 3, trait: 'careful' as const };
+
+  it.each<[string, number, number, string, Partial<Worker>]>([
+    ['level 3', 0.8, 0.9, 'taskCompleted', level3],
+    ['level 3', 0.9, 0.95, 'taskFailed', level3],
+    ['careful level 3', 0.9, 0.95, 'taskCompleted', carefulLevel3],
+    ['careful level 3', 0.95, 1, 'taskFailed', carefulLevel3],
+  ])('%s, on a draw from %f to %f: %s', (_name, low, high, outcome, more) => {
+    const { state, run } = almostDone(more);
+    state.rng = rngDrawing((draw) => draw >= low && draw < high);
+    expect(run(1).map(({ type }) => type)).toEqual([outcome]);
+  });
+
+  it('draws exactly once even for a worker who cannot fail', () => {
+    const { state, ana, bill, run } = almostDone({ accuracyLevel: 5 });
+    const oneDraw = { rng: state.rng };
+    nextRandom(oneDraw);
+    expect(completed(run(1))).toEqual([[bill.id, ana.id]]);
+    expect(state.rng).toBe(oneDraw.rng);
+  });
+
+  // Work starts at once on Friday, so the first attempt ends during the tick 49 later.
+  it.each([
+    ['late on Friday', 1499],
+    ['on the first tick of Saturday', 1500],
+  ])('keeps the length of the second attempt after a failure %s', (_name, failingTick) => {
+    const { state, task, worker, assign, run } = game();
+    state.tick = failingTick - 49;
+    const ana = worker(0, { accuracyLevel: 1 });
+    const bill = task('bill', 5);
+    assign(ana, bill);
+    run(48);
+    state.rng = rngDrawing((draw) => draw >= 0.8);
+    expect(run(1)).toEqual(expect.arrayContaining([{ type: 'taskFailed', taskId: bill.id, actorId: ana.id }]));
+    expect(state.tick).toBe(failingTick + 1);
+    expect(ana.job).toMatchObject({ attempt: 2, totalTicks: 50 });
+    expect(completed(run(49))).toEqual([]);
+    expect(completed(run(1))).toEqual([[bill.id, ana.id]]);
   });
 
   it('never fails the player and draws nothing for them', () => {
@@ -343,6 +418,70 @@ describe('rejected commands change nothing', () => {
     const { engine, state } = game();
     expect(engine.advance(state, [{ type: 'upgradeVehicles' }]))
       .toEqual([{ type: 'commandRejected', command: 'upgradeVehicles', reason: 'notFound' }]);
+  });
+});
+
+describe('workers in the same tick', () => {
+  it('finish in the order of the workers list, events and draws alike', () => {
+    const { engine, state, task, worker, run } = game();
+    const ana = worker(0, { accuracyLevel: 1 });
+    const bo = worker(0, { accuracyLevel: 1 });
+    const first = task('bill', 5);
+    const second = task('bill', 5);
+    // Assigned, and the tasks created, in the other order.
+    engine.advance(state, [
+      { type: 'assignWorker', workerId: bo.id, taskId: first.id },
+      { type: 'assignWorker', workerId: ana.id, taskId: second.id },
+    ]);
+    run(48);
+    // The first draw fails and the one after it passes.
+    let rng = 0;
+    while (!twoDraws(rng, (a, b) => a >= 0.8 && b < 0.8)) rng += 1;
+    state.rng = rng;
+    expect(run(1)).toEqual([
+      { type: 'taskFailed', taskId: second.id, actorId: ana.id },
+      expect.objectContaining({ type: 'taskCompleted', taskId: first.id, actorId: bo.id }),
+    ]);
+  });
+
+  it('lose no time when a hook dismisses the one who just finished', () => {
+    const dismissing: EngineModule = {
+      id: 'business',
+      taskCompleted(ctx, _task, actorId) {
+        const { state } = ctx;
+        const done = state.workers.find(({ id }) => id === actorId)!;
+        stopActor(state, done);
+        state.workers = state.workers.filter((other) => other !== done);
+      },
+    };
+    const { engine, state, task, worker, run } = game([dismissing]);
+    const ana = worker(0);
+    const bo = worker(7);
+    const cy = worker(7);
+    const bill = task('bill', 5);
+    engine.advance(state, [
+      { type: 'assignWorker', workerId: ana.id, taskId: bill.id },
+      { type: 'assignWorker', workerId: bo.id, taskId: task('cleaning', 10).id },
+      { type: 'assignWorker', workerId: cy.id, taskId: task('cleaning', 10).id },
+    ]);
+    expect(completed(run(49))).toEqual([[bill.id, ana.id]]);
+    expect(state.workers.map(({ id }) => id)).toEqual([bo.id, cy.id]);
+    expect(bo.job).toMatchObject({ elapsedTicks: 50 });
+    expect(cy.job).toMatchObject({ elapsedTicks: 50 });
+  });
+});
+
+describe('the duty check at the start of the weekend', () => {
+  it.each<[number, RejectReason[]]>([
+    [1499, []],
+    [1500, ['workerOffDuty']],
+  ])('at tick %i rejects for %j', (tick, reasons) => {
+    const { state, task, worker, assign } = game();
+    state.tick = tick;
+    const ana = worker(7);
+    const events = assign(ana, task('cleaning', 10));
+    expect(events.flatMap((event) => (event.type === 'commandRejected' ? [event.reason] : []))).toEqual(reasons);
+    expect(ana.job === null).toBe(reasons.length > 0);
   });
 });
 

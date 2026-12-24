@@ -46,10 +46,10 @@ describe('balance: tasks and issues (spec 6 and 7)', () => {
       perWeek: { S: 2, M: 3, L: 4 }, weekday: 0, utilities: ['power', 'water'], cutAfterDaysOverdue: 3,
     });
     expect(email).toMatchObject({
-      place: 'shop', department: 'office', seconds: 2, dueDays: 3, angerPerDayLate: 3, perWeek: { S: 3, M: 8, L: 16 },
+      place: 'shop', department: 'office', seconds: 4, dueDays: 3, angerPerDayLate: 3, perWeek: { S: 1, M: 4, L: 8 },
     });
     expect(cleaning).toMatchObject({
-      place: 'site', department: 'cleaning', seconds: { S: 5, M: 20, L: 40 }, weekdays: [1, 4], dueDays: 3,
+      place: 'site', department: 'cleaning', seconds: { S: 7, M: 20, L: 40 }, weekdays: [1, 4], dueDays: 3,
       angerPerDayLate: 3,
     });
     expect(issue).toMatchObject({ place: 'site', department: 'maintenance', perWeek: { S: 0.7, M: 3, L: 6 } });

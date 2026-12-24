@@ -157,7 +157,7 @@ describe('request arrival', () => {
   }, 30_000);
 
   // Old quarter, 25 tiles from the shop, at 2 euros a second, rounded to 5 euros:
-  //   S: 34.054 s of work + 0.54 x 25 = 47.554 s, x 1.0 = 95.11, so 95 euros.
+  //   S: 36.054 s of work + 0.54 x 25 = 49.554 s, x 1.0 = 99.11, so 100 euros.
   //   M: 15 + 16 + 40 + 3 x 12.849 = 109.547 s, + 1 x 25 = 134.547 s, x 1.1 = 296.00, so 295 euros.
   //   L: 20 + 32 + 80 + 6 x 13.568 = 213.410 s, + 1.6 x 25 = 253.410 s, x 1.2 = 608.18, so 610 euros.
   it('prices each size and sets its office time', () => {
@@ -180,7 +180,7 @@ describe('request arrival', () => {
       state.tasks = [];
     }
     expect(seen).toEqual({
-      S: { seconds: 10, suggested: 9_500 },
+      S: { seconds: 10, suggested: 10_000 },
       M: { seconds: 20, suggested: 29_500 },
       L: { seconds: 35, suggested: 61_000 },
     });
@@ -256,9 +256,9 @@ describe('request arrival', () => {
       const distances = lotsOf(state, 'shop').map((shop) => roadDistance(state.town, access, shop.access));
       const nearest = Math.min(...distances);
       if (distances[0]! > nearest) farFromFirst += 1;
-      // Small, old quarter: 34.054 s of work a week and 2.7 trips at 5 tiles a second, at 2 euros a
+      // Small, old quarter: 36.054 s of work a week and 2.7 trips at 5 tiles a second, at 2 euros a
       // second, rounded to 5 euros.
-      const fee = Math.round(200 * (34.054 + 0.54 * nearest) / 500) * 500;
+      const fee = Math.round(200 * (36.054 + 0.54 * nearest) / 500) * 500;
       const { management, cleaning, maintenance, others } = proposal.suggested;
       expect(management + cleaning + maintenance + others).toBe(fee);
       expect(proposal.lines).toEqual(proposal.suggested);

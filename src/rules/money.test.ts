@@ -84,7 +84,7 @@ const euros = (management: number, cleaning: number, maintenance: number, others
 
 describe('suggestedLines', () => {
   it.each([
-    ['S', S, 80],
+    ['S', S, 85],
     ['M', M, 265],
     ['L', L, 550],
   ] as const)('suggests the fee of the formula for size %s at 12 tiles', (size, features, fee) => {
@@ -92,8 +92,8 @@ describe('suggestedLines', () => {
   });
 
   it('splits the fee by the parts of the formula, the remainder going to management', () => {
-    // S: management 16s, cleaning 10s, maintenance 7.527s, travel 6.48s
-    expect(suggestedLines('S', S, null, 12)).toEqual(euros(34, 19, 15, 12));
+    // S: management 14s, cleaning 14s, maintenance 7.527s, travel 6.48s
+    expect(suggestedLines('S', S, null, 12)).toEqual(euros(29, 28, 15, 13));
     // M: management 31s, cleaning 40s, maintenance 36.925s, travel 12s
     expect(suggestedLines('M', M, null, 12)).toEqual(euros(70, 88, 81, 26));
     // L: management 52s, cleaning 80s, maintenance 78.909s, travel 19.2s
@@ -101,20 +101,20 @@ describe('suggestedLines', () => {
   });
 
   it('has nothing for travel next to a shop', () => {
-    expect(suggestedLines('S', S, null, 0)).toEqual(euros(32, 19, 14, 0));
+    expect(suggestedLines('S', S, null, 0)).toEqual(euros(29, 27, 14, 0));
   });
 
   it('asks more for a building far from a shop', () => {
-    expect(suggestedLines('S', S, null, 40)).toEqual(euros(33, 19, 15, 43));
+    expect(suggestedLines('S', S, null, 40)).toEqual(euros(29, 28, 15, 43));
   });
 
   it('uses the issues of the district', () => {
-    expect(suggestedLines('S', S, 'oldQuarter', 12)).toEqual(euros(34, 19, 15, 12));
+    expect(suggestedLines('S', S, 'oldQuarter', 12)).toEqual(euros(30, 27, 16, 12));
     expect(totalOf(suggestedLines('L', L, 'highRises', 12))).toBe(57_000);
   });
 
   it.each([
-    ['S', S, 0, 65], ['S', S, 40, 110],
+    ['S', S, 0, 70], ['S', S, 40, 115],
     ['M', M, 0, 235], ['M', M, 40, 325],
     ['L', L, 0, 505], ['L', L, 40, 660],
   ] as const)('adds up to the fee for size %s, case %#', (size, features, distance, fee) => {

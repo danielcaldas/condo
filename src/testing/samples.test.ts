@@ -51,7 +51,7 @@ function expectedSeconds(state: GameState, task: Task): number {
   const size = task.proposalId
     ? state.proposals.find((p) => p.id === task.proposalId)!.size
     : buildingOf(state, task).size;
-  if (task.kind === 'cleaning') return { S: 5, M: 20, L: 40 }[size];
+  if (task.kind === 'cleaning') return { S: 7, M: 20, L: 40 }[size];
   if (task.kind === 'proposal') return { S: 10, M: 20, L: 35 }[size];
   if (task.issue) {
     return ({
@@ -59,7 +59,7 @@ function expectedSeconds(state: GameState, task: Task): number {
       powerFailure: 35, waterFailure: 35, pumpFailure: 35, elevatorCrash: 45, fire: 60,
     })[task.issue];
   }
-  return { bill: 5, email: 2, majorRepair: 10, inspection: 10, meeting: 0, issue: 0 }[task.kind];
+  return { bill: 5, email: 4, majorRepair: 10, inspection: 10, meeting: 0, issue: 0 }[task.kind];
 }
 
 /** Ticks from creation to deadline. */
@@ -175,7 +175,7 @@ describe('early', () => {
 
   it('has the starting cash and the starter fee', () => {
     expect(state.cashCents).toBe(50_000);
-    expect(state.buildings[0]!.weeklyFeeCents).toBe(8_000);
+    expect(state.buildings[0]!.weeklyFeeCents).toBe(8_500);
     expect(state.proposals[0]!.expiresTick).toBe(state.tasks.find((t) => t.kind === 'proposal')!.createdTick + 1200);
   });
 
@@ -202,8 +202,8 @@ describe('busy', () => {
 
   /** Work seconds a week by size and district, from the tables of spec sections 6 and 7. */
   const work: Record<string, number> = {
-    'S oldQuarter': 34.054, 'M oldQuarter': 109.547, 'L oldQuarter': 213.410,
-    'S riverside': 33.527, 'M riverside': 111.958, 'L riverside': 214.507,
+    'S oldQuarter': 36.054, 'M oldQuarter': 109.547, 'L oldQuarter': 213.410,
+    'S riverside': 35.527, 'M riverside': 111.958, 'L riverside': 214.507,
   };
   /** The price formula of spec section 9, in cents. */
   function fee(lotId: string, size: 'S' | 'M' | 'L', tiles?: number): number {
@@ -217,7 +217,7 @@ describe('busy', () => {
 
   it('charges the suggested fee, the starter at the 12-tile distance', () => {
     const [home, ...others] = state.buildings;
-    expect(home!.weeklyFeeCents).toBe(8_000);
+    expect(home!.weeklyFeeCents).toBe(8_500);
     for (const b of others) expect(b.weeklyFeeCents).toBe(fee(b.lotId, b.size));
     for (const proposal of state.proposals) {
       const { management, cleaning, maintenance, others: rest } = proposal.suggested;
@@ -430,7 +430,7 @@ describe('huge', () => {
   });
 
   it('charges the starter the 12-tile fee and walks at 7.5 tiles a second', () => {
-    expect(state.buildings[0]!.weeklyFeeCents).toBe(8_000);
+    expect(state.buildings[0]!.weeklyFeeCents).toBe(8_500);
     for (const { movement } of [state.player, ...state.workers]) {
       if (movement) expect(movement.totalTicks).toBe(Math.max(1, Math.round(movement.route.distance * 10 / 7.5)));
     }

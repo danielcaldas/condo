@@ -112,16 +112,16 @@ export const TASKS = {
   email: {
     place: 'shop',
     department: 'office',
-    seconds: 2,
+    seconds: 4,
     dueDays: 3,
     angerPerDayLate: 3,
     /** Average; arrivals are random. */
-    perWeek: { S: 3, M: 8, L: 16 } satisfies BySize<number>,
+    perWeek: { S: 1, M: 4, L: 8 } satisfies BySize<number>,
   },
   cleaning: {
     place: 'site',
     department: 'cleaning',
-    seconds: { S: 5, M: 20, L: 40 } satisfies BySize<number>,
+    seconds: { S: 7, M: 20, L: 40 } satisfies BySize<number>,
     /** Tuesday and Friday. */
     weekdays: [1, 4],
     dueDays: 3,

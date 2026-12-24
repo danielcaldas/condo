@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useMemo, useState } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { PROPOSALS } from '../../config/balance.ts';
 import type { GameState, Id, Proposal, ProposalLines, Size } from '../../contracts/types.ts';
 import { formatMoney, nameAt, t } from '../../copy/index.ts';
@@ -17,8 +17,8 @@ import './proposals.css';
 
 /** Words for a chance, from the best: the first whose floor it reaches. */
 const WORDS = [
-  [0.85, 'ui.proposals.chance.sure'], [0.6, 'ui.proposals.chance.likely'], [0.4, 'ui.proposals.chance.toss'],
-  [0.15, 'ui.proposals.chance.unlikely'], [0, 'ui.proposals.chance.hopeless'],
+  [85, 'ui.proposals.chance.sure'], [60, 'ui.proposals.chance.likely'], [40, 'ui.proposals.chance.toss'],
+  [15, 'ui.proposals.chance.unlikely'], [0, 'ui.proposals.chance.hopeless'],
 ] as const;
 
 /** Props are plain, so prices travel as text: the four lines in order. */
@@ -29,14 +29,14 @@ function unpack(packed: string): ProposalLines {
 }
 
 function Chance({ ratio, reputation }: { ratio: number; reputation: number }) {
-  const chance = winChance(ratio, reputation);
-  const words = t(WORDS.find(([floor]) => chance >= floor)![1]);
   // Neither 0 nor 100: the client can always surprise.
-  const percent = Math.max(1, Math.min(99, Math.round(chance * 100)));
+  const percent = Math.max(1, Math.min(99, Math.round(winChance(ratio, reputation) * 100)));
+  // Words and bar follow the number shown, so that two equal numbers never read differently.
+  const words = t(WORDS.find(([floor]) => percent >= floor)![1]);
   return (
     <>
       <span aria-live="polite">{t('ui.proposals.chance', { percent, words })}</span>
-      <ProgressBar label={words} value={percent} tone={chance >= 0.6 ? 'good' : chance >= 0.4 ? 'warning' : 'bad'} />
+      <ProgressBar label={words} value={percent} tone={percent >= 60 ? 'good' : percent >= 40 ? 'warning' : 'bad'} />
     </>
   );
 }
@@ -76,6 +76,7 @@ const OpenProposal = memo(({ draftKey, id, lines, suggested, reputation, taskId,
 }) => {
   const { store, send } = useGameAccess();
   const nameId = useId();
+  const card = useRef<HTMLLIElement>(null);
   const drafts = draftsOf(store);
   const [texts, setTexts] = useState<Draft['texts']>(() => drafts.get(draftKey)?.texts ?? {});
   const saved = unpack(lines);
@@ -99,6 +100,9 @@ const OpenProposal = memo(({ draftKey, id, lines, suggested, reputation, taskId,
 
   const save = (prices: ProposalLines) => send({ type: 'setProposalPrice', proposalId: id, lines: prices });
 
+  /** For a button that goes away once used: the keyboard stays on this request. */
+  const stay = () => card.current?.focus();
+
   function saveTyped() {
     if (!typed) return;
     // Saving what the game already has would change nothing, and the draft would never clear.
@@ -110,7 +114,7 @@ const OpenProposal = memo(({ draftKey, id, lines, suggested, reputation, taskId,
   }
 
   return (
-    <li className="proposals-card" aria-labelledby={nameId}>
+    <li ref={card} tabIndex={-1} className="proposals-card" aria-labelledby={nameId}>
       <RequestHead {...head} nameId={nameId} />
       <div className="proposals-lines">
         {LINES.map((line) => (
@@ -153,22 +157,24 @@ const OpenProposal = memo(({ draftKey, id, lines, suggested, reputation, taskId,
       {dirty && (
         <div className="proposals-draft">
           <Badge tone="warning">{t('ui.proposals.unsaved')}</Badge>
-          <Button small tone="primary" disabled={!possible || !typed} label={label(t('ui.proposals.save'))} onClick={saveTyped}>
+          <Button small tone="primary" disabled={!possible || !typed} label={label(t('ui.proposals.save'))} onClick={() => { saveTyped(); stay(); }}>
             {t('ui.proposals.save')}
           </Button>
-          <Button small label={label(t('ui.proposals.discard'))} onClick={() => keep({})}>{t('ui.proposals.discard')}</Button>
+          <Button small label={label(t('ui.proposals.discard'))} onClick={() => { keep({}); stay(); }}>{t('ui.proposals.discard')}</Button>
         </div>
       )}
       <div className="proposals-task">
         {who !== null ? (
           <strong>{t(going ? 'ui.proposals.going' : 'ui.proposals.preparing', { name: who })}</strong>
         ) : taskId !== null && (
-          <CommandButton
-            small tone="primary" icon="proposals" disabled={dirty} label={label(t('ui.proposals.prepare'))}
-            command={{ type: 'startTask', taskId }}
-          >
-            {t('ui.proposals.prepare')}
-          </CommandButton>
+          <span onClick={() => { if (!dirty && possible) stay(); }}>
+            <CommandButton
+              small tone="primary" icon="proposals" disabled={dirty} label={label(t('ui.proposals.prepare'))}
+              command={{ type: 'startTask', taskId }}
+            >
+              {t('ui.proposals.prepare')}
+            </CommandButton>
+          </span>
         )}
         <span>
           {!dirty ? t('ui.proposals.canChange')
@@ -240,6 +246,7 @@ function Content() {
   const state = useGame();
   const { store } = useGameAccess();
   const [, setDismissed] = useState(0);
+  const content = useRef<HTMLDivElement>(null);
   const { districts } = state.town;
   const lots = useMemo(() => placedLots(state.town), [districts, districts.length]);
   const drafts = draftsOf(store);
@@ -247,6 +254,7 @@ function Content() {
 
   const dismiss = useMemo(() => (key: string) => {
     drafts.delete(key);
+    content.current?.focus();
     setDismissed((count) => count + 1);
   }, [drafts]);
 
@@ -256,7 +264,7 @@ function Content() {
     return {
       draftKey: `${state.seed}:${proposal.id}`, id: proposal.id, clientNameIndex: proposal.clientNameIndex,
       size: proposal.size, features: proposal.features.join(), district, x: lot.tile.x, y: lot.tile.y,
-      due: open ? t('ui.proposals.due', { due: dueText({ dueTick: proposal.expiresTick }, state.tick) }) : '',
+      due: open ? dueText({ dueTick: proposal.expiresTick }, state.tick) : '',
       late: open && isOverdue({ dueTick: proposal.expiresTick }, state.tick),
     };
   };
@@ -270,7 +278,7 @@ function Content() {
   const who = preparers(state);
 
   return (
-    <>
+    <div ref={content} tabIndex={-1}>
       {!possible && <p className="proposals-stopped">{t('ui.cannotActNow')}</p>}
       {gone.map(([key, draft]) => (
         <div key={key} className="proposals-draft" role="alert">
@@ -317,12 +325,12 @@ function Content() {
         </>
       )}
       <StartingPrice percent={state.autoPricePercent} possible={possible} />
-    </>
+    </div>
   );
 }
 
 export const proposals: WindowDef = {
   id: 'proposals', title: 'ui.proposals.title', icon: 'proposals', roof: 'plum',
-  width: 480, height: 600, start: { x: 0.4, y: 0 }, Content,
+  width: 560, height: 600, start: { x: 0.4, y: 0 }, Content,
   count: (state) => state.proposals.reduce((sum, { status }) => sum + Number(status === 'open'), 0),
 };

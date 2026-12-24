@@ -57,7 +57,7 @@ describe('the list', () => {
     expect(card()).toHaveTextContent(districtNames[district.index]!);
     // Due as the fourth day from today starts, so the third after today is the last.
     game.change((other) => { other.proposals[0]!.expiresTick = (Math.floor(other.tick / 300) + 4) * 300; });
-    expect(card()).toHaveTextContent(t('ui.proposals.due', { due: t('ui.due.days', { days: 3 }) }));
+    expect(card()).toHaveTextContent(t('ui.due.days', { days: 3 }));
     await game.user.click(within(card()).getByRole('button', { name: t('ui.proposals.show', { name: peopleNames[2]! }) }));
     expect(game.focusOn.mock.calls).toEqual([[lot.tile]]);
   });
@@ -98,6 +98,19 @@ describe('the price', () => {
     expect(game.store.sent).toEqual([]);
   });
 
+  it('words the chance by the number shown', async () => {
+    const { card, type } = await withRequest();
+    // 122.40 against 115 suggested is a chance of 59.7%, which reads as 60.
+    await type('management', '57,40');
+    expect(card()).toHaveTextContent(chance(60, 'likely'));
+  });
+
+  it('counts the company reputation in the chance', async () => {
+    const { game, card } = await withRequest();
+    game.change((state) => { state.reputation = 90; });
+    expect(card()).toHaveTextContent(chance(88, 'sure'));
+  });
+
   it('is sent only when saved, by button or by Enter', async () => {
     const { game, card, field, button, type } = await withRequest();
     await type('cleaning', '40');
@@ -105,6 +118,8 @@ describe('the price', () => {
     const first = { ...LINES, cleaning: 4_000 };
     expect(game.store.sent).toEqual([{ type: 'setProposalPrice', proposalId: 'p', lines: first }]);
     game.tick();
+    // The button has gone; the keyboard stays on the request.
+    expect(card()).toContainElement(document.activeElement as HTMLElement);
     expect(within(card()).queryByText(t('ui.proposals.unsaved'))).toBeNull();
     await type('others', '1.234,50{Enter}');
     expect(game.store.sent.at(-1)).toEqual({
@@ -178,6 +193,7 @@ describe('preparing', () => {
     await game.user.click(button('ui.proposals.prepare'));
     expect(game.store.sent).toEqual([{ type: 'startTask', taskId: 'office' }]);
     game.tick();
+    expect(card()).toContainElement(document.activeElement as HTMLElement);
     expect(card()).toHaveTextContent(t('ui.proposals.you'));
     expect(within(card()).queryByRole('button', { name: new RegExp(`^${t('ui.proposals.prepare')}:`) })).toBeNull();
     expect(card()).toHaveTextContent(t('ui.proposals.canChange'));

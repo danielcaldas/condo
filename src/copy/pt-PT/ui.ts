@@ -128,7 +128,6 @@ const proposals = {
   'ui.proposals.feature.elevator': 'elevador',
   'ui.proposals.feature.pump': 'bomba de água',
   'ui.proposals.feature.alarm': 'alarme',
-  'ui.proposals.due': 'Prazo: {due}',
   'ui.proposals.show': 'Ver no mapa: {name}',
   'ui.proposals.line.management': 'Gestão',
   'ui.proposals.line.cleaning': 'Limpeza',

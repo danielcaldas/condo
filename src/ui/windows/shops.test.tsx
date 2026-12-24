@@ -119,6 +119,8 @@ describe('buying a shop', () => {
     expect(window.textContent).toContain(t('ui.shops.next', { price: formatMoney(270_000) }));
     expect(game.highlightLots.mock.lastCall).toEqual([[]]);
     expect(within(window).queryByRole('list', { name: t('ui.shops.choices') })).toBeNull();
+    // The keyboard is not thrown out of the window with the lots.
+    expect(window.querySelector('.shops-next')).toContainElement(document.activeElement as HTMLElement);
   });
 
   it('says how much is missing, and does not ask', async () => {
@@ -152,7 +154,7 @@ describe('vehicles', () => {
     const { window } = await withShops((state) => { state.vehicleLevel = 2; });
     expect(window).toHaveTextContent(t('ui.shops.speed', { percent: 50 }));
     expect(window).toHaveTextContent(t('ui.shops.topLevel'));
-    expect(screen.queryByRole('button', { name: t('ui.shops.upgrade') })).toBeNull();
+    expect(upgrade()).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('says how much is missing, and does not ask', async () => {

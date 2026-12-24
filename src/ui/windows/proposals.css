@@ -9,18 +9,21 @@
 .proposals-window .proposals-head > div:not(.proposals-where) { display: grid; flex: 1; min-width: 0; font-size: 15px; color: var(--ink-soft); }
 .proposals-window .proposals-head strong { font-size: 17px; font-weight: 600; color: var(--ink); }
 .proposals-window .proposals-where { display: grid; justify-items: end; gap: 7px; }
-.proposals-window .proposals-lines { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 12px; }
+.proposals-window .proposals-lines { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.proposals-window .proposals-lines .clay-field { font-size: 15px; }
+.proposals-window .proposals-lines .clay-field > span:first-child { font-weight: 550; }
 .proposals-window .proposals-lines .clay-field-box { background: var(--cream); }
 .proposals-window .proposals-total { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .proposals-window .proposals-total strong { font-size: 20px; }
 .proposals-window .proposals-total > span:nth-of-type(2) { margin-left: auto; font-size: 15px; color: var(--ink-soft); }
-.proposals-window .proposals-chance { display: grid; gap: 4px; font-weight: 550; }
+.proposals-window .proposals-chance { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-weight: 550; font-size: 15px; }
+.proposals-window .proposals-chance > .clay-progress { flex: 1; }
 .proposals-window .proposals-draft, .proposals-window .proposals-task { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .proposals-window .proposals-draft p { flex: 1; min-width: 200px; font-weight: 550; }
 .proposals-window > .window-body > .proposals-draft, .proposals-window div[role=alert].proposals-draft {
   padding: 8px 12px 10px; margin-bottom: 10px; border-radius: var(--round-s); background: var(--cream-deep);
 }
-.proposals-window .proposals-task > span { flex: 1; min-width: 180px; font-size: 15px; color: var(--ink-soft); }
+.proposals-window .proposals-task > span:last-child { flex: 1; min-width: 180px; font-size: 15px; color: var(--ink-soft); }
 .proposals-window .proposals-error, .proposals-window .proposals-stopped { font-size: 15px; font-weight: 550; color: var(--danger); }
 .proposals-window .proposals-stopped { margin-bottom: 8px; }
 .proposals-window .proposals-auto { display: grid; gap: 4px; margin-top: 8px; }

@@ -117,6 +117,7 @@ describe('selling the company', () => {
   it('says how many buildings are missing, and does not ask', async () => {
     const { game, window } = await withCompany((state) => { state.buildings = state.buildings.slice(0, 2); });
     expect(window).toHaveTextContent(t('ui.finances.sellMissing', { min: 5, count: 3 }));
+    expect(sell(window)).toHaveAttribute('aria-disabled', 'true');
     await game.user.click(sell(window));
     expect(within(document.body).queryByRole('alertdialog')).toBeNull();
     game.change((state) => { state.buildings = Array.from({ length: 4 }, (_, i) => ({ ...state.buildings[0]!, id: `c${i}` })); });

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { SHOPS, VEHICLES } from '../../config/balance.ts';
 import type { Id } from '../../contracts/types.ts';
 import { formatMoney, nameAt, t } from '../../copy/index.ts';
@@ -49,6 +49,7 @@ function NextShop({ owned, cash, possible }: { owned: number; cash: number; poss
   const { store, send, highlightLots } = useGameAccess();
   const [open, setOpen] = useState<ReturnType<typeof shopChoices> | null>(null);
   const [asking, setAsking] = useState<Choice | null>(null);
+  const section = useRef<HTMLElement>(null);
   const cost = nextShopCents(owned);
   const short = Math.max(0, cost - cash);
   const ids = useMemo(() => open?.choices.map(({ lotId }) => lotId) ?? [], [open]);
@@ -61,12 +62,14 @@ function NextShop({ owned, cash, possible }: { owned: number; cash: number; poss
 
   // Bought: the choice was for that shop, not the one after.
   useEffect(() => {
+    // The lots go away: the keyboard stays here if it was on one of them.
+    if (section.current?.contains(document.activeElement)) section.current.focus();
     setOpen(null);
     setAsking(null);
   }, [owned]);
 
   return (
-    <section className="shops-next">
+    <section ref={section} tabIndex={-1} className="shops-next">
       <p>{t('ui.shops.next', { price: formatMoney(cost) })}</p>
       {short > 0 && <p className="shops-short">{t('ui.shops.short', { amount: formatMoney(short) })}</p>}
       <Button
@@ -111,15 +114,15 @@ function Vehicles({ level, cash, possible }: { level: number; cash: number; poss
       <h3>{t('ui.shops.vehicles')}</h3>
       <p><strong>{t('ui.shops.level', { level, max: VEHICLES.levels.length })}</strong></p>
       <p>{level ? t('ui.shops.speed', { percent: bonus(level) }) : t('ui.shops.baseSpeed')}</p>
-      {step ? (
-        <>
-          <p>{t('ui.shops.nextSpeed', { percent: bonus(level + 1), price: formatMoney(step.costCents) })}</p>
-          {short > 0 && <p className="shops-short">{t('ui.shops.short', { amount: formatMoney(short) })}</p>}
-          <Button small tone="primary" disabled={!possible || short > 0} onClick={() => setAsking(true)}>
-            {t('ui.shops.upgrade')}
-          </Button>
-        </>
-      ) : <p>{t('ui.shops.topLevel')}</p>}
+      <p>
+        {step ? t('ui.shops.nextSpeed', { percent: bonus(level + 1), price: formatMoney(step.costCents) })
+          : t('ui.shops.topLevel')}
+      </p>
+      {short > 0 && <p className="shops-short">{t('ui.shops.short', { amount: formatMoney(short) })}</p>}
+      {/* Stays at the top level too, so that the keyboard keeps its place. */}
+      <Button small tone="primary" disabled={!possible || !step || short > 0} onClick={() => setAsking(true)}>
+        {t('ui.shops.upgrade')}
+      </Button>
       {asking && step && (
         <ConfirmDialog
           title={t('ui.shops.upgradeQuestion')} confirm={t('ui.shops.upgradeConfirm')} onCancel={() => setAsking(false)}

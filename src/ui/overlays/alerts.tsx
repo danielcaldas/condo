@@ -2,7 +2,7 @@
  * Notices in a lower corner, that jump to the place. They come and go by themselves, never
  * take the focus, and there are never more than three.
  */
-import { memo, type RefObject, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { TOWN } from '../../config/balance.ts';
 import type { GameEvent, RejectReason } from '../../contracts/api.ts';
 import { t } from '../../copy/index.ts';
@@ -60,19 +60,30 @@ const Notice = memo(({ kind, text, onGo }: { kind: Card['kind']; text: string; o
   );
 });
 
-/** Under the pointer or the focus nothing goes away or moves. */
-const isHeld = (list: HTMLElement | null): boolean =>
-  list !== null && (list.matches(':hover') || list.contains(document.activeElement));
+/**
+ * Under the pointer or the focus nothing goes away or moves. Following a notice lets go of them, or
+ * they would stay in front of the window it has just opened.
+ */
+function useHold() {
+  const list = useRef<HTMLUListElement>(null);
+  const followed = useRef(false);
+  return useMemo(() => ({
+    list,
+    isHeld: () => (list.current !== null && !followed.current && list.current.matches(':hover')) || list.current?.contains(document.activeElement) === true,
+    letGo: () => { followed.current = true; },
+    onPointerEnter: () => { followed.current = false; },
+  }), []);
+}
 
 /** The room a notice takes from a side of the screen. */
 const SIDE_WIDTH = 420;
 
 /** The right corner, unless the window in front is there and the left one is free of it. */
-function useFreeSide(list: RefObject<HTMLElement | null>, active: boolean): 'left' | 'right' {
+function useFreeSide(isHeld: () => boolean, active: boolean): 'left' | 'right' {
   const [side, setSide] = useState<'left' | 'right'>('right');
   // After every render: windows move without telling anyone.
   useLayoutEffect(() => {
-    if (!active || isHeld(list.current)) return;
+    if (!active || isHeld()) return;
     const front = document.querySelector('.window.front')?.getBoundingClientRect();
     const taken = front && front.right > window.innerWidth - SIDE_WIDTH && front.left >= SIDE_WIDTH;
     setSide(taken ? 'left' : 'right');
@@ -86,7 +97,7 @@ export function Alerts() {
   const [model, dispatch] = useReducer(reduce, NOTHING);
   /** The latest items, for the listeners. */
   const items = useRef<readonly Item[]>([]);
-  const list = useRef<HTMLUListElement>(null);
+  const { list, isHeld, letGo, onPointerEnter } = useHold();
 
   useEffect(() => {
     const names: Names = new Map();
@@ -112,7 +123,7 @@ export function Alerts() {
         saidUntil = 0;
         dispatch({ type: 'said' });
       }
-      if (items.current.every((item) => isCurrent(item, now)) || isHeld(list.current)) return;
+      if (items.current.every((item) => isCurrent(item, now)) || isHeld()) return;
       items.current = items.current.filter((item) => isCurrent(item, now));
       dispatch({ type: 'keep', items: items.current });
     }
@@ -136,12 +147,13 @@ export function Alerts() {
 
     const stops = [store.subscribe(follow), store.onEvents(hear)];
     return () => stops.forEach((stop) => stop());
-  }, [store]);
+  }, [store, isHeld]);
 
   const go = useCallback((kind: Card['kind']) => {
     const now = store.getState();
     const place = visibleCards(now, items.current, Infinity).find((card) => card.kind === kind)?.place;
     items.current = afterVisit(items.current, kind);
+    letGo();
     dispatch({ type: 'keep', items: items.current });
     if (!place) return;
     if ('window' in place) return openWindow(place.window);
@@ -155,15 +167,15 @@ export function Alerts() {
     focusOn({ x: origin.x + TOWN.districtTiles / 2, y: origin.y + TOWN.districtTiles / 2 });
     // The map takes no focus, and this notice is about to go.
     document.getElementById(COMPUTER_BUTTON)?.focus();
-  }, [store, focusOn, openBuilding, openWindow]);
+  }, [store, focusOn, openBuilding, openWindow, letGo]);
 
   const { rejection } = model;
   const quiet = state.phase !== 'running' || state.meeting !== null;
   const cards = quiet ? [] : visibleCards(state, model.items, rejection ? MOST_CARDS - 1 : MOST_CARDS);
-  const side = useFreeSide(list, cards.length > 0 || rejection !== null);
+  const side = useFreeSide(isHeld, cards.length > 0 || rejection !== null);
   return (
     <>
-      <ul ref={list} className={`alerts ${side}${state.phase === 'choosingShop' ? ' high' : ''}`} aria-label={t('ui.alert.label')}>
+      <ul ref={list} onPointerEnter={onPointerEnter} className={`alerts ${side}${state.phase === 'choosingShop' ? ' high' : ''}`} aria-label={t('ui.alert.label')}>
         {rejection && <Rejection key={rejection.count} reason={rejection.reason} onEnd={() => dispatch({ type: 'read' })} />}
         {cards.map(({ kind, text, place }) => <Notice key={kind} kind={kind} text={text} onGo={place && go} />)}
       </ul>

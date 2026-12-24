@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RejectReason } from '../../contracts/api.ts';
 import type { GameState, IssueType } from '../../contracts/types.ts';
@@ -154,6 +154,7 @@ describe('many at once', () => {
       fire(0),
       t('ui.alert.promise', { building: AT[3], anger: 40 }),
     ]);
+    expect(within(list()).getAllByRole('button').map((each) => each.classList.contains('urgent'))).toEqual([true, true, false]);
     game.change((state) => { state.tasks = state.tasks.filter(({ kind }) => kind !== 'meeting'); });
     expect(notices()).toHaveLength(3);
     expect(notices()[2]).toBe('Novo pedido de proposta: Ana Ribeiro');
@@ -198,6 +199,34 @@ it('step aside from the window in front, but not from under the keyboard', () =>
   act(() => notice(/./).focus());
   put(560);
   expect(list()).toHaveClass('right');
+});
+
+it('stay still under the pointer, but not in front of the window that one of them has just opened', async () => {
+  const game = calm();
+  breakdown(game, 0);
+  breakdown(game, 1);
+  game.clickOnMap('b2');
+  const at = (left: number, name: string) =>
+    vi.spyOn(screen.getByRole('dialog', { name }), 'getBoundingClientRect').mockReturnValue({ left, right: left + 440 } as DOMRect);
+  // jsdom knows nothing of the pointer.
+  const { matches } = Element.prototype;
+  const notes = list();
+  vi.spyOn(notes, 'matches').mockImplementation((selector) => selector === ':hover' || matches.call(notes, selector));
+  fireEvent.pointerEnter(list());
+  at(560, AT[2]);
+  wait(game, 200);
+  expect(list()).toHaveClass('right');
+  expect(notices()).toHaveLength(1);
+  await game.user.click(notice(/graves/));
+  breakdown(game, 3);
+  at(560, AT[0]);
+  wait(game, 1);
+  expect(list()).toHaveClass('left');
+  expect(notices()).toEqual([fire(3)]);
+  fireEvent.pointerEnter(list());
+  at(100, AT[0]);
+  wait(game, 1);
+  expect(list()).toHaveClass('left');
 });
 
 describe('other news', () => {

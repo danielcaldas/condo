@@ -275,6 +275,8 @@ describe('one answer for each complaint', () => {
     press('1');
     game.emit({ type: 'commandRejected', command: 'answerComplaint', reason: 'notNow' });
     expect(timer()).toHaveTextContent('8 segundos');
+    // The room deals with it, without a notice left behind for later.
+    expect(within(document.querySelector<HTMLElement>('.alerts')!).queryByText(t('ui.reject.notNow'))).toBeNull();
     press('4');
     expect(game.store.sent).toEqual([reply('apologise'), reply('blame')]);
   });
@@ -333,6 +335,14 @@ describe('the result', () => {
     expect(result).toHaveTextContent(t('ui.meeting.lost.detail', { building: TEJO, reputation: 15 }));
     expect(result).not.toHaveTextContent('prometeste');
     expect(game.store.getState().reputation).toBe(reputation - 15);
+  });
+
+  it('does not remind of a promise about a building that is gone', () => {
+    const game = meeting();
+    // One, minus one and minus one: a promise was made, and lost with the contract.
+    answerAll(game, '341');
+    expect(screen.getByRole('dialog', { name: 'Assembleia perdida' })).toHaveTextContent('Pontos: \u22121.');
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('prometeste');
   });
 
   it('closes by itself after 8 seconds, because the clock runs behind it', () => {
@@ -403,5 +413,19 @@ describe('the keyboard', () => {
     expect(screen.getByRole('dialog', { name: 'Assembleia ganha' })).toHaveFocus();
     seconds(8);
     expect(tab).toHaveFocus();
+  });
+
+  it('is not taken back from where it has gone meanwhile', async () => {
+    const game = renderUi({ start: 'busy' });
+    const inbox = await game.open('ui.inbox.title');
+    game.change((state) => { state.meeting = makeMeeting().meeting; });
+    answerAll(game, '12');
+    press('3');
+    game.tick();
+    const computer = screen.getByRole('button', { name: 'Computador' });
+    act(() => computer.focus());
+    seconds(8);
+    expect(screen.getAllByRole('dialog')).toEqual([inbox]);
+    expect(computer).toHaveFocus();
   });
 });

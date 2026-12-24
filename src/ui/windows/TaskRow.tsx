@@ -74,7 +74,7 @@ export const TaskRow = memo(({ gone = false, ...row }: TaskRowProps & { gone?: b
           {row.missed && <span className="task-line">{row.missed}</span>}
           {(building || daily) && (
             <span className="task-line task-place">
-              {building && <span>{building}</span>}
+              {building && <span className="task-building">{building}</span>}
               {daily && <span className={row.late ? 'task-late' : undefined}>{daily}</span>}
             </span>
           )}

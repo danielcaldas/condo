@@ -5,7 +5,7 @@ import { Button, EmptyState, Tabs } from '../clay/index.ts';
 import { buildingName } from '../format.ts';
 import { useGame } from '../game.tsx';
 import { TaskBoard } from './TaskBoard.tsx';
-import { byUrgency, isHanded } from './taskFacts.ts';
+import { isHanded, urgency } from './taskFacts.ts';
 import type { WindowDef } from './types.ts';
 import './inbox.css';
 
@@ -28,7 +28,7 @@ function Content() {
     [buildings, buildings.length],
   );
   const mail = state.tasks.filter(isMail);
-  const chosen = (kind === 'all' ? mail : mail.filter((task) => task.kind === kind)).sort(byUrgency(state));
+  const chosen = urgency(state)(kind === 'all' ? mail : mail.filter((task) => task.kind === kind));
   // What a worker has goes below, so that the next row is always one to do. The player's own stays put.
   const todo: Task[] = [];
   const handed: Task[] = [];

@@ -41,18 +41,20 @@ export function isHanded(state: GameState, task: Task): boolean {
 
 /**
  * Sorts by what cannot wait: a meeting, then whatever is severe, promised or behind an outage, then
- * the rest. The earliest deadline comes first, and at the same one a bill that can cut a supply.
+ * the rest. The earliest deadline comes first, and at the same one a bill that can cut a supply. It
+ * goes through all the tasks first, so ask for it once per render.
  */
-export function byUrgency({ tasks, promises }: GameState): (a: Task, b: Task) => number {
+export function urgency({ tasks, promises }: GameState): (some: readonly Task[]) => Task[] {
   const blockers = new Set(tasks.map(({ blockedBy }) => blockedBy));
   const promised = new Map(promises.map(({ taskId, dueTick }) => [taskId, dueTick]));
-  const rank = (task: Task) => {
-    if (task.kind === 'meeting') return 0;
-    return isSevere(task) || promised.has(task.id) || blockers.has(task.id) ? 1 : 2;
+  const keyOf = (task: Task) => {
+    const cannotWait = isSevere(task) || promised.has(task.id) || blockers.has(task.id);
+    const rank = task.kind === 'meeting' ? 0 : cannotWait ? 1 : 2;
+    return { task, rank, due: promised.get(task.id) ?? task.dueTick, cuts: Number(task.utility !== null) };
   };
-  const due = (task: Task) => promised.get(task.id) ?? task.dueTick;
-  return (a, b) => rank(a) - rank(b) || due(a) - due(b)
-    || Number(b.utility !== null) - Number(a.utility !== null) || a.createdTick - b.createdTick;
+  return (some) => some.map(keyOf)
+    .sort((a, b) => a.rank - b.rank || a.due - b.due || b.cuts - a.cuts || a.task.createdTick - b.task.createdTick)
+    .map(({ task }) => task);
 }
 
 /** The name of whoever has a task. */

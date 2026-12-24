@@ -9,7 +9,7 @@ import { Badge, EmptyState, List, ListRow, ProgressBar, Tabs, type Tone } from '
 import { angerTone, buildingName, taskName } from '../format.ts';
 import { useGame, useGameAccess } from '../game.tsx';
 import { BuildingPicture } from '../pictures/index.ts';
-import { byUrgency, inSeconds, isHanded, isSevere } from './taskFacts.ts';
+import { inSeconds, isHanded, isSevere, urgency } from './taskFacts.ts';
 import type { WindowDef } from './types.ts';
 import { useStill } from './useStill.ts';
 import './buildings.css';
@@ -22,13 +22,13 @@ const isUrgent = (level: Level) => level === 'severe' || level === 'meeting';
 /** What is most wrong with a building, in the one badge there is room for. */
 interface Trouble { level: Level; says: string; tone: Tone; late: boolean; meetingTick?: number }
 
-function troubleOf(state: GameState, tasks: readonly Task[]): Trouble {
+function troubleOf(state: GameState, tasks: readonly Task[], inOrder: (some: readonly Task[]) => Task[]): Trouble {
   const { tick } = state;
   const lateCount = tasks.filter((task) => isOverdue(task, tick)).length;
   const late = lateCount > 0;
   const meeting = tasks.find(({ kind }) => kind === 'meeting');
   if (meeting) return { level: 'meeting', tone: 'bad', late, meetingTick: meeting.dueTick, says: t('ui.buildings.meeting', { seconds: inSeconds(meeting.dueTick - tick) }) };
-  const severe = tasks.filter(isSevere).sort(byUrgency(state));
+  const severe = inOrder(tasks.filter(isSevere));
   const waiting = severe.find((task) => !isHanded(state, task));
   if (waiting) return { level: 'severe', tone: 'bad', late, says: taskName(waiting) };
   if (late) return { level: 'late', tone: 'bad', late, says: t('ui.buildings.late', { count: lateCount }) };
@@ -109,8 +109,9 @@ function Content() {
   }
 
   const tasks = tasksByBuilding(state);
+  const inOrder = urgency(state);
   const all = state.buildings
-    .map((building) => ({ building, trouble: troubleOf(state, tasks.get(building.id) ?? []) }))
+    .map((building) => ({ building, trouble: troubleOf(state, tasks.get(building.id) ?? [], inOrder) }))
     .sort((a, b) => LEVELS.indexOf(b.trouble.level) - LEVELS.indexOf(a.trouble.level)
       || (a.trouble.meetingTick ?? 0) - (b.trouble.meetingTick ?? 0) || b.building.anger - a.building.anger);
   const tabbed = all.length >= TABS_FROM;

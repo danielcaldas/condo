@@ -1,4 +1,6 @@
 /* A task, in the windows that list them, and the question of who to send to one. */
+/* As wide as the window, however long a line */
+.clay-list:has(.task-badges) { grid-template-columns: minmax(0, 1fr); }
 .clay-row:has(.task-badges) { min-height: 80px; }
 /* The deadline stands beside the name, with one line each for the rest */
 .clay-row:has(.task-badges) .clay-row-text { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 9px; }
@@ -7,7 +9,7 @@
 .task-line { width: 100%; }
 strong.task-line { font-weight: 600; color: var(--ink); }
 .task-place, .task-doing { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
-.task-place > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.task-building { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .task-late { font-weight: 600; color: var(--danger); }
 .task-doing .clay-progress { flex: 1; max-width: 150px; }
 .task-actions { display: flex; align-items: center; justify-content: flex-end; gap: 9px; min-width: 188px; }
@@ -30,6 +32,7 @@ strong.task-line { font-weight: 600; color: var(--ink); }
 .clay-row:has(.task-badges.gone) { background: none; box-shadow: var(--hollow); }
 .clay-row:has(.task-badges.gone)::before { display: none; }
 .clay-row:has(.task-badges.gone) .task-line { visibility: hidden; }
+.clay-row:has(.task-badges.gone) .task-building { visibility: visible; }
 
 .clay-dialog.send-dialog { display: flex; flex-direction: column; width: 560px; max-height: min(620px, calc(100vh - 40px)); padding: 22px 22px 24px; }
 .send-dialog h2 { margin-bottom: 0; }

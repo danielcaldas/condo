@@ -8,7 +8,7 @@ import { angerTone, buildingName, taskName } from '../format.ts';
 import { useGame, useGameAccess, useGameValue } from '../game.tsx';
 import { BuildingPicture } from '../pictures/index.ts';
 import { TaskBoard } from './TaskBoard.tsx';
-import { byUrgency, isHanded } from './taskFacts.ts';
+import { isHanded, urgency } from './taskFacts.ts';
 import type { WindowDef } from './types.ts';
 import './building.css';
 
@@ -96,7 +96,7 @@ function Content() {
   const building = state.buildings.find(({ id }) => id === selectedBuildingId);
   if (!building) return null;
 
-  const tasks = state.tasks.filter((task) => task.buildingId === building.id).sort(byUrgency(state));
+  const tasks = urgency(state)(state.tasks.filter((task) => task.buildingId === building.id));
   const todo = tasks.filter((task) => !isHanded(state, task));
   return (
     <>

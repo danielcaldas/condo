@@ -102,6 +102,23 @@ describe('issue arrivals', () => {
     expect(arrived.length).toBeLessThan(10_400);
   }, 30_000);
 
+  it('have the work time and deadline of their type', () => {
+    const play = game();
+    addBuildings(play.state, 1000, 'L');
+    // Seconds from the spec's issue table; 5, 3 and 1 days of 300 ticks by severity.
+    const expected: Record<IssueType, [number, number]> = {
+      brokenGlass: [8, 1500], stuckDoor: [8, 1500], deadLight: [6, 1500],
+      leakingPipe: [18, 900], alarmFault: [15, 900], stuckElevator: [25, 900],
+      powerFailure: [35, 300], waterFailure: [35, 300], pumpFailure: [35, 300],
+      elevatorCrash: [45, 300], fire: [60, 300],
+    };
+    const arrived = collectAtLeast(play, 5000);
+    expect(Object.keys(countByType(arrived)).sort()).toEqual(Object.keys(expected).sort());
+    for (const task of arrived) {
+      expect([task.baseSeconds, task.dueTick - task.createdTick], task.issue!).toEqual(expected[task.issue!]);
+    }
+  }, 30_000);
+
   it('never open the same type twice in a building', () => {
     const play = game();
     const [first, second] = addBuildings(play.state, 2, 'S');

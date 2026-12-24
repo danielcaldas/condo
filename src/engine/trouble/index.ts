@@ -2,11 +2,16 @@
 import type { EngineModule } from '../../contracts/api.ts';
 import { arriveIssues } from './issues.ts';
 import { cutUnpaidSupplies } from './outages.ts';
+import { arriveRelapses, scheduleRelapse } from './relapses.ts';
 
 export const troubleModule: EngineModule = {
   id: 'trouble',
   tick(ctx) {
+    arriveRelapses(ctx);
     arriveIssues(ctx);
+  },
+  taskCompleted(ctx, task, actorId) {
+    scheduleRelapse(ctx, task, actorId);
   },
   dayStart(ctx) {
     cutUnpaidSupplies(ctx);

@@ -97,6 +97,27 @@ describe('a complaint', () => {
     field.remove();
   });
 
+  it('waits for its answer, however often the store says that something changed', () => {
+    const game = meeting();
+    seconds(3);
+    for (let i = 0; i < 3; i += 1) game.change(() => {});
+    const room = screen.getByRole('dialog');
+    expect(room).toHaveTextContent('Queixa 1 de 3');
+    expect(room).toHaveTextContent('Tem a palavra');
+    expect(within(room).getByRole('status')).toBeEmptyDOMElement();
+    expect(timer()).toHaveTextContent('9 segundos');
+    expect(answer(/Pedir desculpa/)).toHaveAttribute('aria-disabled', 'false');
+    press('1');
+    game.tick();
+    for (let i = 0; i < 3; i += 1) game.change(() => {});
+    expect(room).toHaveTextContent('Queixa 1 de 3');
+    expect(room).toHaveTextContent('Pontos: 2.');
+    seconds(3);
+    game.change(() => {});
+    expect(room).toHaveTextContent('Queixa 2 de 3');
+    expect(answer(/Pedir desculpa/)).toHaveAttribute('aria-disabled', 'false');
+  });
+
   it('goes on from the one that was saved', () => {
     const game = meeting((state) => { Object.assign(state.meeting!, { current: 1, score: 2 }); });
     expect(screen.getByRole('dialog')).toHaveTextContent('Queixa 2 de 3');
@@ -145,6 +166,27 @@ describe('a promise says what it commits to', () => {
       state.promises.push({ buildingId, taskId: complaints[0]!.taskId, dueTick: state.tick + 10 });
     });
     expect(answer(/Prometer/)).toHaveAccessibleDescription(/prometeste resolver isto/);
+  });
+});
+
+it('the text of a promise stays the same once it has been made', () => {
+  const game = meeting((state) => { state.meeting!.complaints.reverse(); });
+  press('3');
+  game.tick();
+  expect(game.store.getState().promises).not.toEqual([]);
+  expect(answer(/Prometer/)).toHaveAccessibleDescription(/^Resolver isto em 2 dias/);
+});
+
+describe('a game that is replaced takes its meeting with it', () => {
+  it.each([['before an answer', 0], ['while an answer lands', 1]])('%s', (_, answers) => {
+    const game = meeting();
+    if (answers) {
+      press('1');
+      game.tick();
+    }
+    act(() => game.store.load('new'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Terreno 1' })).toBeVisible();
   });
 });
 
@@ -335,6 +377,27 @@ describe('the result', () => {
     expect(result).toHaveTextContent(t('ui.meeting.lost.detail', { building: TEJO, reputation: 15 }));
     expect(result).not.toHaveTextContent('prometeste');
     expect(game.store.getState().reputation).toBe(reputation - 15);
+  });
+
+  it('reminds of a promise made earlier in the meeting', () => {
+    const game = meeting((state) => { state.meeting!.score = 1; });
+    // One for the promise, two for the evidence, and nothing for the blame.
+    answerAll(game, '324');
+    const result = screen.getByRole('dialog', { name: 'Assembleia ganha' });
+    expect(result).toHaveTextContent('Pontos: 4.');
+    expect(result).toHaveTextContent(/do que prometeste. Tens 2 dias/);
+  });
+
+  it('does not remind of a promise that the game refused', () => {
+    const game = meeting();
+    press('3');
+    game.emit({ type: 'commandRejected', command: 'answerComplaint', reason: 'notNow' });
+    // The same meeting, without the command that is still waiting.
+    act(() => game.store.load(makeMeeting()));
+    answerAll(game, '124');
+    const result = screen.getByRole('dialog', { name: 'Assembleia ganha' });
+    expect(result).toHaveTextContent('Pontos: 4.');
+    expect(result).not.toHaveTextContent('prometeste');
   });
 
   it('does not remind of a promise about a building that is gone', () => {

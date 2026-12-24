@@ -55,6 +55,9 @@ type Action =
 /** The total that wins. */
 export const neededFor = (complaints: number): number => complaints + MEETING.passMargin;
 
+/** Counts only once the answer has landed: the engine may refuse it. */
+const promisedBy = (room: Room): boolean => room.promised || room.reply === 'promise';
+
 function reduce(model: Model, action: Action): Model {
   if (action.type === 'opened') return { room: action.room, ended: null };
   if (action.type === 'closed') return { ...model, ended: null };
@@ -64,21 +67,21 @@ function reduce(model: Model, action: Action): Model {
     if (room?.buildingId !== buildingId) {
       return { room: null, ended: { won, score, building: action.building, complaints: 0, promised: false, last: null } };
     }
-    const { building, complaints, reply, promised } = room;
+    const { building, complaints, reply } = room;
     const last = reply && { owner: complaints.at(-1)!.owner, reply, points: score - room.score };
-    return { room: null, ended: { won, score, building, complaints: complaints.length, promised, last } };
+    return { room: null, ended: { won, score, building, complaints: complaints.length, promised: promisedBy(room), last } };
   }
   if (!room) return model;
   const change = (next: Partial<Room>): Model => ({ ...model, room: { ...room, ...next } });
   switch (action.type) {
-    case 'replied': return change({ reply: action.reply, promised: room.promised || action.reply === 'promise' });
+    case 'replied': return change({ reply: action.reply });
     case 'refused': return room.landed ? model : change({ reply: null });
     case 'moved':
       if (action.current === room.shown + (room.landed ? 1 : 0)) return model;
-      return change({ score: action.score, points: room.points.with(room.shown, action.score - room.score), landed: true });
+      return change({ score: action.score, points: room.points.with(room.shown, action.score - room.score), landed: true, promised: promisedBy(room) });
     case 'next': return change({ shown: room.shown + 1, landed: false, reply: null });
     // The result comes with the same tick. Without it the game was replaced.
-    case 'gone': return room.reply && !room.over ? change({ over: true }) : { ...model, room: null };
+    case 'gone': return room.reply && !room.landed && !room.over ? change({ over: true }) : { ...model, room: null };
   }
 }
 

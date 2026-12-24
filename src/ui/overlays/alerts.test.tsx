@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RejectReason } from '../../contracts/api.ts';
+import type { GameEvent, RejectReason } from '../../contracts/api.ts';
 import type { GameState, IssueType } from '../../contracts/types.ts';
 import { t } from '../../copy/index.ts';
 import { buildingNames } from '../../copy/names.ts';
@@ -89,6 +89,18 @@ describe('a severe issue', () => {
     expect(notices()).toEqual([]);
   });
 
+  it.each<[string, GameEvent]>([
+    ['a broken promise', { type: 'promiseBroken', buildingId: 'b1' }],
+    ['a cut', { type: 'utilityCut', buildingId: 'b1', utility: 'power' }],
+  ])('goes with its building, as does %s: there is nowhere left to go', (_, event) => {
+    const game = calm();
+    breakdown(game, 1);
+    game.emit(event);
+    expect(notices()).toHaveLength(2);
+    game.change((state) => { state.buildings = state.buildings.filter(({ id }) => id !== 'b1'); });
+    expect(notices()).toEqual([]);
+  });
+
   it('stays while the keyboard is on it', () => {
     const game = calm();
     breakdown(game, 0);
@@ -167,6 +179,15 @@ describe('many at once', () => {
     game.emit({ type: 'promiseBroken', buildingId: 'b3' }, { type: 'commandRejected', command: 'hire', reason: 'notEnoughCash' });
     expect(notices()).toHaveLength(3);
     expect(notices()[0]).toBe(t('ui.reject.notEnoughCash'));
+  });
+
+  it.each(['gameOver', 'choosingShop'] as const)('says nothing in the phase %s', (phase) => {
+    const game = calm();
+    breakdown(game, 0);
+    expect(notices()).toHaveLength(1);
+    game.change((state) => { state.phase = phase; });
+    expect(notices()).toEqual([]);
+    expect(said()).toBe('');
   });
 
   it('waits until a meeting is over', () => {
@@ -282,6 +303,13 @@ describe('other news', () => {
     expect(screen.getByRole('dialog', { name: t('ui.workers.title') })).toBeVisible();
   });
 
+  it('shows only the latest of what the next one replaces', () => {
+    const game = calm();
+    game.emit({ type: 'workersQuit', count: 4 });
+    game.emit({ type: 'workersQuit', count: 2 });
+    expect(notices()).toEqual([t('ui.alert.quit', { count: 2 })]);
+  });
+
   it('mentions a payday only when the week lost money', () => {
     const game = calm();
     game.emit({ type: 'payday', profitCents: 5_000 });
@@ -329,12 +357,28 @@ describe('a refused command', () => {
     expect(said()).toBe('');
   });
 
+  it('says why the last one was refused, when there are several at once', () => {
+    const game = calm();
+    game.emit(
+      { type: 'commandRejected', command: 'hire', reason: 'notEnoughCash' },
+      { type: 'commandRejected', command: 'startTask', reason: 'taskTaken' },
+    );
+    expect(notices()).toEqual([t('ui.reject.taskTaken')]);
+  });
+
   it('is told from the engine itself, before the first shop as well', () => {
     const game = renderUi({ start: 'new' });
     game.store.send({ type: 'chooseFirstShop', lotId: 'nowhere' });
     game.tick();
     expect(notices()).toEqual([t('ui.reject.notFound')]);
   });
+});
+
+it('an older save of the same town starts without the notices of the newer one', () => {
+  const game = calm();
+  breakdown(game, 0);
+  wait(game, -1);
+  expect(notices()).toEqual([]);
 });
 
 describe('after a sale', () => {

@@ -171,11 +171,11 @@ function Room({ room, answer, next }: { room: RoomState } & Pick<MeetingView, 'a
             <li key={response}>
               <button
                 type="button" className={reply === response ? 'meeting-answer chosen' : 'meeting-answer'}
-                aria-disabled={locked || unavailable(response)} aria-describedby={`meeting-${response}`}
+                aria-disabled={locked || unavailable(response)} aria-labelledby={`meeting-${response}-name`} aria-describedby={`meeting-${response}`}
                 onClick={() => { if (!unavailable(response)) answer(response); }}
               >
                 <kbd aria-hidden="true">{i + 1}</kbd>
-                <strong>{t(`ui.meeting.${response}`)}</strong>
+                <strong id={`meeting-${response}-name`}>{t(`ui.meeting.${response}`)}</strong>
                 <span id={`meeting-${response}`}>{details[response]}</span>
               </button>
             </li>

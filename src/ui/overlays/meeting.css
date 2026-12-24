@@ -53,8 +53,8 @@
 .meeting-clock > b { min-width: 90px; font-size: 20px; font-weight: 700; color: var(--danger); }
 /* Everyone feels the last seconds */
 .meeting-clock.hurry p strong { color: var(--danger); }
-[data-motion=full] .hurry p strong { animation: meeting-beat 1s ease-in-out infinite; transform-origin: 100% 60%; }
-[data-motion=full] .meeting:has(.hurry) .speaking .portrait { animation: meeting-tap .5s ease-in-out infinite; transform-origin: 50% 100%; }
+.hurry p strong { animation: meeting-beat 1s ease-in-out infinite; transform-origin: 100% 60%; }
+.meeting:has(.hurry) .speaking .portrait { animation: meeting-tap .5s ease-in-out infinite; transform-origin: 50% 100%; }
 @keyframes meeting-beat { 30% { scale: 1.18; } }
 @keyframes meeting-tap { 50% { rotate: 1.6deg; } }
 .meeting-beads { flex: 1; display: flex; gap: 8px; }

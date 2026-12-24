@@ -3,7 +3,7 @@
 import type { District, DistrictType, Tile } from '../../contracts/types.ts';
 import { pickWeighted } from '../../rules/random.ts';
 import { pick, randomForTile } from './hash.ts';
-import type { RoadMap } from './streets.ts';
+import { roadMap, type RoadMap } from './streets.ts';
 
 /** `u`, `v` inside the tile, 0 to 1. `depth` overrides the drawing order inside the tile. */
 export interface Prop { name: string; u: number; v: number; depth?: number }
@@ -135,14 +135,16 @@ export function dressMeadow(seed: number, origin: Tile, size: number): Dressing[
   });
 }
 
+/** `roads` is the whole town's: pavements join across districts. Gardens must not change when a neighbour opens. */
 export function dressDistrict(seed: number, district: District, roads: RoadMap, size: number): Dressing[] {
   const lots = new Set(district.lots.map(({ tile }) => `${tile.x},${tile.y}`));
   const isLot = (x: number, y: number): boolean => lots.has(`${x},${y}`);
+  const ownRoads = roadMap([district]);
   const dressings: Dressing[] = [];
   for (let y = district.origin.y; y < district.origin.y + size; y += 1) {
     for (let x = district.origin.x; x < district.origin.x + size; x += 1) {
       if (roads.has(x, y)) dressings.push(pavement(seed, { x, y }, roads, isLot));
-      else if (!isLot(x, y)) dressings.push(openGround(seed, { x, y }, district.type, roads));
+      else if (!isLot(x, y)) dressings.push(openGround(seed, { x, y }, district.type, ownRoads));
     }
   }
   return dressings;

@@ -1,1 +1,14 @@
 /* Only for this window: start every rule with .building-window. */
+.building-window h3 { margin: 18px 4px 8px; font-size: 17px; font-weight: 600; }
+.building-window .hero { display: flex; align-items: center; gap: 18px; height: 122px; margin: -4px 4px 14px; }
+.building-window .facts { flex: 1; min-width: 0; display: grid; gap: 5px; white-space: nowrap; }
+.building-window .contract { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.building-window .contract > div { display: grid; }
+.building-window .contract strong { font-size: 18px; font-weight: 600; }
+.building-window :is(.contract span, .limit) { font-size: 15px; color: var(--ink-soft); }
+.building-window .anger { display: flex; align-items: center; justify-content: space-between; height: 23px; }
+.building-window .outages { display: flex; gap: 6px; }
+.building-window .causes { margin-top: 16px; padding: 0 14px 12px; border-radius: var(--round-m); background: #f1dfbd; box-shadow: var(--hollow); }
+.building-window .causes h3 { margin: 0; padding: 10px 0 6px; }
+.building-window .causes ul { display: grid; gap: 5px; }
+.building-window .causes li > strong { display: inline-block; min-width: 38px; font-weight: 650; }

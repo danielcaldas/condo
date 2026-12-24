@@ -155,8 +155,17 @@ export function meetingCard(state: GameState): Card | null {
   return { kind: 'meeting', text, place: { building: place.id } };
 }
 
-/** The rest waits for room, or is forgotten: it can all be found in the windows. */
-export function visibleCards(state: GameState, items: readonly Item[], room: number): Card[] {
+/** The rest waits for room, or is forgotten: it can all be found in the windows. The card the player is on stays among them. */
+export function visibleCards(state: GameState, items: readonly Item[], room: number, held?: string): Card[] {
   const meeting = meetingCard(state);
-  return [...(meeting ? [meeting] : []), ...cardsOf(items)].slice(0, room);
+  const cards = [...(meeting ? [meeting] : []), ...cardsOf(items)];
+  const kept = cards.slice(room).filter(({ kind }) => kind === held);
+  return [...cards.slice(0, room - kept.length), ...kept];
+}
+
+/** Places from the left, in the order of the cards. The card the player is on keeps its own, and the others go around it. */
+export function slotsFor(kinds: readonly string[], held: { kind: string; slot: number } | null): number[] {
+  const pinned = held && kinds.includes(held.kind) ? held : null;
+  const free = Array.from({ length: MOST_CARDS }, (_, i) => i + 1).filter((slot) => slot !== pinned?.slot);
+  return kinds.map((kind) => (kind === pinned?.kind ? pinned.slot : free.shift()!));
 }

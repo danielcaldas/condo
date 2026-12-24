@@ -5,6 +5,7 @@ import { ClayRoot, HideLayer } from './clay/index.ts';
 import { Computer } from './frame/Computer.tsx';
 import { clampPlace, maxHeight } from './frame/desk.ts';
 import { FirstShop } from './frame/FirstShop.tsx';
+import { PlayerStatus } from './frame/PlayerStatus.tsx';
 import { PauseDim, TopBar } from './frame/TopBar.tsx';
 import { COMPUTER_BUTTON, useDesk } from './frame/useDesk.ts';
 import { WindowFrame } from './frame/WindowFrame.tsx';
@@ -96,6 +97,7 @@ function Desktop({ desk, viewport, dispatch }: ReturnType<typeof useDesk>) {
     <HideLayer when={inMeeting}>
       <div inert={inMeeting}>
         {choosing ? <FirstShop /> : <Computer on={on} onToggle={() => setOn(!on)} open={desk.open} />}
+        {!choosing && <PlayerStatus />}
         <div className="windows">
           {desk.open.map((id) => {
             const def = windows.find((other) => other.id === id)!;

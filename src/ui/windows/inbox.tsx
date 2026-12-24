@@ -1,45 +1,63 @@
-import { useState } from 'react';
-import type { GameState, Id } from '../../contracts/types.ts';
+import { useMemo, useState } from 'react';
+import type { GameState, Id, Task } from '../../contracts/types.ts';
 import { t } from '../../copy/index.ts';
-import { EmptyState, List, Tabs } from '../clay/index.ts';
+import { Button, EmptyState, Tabs } from '../clay/index.ts';
 import { buildingName } from '../format.ts';
 import { useGame } from '../game.tsx';
-import { TaskRow, taskRowProps } from './TaskRow.tsx';
+import { TaskBoard } from './TaskBoard.tsx';
+import { isHanded, urgency } from './taskFacts.ts';
 import type { WindowDef } from './types.ts';
 import './inbox.css';
 
-type Kind = 'bill' | 'email';
-const SHOWN = 40;
+/** All that is done at the shop, except proposals: they have their own window. */
+const KINDS = { bill: 'ui.inbox.bills', email: 'ui.inbox.emails', majorRepair: 'ui.inbox.repairs' } as const;
+type Kind = keyof typeof KINDS;
+const kinds = Object.keys(KINDS) as Kind[];
+/** Rows shown at first, and added by each click on "show more". */
+const PAGE = 30;
 
-const countOf = (state: GameState, kind: Kind) =>
-  state.tasks.reduce((sum, task) => sum + Number(task.kind === kind), 0);
+const isMail = ({ kind }: Task) => kind in KINDS;
 
 function Content() {
   const state = useGame();
-  const [kind, setKind] = useState<Kind>('bill');
-  const names = new Map<Id, string>(state.buildings.map((building) => [building.id, buildingName(building)]));
-  const mail = state.tasks.filter((task) => task.kind === kind).sort((a, b) => a.dueTick - b.dueTick);
+  const [kind, setKind] = useState<Kind | 'all'>('all');
+  const [shown, setShown] = useState(PAGE);
+  const { buildings } = state;
+  const names = useMemo(
+    () => new Map<Id, string>(buildings.map((building) => [building.id, buildingName(building)])),
+    [buildings, buildings.length],
+  );
+  const mail = state.tasks.filter(isMail);
+  const chosen = urgency(state)(kind === 'all' ? mail : mail.filter((task) => task.kind === kind));
+  // What a worker has goes below, so that the next row is always one to do. The player's own stays put.
+  const todo: Task[] = [];
+  const handed: Task[] = [];
+  for (const task of chosen) (isHanded(state, task) ? handed : todo).push(task);
+  const left = todo.length - shown;
   return (
     <Tabs
-      label={t('ui.inbox.title')} chosen={kind} onChoose={setKind}
+      label={t('ui.inbox.title')} chosen={kind} onChoose={(next) => { setKind(next); setShown(PAGE); }}
       tabs={[
-        { id: 'bill', label: t('ui.inbox.bills'), count: countOf(state, 'bill') },
-        { id: 'email', label: t('ui.inbox.emails'), count: countOf(state, 'email') },
+        { id: 'all', label: t('ui.inbox.all'), count: mail.length },
+        ...kinds.map((id) => ({ id, label: t(KINDS[id]), count: mail.filter((task) => task.kind === id).length })),
       ]}
     >
-      {mail.length === 0 && <EmptyState icon="inbox" title={t('ui.inbox.empty')}>{t('ui.inbox.emptyDetail')}</EmptyState>}
-      <List>
-        {mail.slice(0, SHOWN).map((task) => (
-          <TaskRow key={task.id} {...taskRowProps(task, state.tick, names.get(task.buildingId!))} />
-        ))}
-      </List>
-      {mail.length > SHOWN && <p className="clay-note">{t('ui.more', { count: mail.length - SHOWN })}</p>}
+      <TaskBoard
+        key={kind} state={state} todo={todo.slice(0, shown)} handed={handed} buildingName={(id) => names.get(id) ?? ''}
+        empty={<EmptyState icon="inbox" title={t('ui.inbox.empty')}>{t('ui.inbox.emptyDetail')}</EmptyState>}
+        more={left > 0 && (
+          <div className="more">
+            <span>{t('ui.more', { count: left })}</span>
+            <Button small onClick={() => setShown(shown + PAGE)}>{t('ui.inbox.more', { count: Math.min(PAGE, left) })}</Button>
+          </div>
+        )}
+      />
     </Tabs>
   );
 }
 
 export const inbox: WindowDef = {
   id: 'inbox', title: 'ui.inbox.title', icon: 'inbox', roof: 'blue',
-  width: 460, height: 620, start: { x: 0.95, y: 0 }, Content,
-  count: (state) => countOf(state, 'bill') + countOf(state, 'email'),
+  width: 620, height: 640, start: { x: 0, y: 0 }, Content,
+  count: (state: GameState) => state.tasks.reduce((sum, task) => sum + Number(isMail(task)), 0),
 };

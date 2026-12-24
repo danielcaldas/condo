@@ -1,4 +1,4 @@
-// Tasks: the commands that hand them out, and each tick of travel and work.
+// Tasks: the commands that hand them out, each tick of travel and work, and the tasks that appear.
 //
 // Within a tick each person finishes their whole tick before the next one starts: the player first,
 // then the workers in list order. A completion that removes someone else's task can therefore differ
@@ -8,6 +8,7 @@ import type { Id, Task, Worker } from '../../contracts/types.ts';
 import { isOnDuty } from '../../rules/work.ts';
 import { stopActor } from '../helpers.ts';
 import { advanceActor, startJob } from './jobs.ts';
+import { dailyTasks, emailArrivals } from './routine.ts';
 
 const OK: CommandResult = { ok: true };
 const reject = (reason: RejectReason): CommandResult => ({ ok: false, reason });
@@ -49,11 +50,19 @@ function command(ctx: Ctx, sent: Command): CommandResult | undefined {
   }
 }
 
+function travelAndWork(ctx: Ctx): void {
+  advanceActor(ctx, ctx.state.player);
+  for (const worker of ctx.state.workers) advanceActor(ctx, worker);
+}
+
+/** The commands and what people do, without anything happening by itself. */
+export const workModule: EngineModule = { id: 'core', command, tick: travelAndWork };
+
 export const coreModule: EngineModule = {
-  id: 'core',
-  command,
+  ...workModule,
   tick(ctx) {
-    advanceActor(ctx, ctx.state.player);
-    for (const worker of ctx.state.workers) advanceActor(ctx, worker);
+    travelAndWork(ctx);
+    emailArrivals(ctx);
   },
+  dayStart: dailyTasks,
 };

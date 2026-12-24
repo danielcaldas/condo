@@ -13,6 +13,7 @@
     "art": "node tools/clay/build.ts"
   },
   "dependencies": {
+    "@fontsource-variable/fredoka": "^5.3.1",
     "pixi.js": "^8.24.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

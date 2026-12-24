@@ -1,0 +1,53 @@
+/**
+ * Tests for the interface: `const game = renderUi({ start: 'busy' })`, then act as the player with
+ * `game.user` and look at the screen by role and visible name.
+ * After a click that sends a command, check `game.store.sent`, or call `game.tick()` to let the engine run it.
+ */
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { vi } from 'vitest';
+import type { GameState, Id, Tile } from '../../contracts/types.ts';
+import { type CopyKey, t } from '../../copy/index.ts';
+import { GameUi } from '../index.ts';
+import { createFakeStore, type Start } from './fakeStore.ts';
+
+export function renderUi({ start = 'early', selected = null }: { start?: Start | GameState; selected?: Id | null } = {}) {
+  const store = createFakeStore(start);
+  const user = userEvent.setup();
+  const focusOn = vi.fn<(tile: Tile) => void>();
+  const highlightLots = vi.fn<(ids: Id[]) => void>();
+  let selectFromMap: (id: Id | null) => void = () => {};
+
+  /** Keeps the selection, as the app does. */
+  function Host() {
+    const [selectedId, setSelected] = useState(selected);
+    selectFromMap = setSelected;
+    return (
+      <GameUi
+        store={store} focusOn={focusOn} highlightLots={highlightLots}
+        selectedBuildingId={selectedId} onSelectBuilding={setSelected}
+      />
+    );
+  }
+  render(<Host />);
+
+  return {
+    store,
+    user,
+    focusOn,
+    highlightLots,
+    tick: (count?: number) => act(() => store.tick(count)),
+    /** Changes the state in place and tells the interface. */
+    change: (edit: (state: GameState) => void) => act(() => store.change(edit)),
+    /** What a click on a building of the map does. */
+    clickOnMap: (id: Id) => act(() => selectFromMap(id)),
+    /** Opens a window the way a player does, and returns it. Give the title key of the window. */
+    async open(title: CopyKey): Promise<HTMLElement> {
+      const computer = screen.getByRole('button', { name: t('ui.computer') });
+      if (computer.getAttribute('aria-expanded') === 'false') await user.click(computer);
+      await user.click(screen.getByRole('button', { name: t(title) }));
+      return screen.getByRole('dialog', { name: t(title) });
+    },
+  };
+}

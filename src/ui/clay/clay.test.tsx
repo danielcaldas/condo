@@ -1,0 +1,150 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { type ReactNode, useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { Button, ClayRoot, ConfirmDialog, Hint, MoneyField, NumberField, Stars, Switch, Tabs } from './index.ts';
+import { formatNumber, parseNumber } from './number.ts';
+
+const show = (children: ReactNode) => {
+  render(<ClayRoot>{children}</ClayRoot>);
+  return userEvent.setup();
+};
+
+describe('parseNumber', () => {
+  it.each([
+    ['120,50', 120.5], ['120.5', 120.5], ['1.234,50', 1234.5], ['1.234', 1234], ['1 234,5 \u20ac', 1234.5],
+    ['12\u00a0345', 12_345], ['-3', -3], ['0,005', 0.01],
+    ['', null], ['abc', null], ['1,2,3', null], ['12,', null], ['1.23.4', null],
+  ])('reads %j as %j', (text, value) => {
+    expect(parseNumber(text, 2)).toBe(value);
+  });
+
+  it('reads back what it shows', () => {
+    expect(parseNumber(formatNumber(1_234_567.89, 2), 2)).toBe(1_234_567.89);
+  });
+});
+
+describe('MoneyField', () => {
+  function setup() {
+    const onChange = vi.fn<(cents: number) => void>();
+    function Field() {
+      const [cents, setCents] = useState(10_000);
+      return <MoneyField label="Fee" valueCents={cents} maxCents={50_000} onChange={(next) => { onChange(next); setCents(next); }} />;
+    }
+    return { user: show(<Field />), onChange, input: screen.getByRole('textbox', { name: 'Fee' }) };
+  }
+
+  it('gives cents on Enter and on leaving, and steps with the buttons', async () => {
+    const { user, onChange, input } = setup();
+    await user.clear(input);
+    await user.type(input, '120,5{Enter}');
+    expect(input).toHaveValue('120,50');
+    await user.clear(input);
+    await user.type(input, '80');
+    await user.tab();
+    await user.click(screen.getByRole('button', { name: 'Aumentar Fee' }));
+    expect(onChange.mock.calls).toEqual([[12_050], [8_000], [8_500]]);
+  });
+
+  it('explains a bad value and does not send it', async () => {
+    const { user, onChange, input } = setup();
+    await user.clear(input);
+    await user.type(input, 'lots{Enter}');
+    expect(screen.getByRole('alert')).toHaveTextContent('120,50');
+    await user.clear(input);
+    await user.type(input, '500,01{Enter}');
+    expect(screen.getByRole('alert')).toHaveTextContent('500,00');
+    expect(input).toBeInvalid();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+it('NumberField stops at its limits', async () => {
+  const onChange = vi.fn();
+  const user = show(<NumberField label="Price" value={95} step={10} max={100} onChange={onChange} />);
+  await user.click(screen.getByRole('button', { name: 'Aumentar Price' }));
+  expect(onChange.mock.calls).toEqual([[100]]);
+});
+
+it('Tabs move with the arrow keys and wrap around', async () => {
+  function Example() {
+    const [chosen, setChosen] = useState<'a' | 'b'>('a');
+    return (
+      <Tabs label="Example" tabs={[{ id: 'a', label: 'First' }, { id: 'b', label: 'Second' }]} chosen={chosen} onChoose={setChosen}>
+        {chosen}
+      </Tabs>
+    );
+  }
+  const user = show(<Example />);
+  await user.tab();
+  await user.keyboard('{ArrowLeft}');
+  expect(screen.getByRole('tab', { name: 'Second', selected: true })).toHaveFocus();
+  expect(screen.getByRole('tabpanel', { name: 'Second' })).toHaveTextContent('b');
+});
+
+it('Switch and Button do nothing while disabled', async () => {
+  const act = vi.fn();
+  const user = show(
+    <>
+      <Switch label="Off" on={false} disabled onChange={act} /><Button disabled onClick={act}>Go</Button>
+      <Switch label="Live" on={false} onChange={act} />
+    </>,
+  );
+  await user.click(screen.getByRole('switch', { name: 'Off' }));
+  await user.click(screen.getByRole('button', { name: 'Go' }));
+  expect(act).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('switch', { name: 'Live' }));
+  expect(act.mock.calls).toEqual([[true]]);
+});
+
+it('Stars say how many there are', () => {
+  show(<Stars value={2} />);
+  expect(screen.getByRole('img', { name: '2 de 3 estrelas' })).toBeVisible();
+});
+
+it('Hint shows on focus and describes what it is about', async () => {
+  const user = show(<Hint text="Why"><Button onClick={() => {}}>Go</Button></Hint>);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  await user.tab();
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Why');
+  expect(screen.getByRole('button')).toHaveAccessibleDescription('Why');
+  await user.tab();
+  expect(screen.queryByRole('tooltip')).toBeNull();
+});
+
+describe('ConfirmDialog', () => {
+  function Example({ onConfirm }: { onConfirm(): void }) {
+    const [asking, setAsking] = useState(false);
+    return (
+      <>
+        <Button onClick={() => setAsking(true)}>Ask</Button>
+        {asking && (
+          <ConfirmDialog title="Sure?" confirm="Yes" onConfirm={onConfirm} onCancel={() => setAsking(false)}>For ever.</ConfirmDialog>
+        )}
+      </>
+    );
+  }
+
+  it('starts on Cancel, keeps the focus inside, and gives it back', async () => {
+    const onConfirm = vi.fn();
+    const behind = vi.fn();
+    const user = show(<Example onConfirm={onConfirm} />);
+    document.addEventListener('keydown', behind, { once: true });
+    await user.click(screen.getByRole('button', { name: 'Ask' }));
+    expect(screen.getByRole('alertdialog', { name: 'Sure?' })).toHaveAccessibleDescription('For ever.');
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(behind.mock.lastCall![0]).toHaveProperty('defaultPrevented', true);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Ask' })).toHaveFocus();
+
+    await user.keyboard('{Enter}');
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Yes' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toHaveFocus();
+    await user.tab({ shift: true });
+    await user.keyboard('{Enter}');
+    expect(onConfirm).toHaveBeenCalledOnce();
+  });
+});

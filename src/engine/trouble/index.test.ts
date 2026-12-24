@@ -31,7 +31,7 @@ describe('the trouble module', () => {
     const first = playFourWeeks(7);
     expect([...first.seen]).toEqual(expect.arrayContaining(['taskCreated', 'utilityCut', 'relapseScheduled']));
     expect(playFourWeeks(7).state).toEqual(first.state);
-    expect(playFourWeeks(7, true).state).toEqual(first.state);
+    expect(playFourWeeks(7, true).state).toStrictEqual(first.state);
     expect(playFourWeeks(8).state.tasks).not.toEqual(first.state.tasks);
   }, 30_000);
 });

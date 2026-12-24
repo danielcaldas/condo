@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DistrictType, IssueType, Size, Task } from '../../contracts/types.ts';
+import { generateDistrict } from '../../town/generator.ts';
 import { addBuildings, collectArrivals, collectAtLeast, fakeTask, FEATURES, game, issuesOf } from './testkit.ts';
 
 /** 7 days of 300 ticks. */
@@ -75,29 +76,34 @@ describe('issue arrivals', () => {
     30_000,
   );
 
-  it.each([
-    ['S', BASIC],
-    ['M', { ...BASIC, stuckElevator: 8, elevatorCrash: 1 }],
-  ] as [Size, Partial<Record<IssueType, number>>][])(
-    'never bring a %s building an issue it has no feature for',
-    (size, weights) => {
-      const play = game();
-      // The riverside leaves the basic weights alone for buildings without a pump.
-      addBuildings(play.state, 1000, size, 'riverside');
-      expectShares(collectAtLeast(play, 20_000), weights);
-    },
-    30_000,
-  );
+  it('follow the district each building stands in', () => {
+    const play = game();
+    const [old, high] = [addBuildings(play.state, 500, 'L'), addBuildings(play.state, 500, 'L')];
+    const second = generateDistrict(play.state.seed, 1);
+    second.type = 'highRises';
+    play.state.town.districts.push(second);
+    const lot = second.lots.find(({ kind }) => kind === 'building')!;
+    for (const building of high) building.lotId = lot.id;
+
+    const arrived = collectAtLeast(play, 40_500);
+    const inBuildings = (buildings: typeof old) => {
+      const ids = new Set(buildings.map(({ id }) => id));
+      return arrived.filter((task) => ids.has(task.buildingId!));
+    };
+    const large = { ...BASIC, stuckElevator: 8, elevatorCrash: 1, alarmFault: 8, pumpFailure: 3 };
+    expectShares(inBuildings(old), { ...large, leakingPipe: 20 });
+    expectShares(inBuildings(high), { ...large, stuckElevator: 16, elevatorCrash: 2, alarmFault: 16 });
+  }, 30_000);
 
   it('leave out an open type, keeping the rate and the other weights', () => {
     const play = game();
-    const buildings = addBuildings(play.state, 1000, 'S', 'riverside');
+    // No features, so only the basic types, three times a week.
+    const buildings = addBuildings(play.state, 100, 'L', 'riverside', []);
     const open = buildings.map(({ id }) => fakeTask(play.state, { buildingId: id, issue: 'brokenGlass' }));
-    const ticks = 10 * WEEK;
-    const arrived = collectArrivals(play, ticks, open);
+    const arrived = collectArrivals(play, 70_000, open);
     const { brokenGlass: _, ...others } = BASIC;
     expectShares(arrived, others);
-    // 1,000 small buildings for 10 weeks: the open type's share is not lost.
+    // 100 buildings, 3 a week for 33 and a third weeks: the open type's share is not lost.
     expect(arrived.length).toBeGreaterThan(9_600);
     expect(arrived.length).toBeLessThan(10_400);
   }, 30_000);

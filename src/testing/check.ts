@@ -258,9 +258,10 @@ export function checkState(state: GameState): void {
       return;
     }
     const utility = issue === 'powerFailure' ? 'power' : 'water';
-    const unpaid = blocker.kind === 'bill' && blocker.utility === utility;
-    const powerCut = issue === 'waterFailure' && blocker.issue === 'powerFailure'
-      && buildings.get(task.buildingId!)?.features.includes('pump');
+    // With a pump, whatever takes the power away takes the water too.
+    const pumpDry = issue === 'waterFailure' && buildings.get(task.buildingId!)?.features.includes('pump') === true;
+    const unpaid = blocker.kind === 'bill' && (blocker.utility === utility || (pumpDry && blocker.utility === 'power'));
+    const powerCut = pumpDry && blocker.issue === 'powerFailure';
     if (!unpaid && !powerCut) report(`${id}: ${blocker.id} cannot block a ${issue}`);
 
     const seen = new Set<string>();

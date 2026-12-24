@@ -157,6 +157,10 @@ const cases: Case[] = [
   ['outage blocked by a service bill', /cannot block/, (s) => { byId(s, cut(s).blockedBy).utility = null; }],
   ['power cut blocked by the water bill', /cannot block/, (s) => { byId(s, cut(s).blockedBy).utility = 'water'; }],
   ['power failure blocking a power failure', /cannot block/, (s) => { water(s).issue = 'powerFailure'; }],
+  ['water cut by a power bill without a pump', /cannot block a waterFailure/, (s) => {
+    s.tasks.push({ ...cut(s), id: 'task-9000', issue: 'waterFailure' });
+    s.nextId = 9001;
+  }],
   // Meetings.
   ['two meetings for a building', /two meeting tasks/, (s) => {
     s.tasks.push({ ...meetingTask(s), id: 'task-9000' });
@@ -295,6 +299,15 @@ describe('checkState', () => {
       s.workers.find((w) => w.job && w.trait !== 'relentless')!.absentToday = true;
     }],
     ['a water failure that was there before the power cut', (s) => { water(s).blockedBy = null; }],
+    ['a power bill cutting the water too, with a pump', (s) => {
+      const outage = water(s);
+      const power = byId(s, outage.blockedBy);
+      const bill: Task = { ...byId(s, cut(s).blockedBy), id: 'task-9000', buildingId: outage.buildingId, assignee: null };
+      s.tasks.push(bill);
+      s.nextId = 9001;
+      power.blockedBy = bill.id;
+      outage.blockedBy = bill.id;
+    }],
     ['things due on this very tick', (s) => {
       open(s).expiresTick = s.tick;
       sent(s).answerTick = s.tick;

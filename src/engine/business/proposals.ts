@@ -15,9 +15,6 @@ import {
 } from '../helpers.ts';
 import { OK, rejected } from './result.ts';
 
-/** The range of the company percentage. */
-const AUTO_PRICE_PERCENT = { min: 1, max: 500 } as const;
-
 const LINE_KEYS = ['management', 'cleaning', 'maintenance', 'others'] as const;
 
 function priceAt(suggested: ProposalLines, percent: number): ProposalLines {
@@ -33,7 +30,7 @@ function priceAt(suggested: ProposalLines, percent: number): ProposalLines {
 const sameLines = (a: ProposalLines, b: ProposalLines) => LINE_KEYS.every((key) => a[key] === b[key]);
 
 function setAutoPrice(state: GameState, percent: number): CommandResult {
-  const { min, max } = AUTO_PRICE_PERCENT;
+  const { min, max } = PROPOSALS.autoPricePercent;
   if (!Number.isInteger(percent) || percent < min || percent > max) return rejected('invalidValue');
   for (const proposal of state.proposals) {
     // Lines still at the old percentage count as not edited by hand.
@@ -49,9 +46,13 @@ function setProposalPrice(state: GameState, proposalId: string, lines: ProposalL
   if (!proposal) return rejected('notFound');
   if (proposal.status !== 'open') return rejected('notNow');
   const valid = LINE_KEYS.every((key) => Number.isSafeInteger(lines[key]) && lines[key] >= 0);
-  if (!valid || totalOf(lines) <= 0) return rejected('invalidValue');
+  const total = totalOf(lines);
+  if (!valid || total <= 0 || !Number.isSafeInteger(total)) return rejected('invalidValue');
+  // Adding 0 turns -0 into 0, which is what survives JSON.
   const { management, cleaning, maintenance, others } = lines;
-  proposal.lines = { management, cleaning, maintenance, others };
+  proposal.lines = {
+    management: management + 0, cleaning: cleaning + 0, maintenance: maintenance + 0, others: others + 0,
+  };
   return OK;
 }
 

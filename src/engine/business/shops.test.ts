@@ -27,6 +27,35 @@ describe('chooseFirstShop', () => {
   });
 });
 
+describe('the order of the reasons', () => {
+  it('rejects a lot of the wrong kind or district as invalid even when it is taken', () => {
+    const made = newCompany();
+    const { state } = made;
+    openDistrict(state, 1);
+    const elsewhere = lotsOf(state, 'shop', 1)[0]!.id;
+    state.shops.push({ id: 'shop-other', lotId: elsewhere });
+    expectRejected(made, { type: 'chooseFirstShop', lotId: elsewhere }, 'invalidValue');
+    expectRejected(made, { type: 'chooseFirstShop', lotId: state.buildings[0]!.lotId }, 'invalidValue');
+  });
+
+  it('looks at the lot before the cash', () => {
+    const made = company();
+    const { state } = made;
+    state.cashCents = 0;
+    expectRejected(made, { type: 'buyShop', lotId: 'lot-none' }, 'notFound');
+    // The starter building stands on it.
+    expectRejected(made, { type: 'buyShop', lotId: state.buildings[0]!.lotId }, 'invalidValue');
+    expectRejected(made, { type: 'buyShop', lotId: state.shops[0]!.lotId }, 'lotTaken');
+  });
+
+  it('says the vehicles are at the top before it looks at the cash', () => {
+    const made = company();
+    made.state.vehicleLevel = 2;
+    made.state.cashCents = 0;
+    expectRejected(made, { type: 'upgradeVehicles' }, 'maxLevel');
+  });
+});
+
 describe('buyShop', () => {
   it('charges 1500, 2700 and 4860 euros for the second, third and fourth shop', () => {
     const { state, send } = company();

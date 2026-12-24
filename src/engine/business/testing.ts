@@ -4,6 +4,7 @@ import type { Command, EngineModule, GameEvent } from '../../contracts/api.ts';
 import type { GameState, Id, Lot, Proposal, ProposalLines } from '../../contracts/types.ts';
 import { generateDistrict } from '../../town/generator.ts';
 import { createEngine } from '../engine.ts';
+import { addTask, isLotFree } from '../helpers.ts';
 import { businessModule } from './index.ts';
 
 /**
@@ -61,9 +62,9 @@ export function expectRejected(
   expect(after.state).toEqual(engine.step(state, []).state);
 }
 
-/** Adds buildings on free lots of district 0 until the company manages `count`. */
-export function manage(state: GameState, count: number): void {
-  const used = new Set(state.buildings.map((building) => building.lotId));
+/** Adds buildings on free lots of district 0 until the company manages `count`, sparing `keep`. */
+export function manage(state: GameState, count: number, keep: Id[] = []): void {
+  const used = new Set([...keep, ...state.buildings.map((building) => building.lotId)]);
   for (const lot of lotsOf(state, 'building')) {
     if (state.buildings.length >= count) return;
     if (used.has(lot.id)) continue;
@@ -90,11 +91,20 @@ export const lines = (management: number, cleaning = 0, maintenance = 0, others 
   { management, cleaning, maintenance, others }
 );
 
+/** Adds an open proposal for a small building, with its office task, that outlasts any test. */
+export function openProposal(state: GameState, id: string): Proposal {
+  const proposal: Proposal = { ...sentProposal(state, 10_000, id), status: 'open', answerTick: null };
+  proposal.expiresTick = 10_000_000;
+  state.proposals.push(proposal);
+  addTask({ state, emit: () => {} }, {
+    kind: 'proposal', proposalId: id, baseSeconds: 10, dueTick: proposal.expiresTick,
+  });
+  return proposal;
+}
+
 /** A sent proposal for a small building, answered in the next tick. Its suggested total is 10,000. */
 export function sentProposal(state: GameState, total: number, id = 'proposal-test'): Proposal {
-  const lot = lotsOf(state, 'building').find(
-    (candidate) => !state.buildings.some((building) => building.lotId === candidate.id),
-  )!;
+  const lot = lotsOf(state, 'building').find((candidate) => isLotFree(state, candidate.id))!;
   return {
     id, clientNameIndex: 0, lotId: lot.id, size: 'S', features: [], status: 'sent',
     expiresTick: state.tick + 1200, suggested: lines(4000, 3000, 2000, 1000), lines: lines(total),

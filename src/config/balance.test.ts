@@ -126,6 +126,7 @@ describe('balance: contracts and money (spec 9)', () => {
     expect(b.PROPOSALS).toEqual({
       baseIntervalDays: 5, rateReputationOffset: 0.5, rateReputationDivisor: 100, maxOpen: 3,
       unlockAtBuildings: { S: 0, M: 3, L: 6 }, answerDelayDays: 1, defaultAutoPricePercent: 100,
+      autoPricePercent: { min: 1, max: 500 },
     });
   });
 

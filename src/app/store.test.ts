@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GameEvent } from '../contracts/api.ts';
 import type { GameState } from '../contracts/types.ts';
 import { coreModule } from '../engine/core/index.ts';
+import { lotById } from '../engine/helpers.ts';
+import { makeTask } from '../testing/make.ts';
 import { makeMeeting, makeSample } from '../testing/samples.ts';
 import { createGameStore, newCompany } from './store.ts';
 
@@ -263,5 +265,97 @@ describe('with React', () => {
 describe('a new company', () => {
   it('has the seed it was given, and still has to choose a shop', () => {
     expect(newCompany(41)).toMatchObject({ seed: 41, tick: 0, phase: 'choosingShop' });
+  });
+});
+
+describe('going faster', () => {
+  /** Nothing to do, on a Wednesday morning. */
+  function idle(change: (state: GameState) => void = () => {}): GameState {
+    const state = makeSample('early');
+    Object.assign(state, { tasks: [], workers: [], tick: 2 * 300 + 10 });
+    Object.assign(state.player, { job: null, movement: null });
+    change(state);
+    return state;
+  }
+  function hurried(state: GameState) {
+    const store = createGameStore(state);
+    store.setFast(true);
+    expect(store.isFast()).toBe(true);
+    return store;
+  }
+
+  it('is off until asked for, and can be ended', () => {
+    const store = createGameStore(idle());
+    const listener = vi.fn();
+    store.subscribe(listener);
+    expect(store.isFast()).toBe(false);
+    store.setFast(true);
+    expect(store.isFast()).toBe(true);
+    store.setFast(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+    store.setFast(false);
+    expect(store.isFast()).toBe(false);
+    expect(listener).toHaveBeenCalledTimes(2);
+    // The game itself is the same, so there is nothing to save.
+    expect(store.getVersion()).toBe(0);
+  });
+
+  it('is refused while something waits for the player', () => {
+    for (const change of [
+      (state: GameState) => { state.tasks = [makeTask({ kind: 'bill', dueTick: 9_999 })]; },
+      (state: GameState) => { state.paused = true; },
+    ]) {
+      const store = createGameStore(idle(change));
+      store.setFast(true);
+      expect(store.isFast()).toBe(false);
+    }
+  });
+
+  it('ends with the very tick that brings work, before anybody is told of it', () => {
+    const store = hurried(idle());
+    const heard: boolean[] = [];
+    store.onEvents((events) => { if (types(events).includes('taskCreated')) heard.push(store.isFast()); });
+    let before = 0;
+    while (store.isFast() && before < 5_000) {
+      expect(store.getState().tasks.filter(({ assignee }) => !assignee)).toEqual([]);
+      store.tick();
+      before += 1;
+    }
+    expect(before).toBeGreaterThan(1);
+    expect(store.getState().tasks.some(({ assignee }) => !assignee)).toBe(true);
+    expect(heard).toEqual([false]);
+  });
+
+  it('ends with any command, at once', () => {
+    const store = hurried(idle());
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.send({ type: 'setAutoPrice', percent: 100 });
+    expect(store.isFast()).toBe(false);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends when the player arrives, and when the work is done', () => {
+    const state = idle();
+    const [building] = state.buildings;
+    state.player.pos = { ...lotById(state, state.shops[0]!.lotId).access };
+    state.tasks = [makeTask({ kind: 'inspection', buildingId: building!.id, dueTick: 9_999 })];
+    const store = createGameStore(state);
+    store.send({ type: 'startTask', taskId: 'task-1' });
+    store.tick();
+    const phases: (string | undefined)[] = [];
+    for (const phase of ['travel', 'work']) {
+      expect(state.player.job!.phase).toBe(phase);
+      store.setFast(true);
+      for (let i = 0; i < 1_000 && store.isFast(); i += 1) store.tick();
+      phases.push(state.player.job?.phase);
+    }
+    expect(phases).toEqual(['work', undefined]);
+  });
+
+  it('does not outlive its company', () => {
+    const store = hurried(idle());
+    store.replace(newCompany(7));
+    expect(store.isFast()).toBe(false);
   });
 });

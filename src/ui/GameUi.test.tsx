@@ -6,6 +6,7 @@ import { buildingNames } from '../copy/names.ts';
 import { ConfirmDialog } from './clay/index.ts';
 import { windows } from './windows/index.ts';
 import { createBaseState } from '../engine/helpers.ts';
+import { makeTask, makeWorker } from '../testing/make.ts';
 import { makeMeeting } from '../testing/samples.ts';
 import { GameUi } from './index.ts';
 import { createFakeStore } from './testing/fakeStore.ts';
@@ -86,6 +87,87 @@ describe('pause', () => {
     const game = renderUi({ start: 'new' });
     await game.user.click(button('Pausa'));
     expect(game.store.sent).toEqual([]);
+  });
+});
+
+describe('going faster', () => {
+  /** Nothing to do. */
+  const idle = () => {
+    const game = renderUi();
+    game.change((state) => {
+      Object.assign(state, { tasks: [], workers: [] });
+      Object.assign(state.player, { job: null, movement: null });
+    });
+    return game;
+  };
+  const faster = () => button(t('ui.fast'));
+
+  it('is one click, shows that it is on, and is ended by another', async () => {
+    const game = idle();
+    expect(faster()).toHaveAttribute('aria-pressed', 'false');
+    expect(faster()).toHaveAccessibleDescription(t('ui.fast.ready', { times: 5 }));
+    await game.user.click(faster());
+    expect(game.store.isFast()).toBe(true);
+    expect(faster()).toHaveAttribute('aria-pressed', 'true');
+    expect(faster()).toHaveAccessibleDescription(t('ui.fast.on'));
+    expect(screen.getByRole('status')).toHaveTextContent(t('ui.fast.on'));
+    await game.user.click(faster());
+    expect(game.store.isFast()).toBe(false);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    // It is no command of the game.
+    expect(game.store.sent).toEqual([]);
+  });
+
+  it('has a key, written on it', async () => {
+    const game = idle();
+    expect(faster()).toHaveTextContent(/A$/);
+    expect(faster()).toHaveAttribute('aria-keyshortcuts', 'A');
+    await game.user.keyboard('a');
+    expect(game.store.isFast()).toBe(true);
+    await game.user.keyboard('A');
+    expect(game.store.isFast()).toBe(false);
+    // Held down it is one press.
+    await game.user.keyboard('{a>4/}');
+    expect(game.store.isFast()).toBe(true);
+  });
+
+  it('leaves the key to text fields, dialogs and the browser', async () => {
+    const game = idle();
+    await game.user.keyboard('{Control>}a{/Control}{Meta>}a{/Meta}{Alt>}a{/Alt}');
+    expect(game.store.isFast()).toBe(false);
+    const { unmount } = render(<input aria-label="field" />);
+    await game.user.type(screen.getByRole('textbox', { name: 'field' }), 'a');
+    expect(game.store.isFast()).toBe(false);
+    unmount();
+    render(<div aria-modal="true" role="dialog"><button type="button">inside</button></div>);
+    await game.user.keyboard('a');
+    expect(game.store.isFast()).toBe(false);
+  });
+
+  it('says in words why it cannot be used, and stays in reach', async () => {
+    const game = idle();
+    game.change((state) => { state.tasks = [makeTask({ kind: 'bill', buildingId: state.buildings[0]!.id })]; });
+    expect(faster()).toHaveAttribute('aria-disabled', 'true');
+    expect(faster()).toHaveAccessibleDescription(t('ui.fast.work'));
+    expect(within(faster()).getByText(t('ui.fast.work'))).toBeVisible();
+    await game.user.click(faster());
+    await game.user.keyboard('a');
+    expect(game.store.isFast()).toBe(false);
+    faster().focus();
+    expect(faster()).toHaveFocus();
+    game.change((state) => {
+      Object.assign(state, { tasks: [], workers: [makeWorker()], tick: 6 * 300, cashCents: -100_000 });
+    });
+    expect(faster()).toHaveAccessibleDescription(t('ui.fast.wages'));
+  });
+
+  it('gives its place to the sign of the pause, and says that the clock is stopped before the first shop', () => {
+    const game = idle();
+    game.change((state) => { state.paused = true; });
+    expect(screen.queryByRole('button', { name: t('ui.fast') })).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('Em pausa');
+    game.change((state) => Object.assign(state, { paused: false, phase: 'choosingShop' }));
+    expect(faster()).toHaveAccessibleDescription(t('ui.fast.stopped'));
   });
 });
 

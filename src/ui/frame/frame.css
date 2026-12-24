@@ -1,8 +1,17 @@
 /* Top bar: separate lumps of clay, so that the town shows between them */
 .top-bar { position: absolute; z-index: 3; inset: 14px 18px auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 14px; }
 .top-bar > div:first-child { display: flex; gap: 12px; }
-.top-bar .pause { display: flex; gap: 12px; justify-self: end; pointer-events: auto; }
-.top-bar .pause .clay-button { min-width: 150px; min-height: 54px; font-size: 19px; border-radius: var(--round-l); }
+.top-bar :is(.pace, .pause) { display: flex; justify-self: end; pointer-events: auto; }
+.top-bar .pace { gap: 12px; }
+.top-bar .pause-sign { margin-right: 12px; }
+.top-bar .pace .clay-button { min-width: 150px; min-height: 54px; font-size: 19px; border-radius: var(--round-l); }
+/* The same width whatever it says, so that nothing moves */
+.top-bar .pace > .clay-button { width: 206px; padding-inline: 14px 12px; }
+.fast-words { display: grid; flex: 1; text-align: left; line-height: 1.1; }
+.fast-words small { font-size: 13px; font-weight: 500; }
+.clay-button kbd { padding: 1px 7px 2px; border-radius: 7px; font: inherit; font-size: 14px; color: var(--ink); background: var(--cream-light); box-shadow: var(--light), 0 1px 2px rgb(60 32 18 / .4); }
+.clay-button[aria-disabled=true] kbd { opacity: .55; }
+.fast-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .plaque {
   position: relative; display: flex; align-items: center; gap: 12px; height: 62px; padding: 6px 20px 8px 12px;
   border-radius: var(--round-l); background: var(--grain) var(--cream); box-shadow: var(--raised); pointer-events: auto;

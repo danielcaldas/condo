@@ -35,6 +35,35 @@ describe('the clock of the map', () => {
     }
   });
 
+  it('moves evenly when the game goes five times as fast, and settles again after it', () => {
+    for (const fps of [60, 30, 12]) {
+      const clock = createClock();
+      const shown: number[] = [];
+      let tick = 100;
+      clock.read(tick, 0);
+      // Never more than 5 ticks in a frame: see the loop.
+      for (let i = 1; i <= fps * 4; i += 1) {
+        tick = 100 + Math.floor((i * 50) / fps + 1e-9);
+        const read = clock.read(tick, 1 / fps);
+        expect(read.jumped).toBe(false);
+        shown.push(read.shown);
+      }
+      for (const step of steps(shown.slice(fps * 2))) {
+        expect(step).toBeGreaterThan((50 / fps) * 0.7);
+        expect(step).toBeLessThan((50 / fps) * 1.3);
+      }
+      // Two tenths of a second, then half a second at the normal speed to be back on time.
+      expect(tick - shown.at(-1)!).toBeLessThan(11);
+      let { shown: last } = clock.read(tick, 0);
+      for (let i = 1; i <= fps; i += 1) {
+        const read = clock.read(tick + Math.floor((i * 10) / fps + 1e-9), 1 / fps);
+        expect(read.shown - last).toBeLessThanOrEqual((50 / fps) * 1.3);
+        last = read.shown;
+      }
+      expect(tick + 10 - last).toBeLessThan(3);
+    }
+  });
+
   it('never goes back, whatever the frames and ticks do', () => {
     const clock = createClock();
     let tick = 50;

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { GameState, Task } from '../contracts/types.ts';
 import { t } from '../copy/index.ts';
 import { buildingNames, theBuilding } from '../copy/names.ts';
+import { whyNotFast } from '../engine/forward.ts';
 import { adviceFor, type Advice } from './TutorialAdvice.ts';
 import { type Lesson, LESSONS } from './TutorialMemory.ts';
 import { createGameStore, newCompany } from './store.ts';
@@ -126,6 +127,13 @@ describe('the lessons, in order', () => {
 });
 
 describe('a game that goes another way', () => {
+  it('says once, in the first quiet moment, how to make it shorter', () => {
+    nothingToDo();
+    const about = LESSONS.filter((lesson) => lesson !== 'shop' && text(at(lesson)).includes(`«${t('ui.fast')}»`));
+    expect(about).toEqual(['cleaning']);
+    expect(whyNotFast(state)).toBeNull();
+  });
+
   it('teaches what there is now instead of waiting for the next lesson', () => {
     nothingToDo();
     const issue = add({ kind: 'issue', issue: 'stuckDoor' });

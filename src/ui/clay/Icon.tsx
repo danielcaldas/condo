@@ -57,6 +57,10 @@ const drawings = {
   starEmpty: [<path fill="#d9c19a" d="M24 10q1.5 0 2.300 2l3 6.5 7.5 1q3.5 1 1 3.5L32.5 28l1.3 7.5q0 3.5-3 2L24 34l-6.800 3.5q-3 1.5-3-2L15.5 28l-5.300-5q-2.5-2.5 1-3.5l7.5-1 3-6.5q.8-2 2.300-2z" />],
   pause: [<rect fill="currentColor" x="9" y="7" width="11" height="34" rx="5" />, <rect fill="currentColor" x="28" y="7" width="11" height="34" rx="5" />],
   play: [<path fill="currentColor" d="M12 11q0-7 6-4l21 13q5 4 0 8L18 41q-6 3-6-4z" />],
+  fast: [
+    <path fill="currentColor" d="M4 13q0-7 6-3l13 10q5 4 0 8L10 38q-6 4-6-3z" />,
+    <path fill="currentColor" d="M24 13q0-7 6-3l13 10q5 4 0 8L30 38q-6 4-6-3z" />,
+  ],
   close: [<path stroke="currentColor" strokeWidth="8" strokeLinecap="round" d="M12 12l24 24M36 12L12 36" />],
   pin: [<path fill={C.teal} d="M24 46Q7 28 7 18a17 16 0 0 1 34 0q0 10-17 28z" />, <circle fill={C.cream} cx="24" cy="18" r="7" />],
   tools: [

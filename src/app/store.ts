@@ -15,6 +15,7 @@ import type { GameStore } from '../contracts/view.ts';
 import { businessModule } from '../engine/business/index.ts';
 import { coreModule } from '../engine/core/index.ts';
 import { createEngine } from '../engine/engine.ts';
+import { endsHurry, isTravelling, whyNotFast } from '../engine/forward.ts';
 import { troubleModule } from '../engine/trouble/index.ts';
 
 const createGameEngine = () => createEngine([coreModule, troubleModule, businessModule]);
@@ -42,6 +43,7 @@ export function createGameStore(first: GameState): AppStore {
   let version = 0;
   let waiting: Command[] = [];
   let busy = false;
+  let fast = false;
   let crash: { error: unknown } | null = null;
 
   function tell<T extends unknown[]>(all: ReadonlySet<(...args: T) => void>, ...args: T): void {
@@ -59,12 +61,21 @@ export function createGameStore(first: GameState): AppStore {
     tell(listeners);
   }
 
+  function setFast(on: boolean): void {
+    const next = on && !whyNotFast(state);
+    if (next === fast) return;
+    fast = next;
+    // No new version: the game itself is the same.
+    tell(listeners);
+  }
+
   function tick(): void {
     // Busy: a listener asked for it. Steps never run inside one another.
     if (busy || crash) return;
     busy = true;
     try {
       const before = state.tick;
+      const wasTravelling = isTravelling(state);
       const commands = waiting;
       waiting = [];
       let events: GameEvent[];
@@ -75,6 +86,7 @@ export function createGameStore(first: GameState): AppStore {
         crash = { error };
         return changed();
       }
+      if (endsHurry(events, state, wasTravelling)) fast = false;
       if (commands.length > 0 || state.tick !== before) changed();
       if (events.length > 0) tell(eventListeners, events);
     } finally {
@@ -98,7 +110,10 @@ export function createGameStore(first: GameState): AppStore {
       eventListeners.add(listener);
       return () => void eventListeners.delete(listener);
     },
+    isFast: () => fast,
+    setFast,
     send(command) {
+      setFast(false);
       waiting.push(command);
       // With the clock running the next step is less than 100 ms away, and an extra one would be game time
       // for free. Otherwise it runs at once, but after whoever is sending has finished.
@@ -109,6 +124,7 @@ export function createGameStore(first: GameState): AppStore {
     replace(next) {
       state = next;
       waiting = [];
+      fast = false;
       changed();
     },
   };

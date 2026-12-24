@@ -8,6 +8,7 @@ import {
 import type { GameState, Id, Tile } from '../contracts/types.ts';
 import type { CreateTownView } from '../contracts/view.ts';
 import { t } from '../copy/index.ts';
+import { FAST_TIMES } from '../engine/forward.ts';
 import { Button, ClayRoot } from '../ui/clay/index.ts';
 import { GameUi } from '../ui/index.ts';
 import { type Autosave, type SaveTrouble, startAutosave } from './autosave.ts';
@@ -129,6 +130,7 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
         warmRoads(store.getState());
         map.render(store.getState());
       },
+      times: () => (store.isFast() ? FAST_TIMES : 1),
     });
   }, [store, map]);
 

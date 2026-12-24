@@ -44,7 +44,7 @@ const listed = new Intl.ListFormat('pt-PT');
 /** Names of controls, so that the guide always says what is written on them. */
 const controls = (): CopyParams => ({
   computer: t('ui.computer'), inbox: t('ui.inbox.title'), buildings: t('ui.buildings.title'), proposals: t('ui.proposals.title'),
-  jobs: t('ui.jobs.title'), start: t('ui.start'), prepare: t('ui.proposals.prepare'), pause: t('ui.pause'), resume: t('ui.resume'),
+  jobs: t('ui.jobs.title'), start: t('ui.start'), prepare: t('ui.proposals.prepare'), pause: t('ui.pause'), fast: t('ui.fast'), resume: t('ui.resume'),
   save: t('ui.proposals.save'), limit: ANGER.meetingAt, days: TASKS.email.dueDays,
   weekdays: listed.format(TASKS.cleaning.weekdays.map(weekdayName)),
 });

@@ -5,6 +5,7 @@ import type { GameStore } from '../../contracts/view.ts';
 import { businessModule } from '../../engine/business/index.ts';
 import { coreModule } from '../../engine/core/index.ts';
 import { createEngine } from '../../engine/engine.ts';
+import { whyNotFast } from '../../engine/forward.ts';
 import { troubleModule } from '../../engine/trouble/index.ts';
 import { makeSample, type SampleName } from '../../testing/samples.ts';
 
@@ -32,6 +33,7 @@ export function createFakeStore(start: Start | GameState = 'early'): FakeStore {
   const sent: Command[] = [];
   let waiting: Command[] = [];
   let version = 0;
+  let fast = false;
   let state = stateOf(start);
 
   function stateOf(from: Start | GameState): GameState {
@@ -39,9 +41,14 @@ export function createFakeStore(start: Start | GameState = 'early'): FakeStore {
     return from === 'new' ? engine.create(SEED) : makeSample(from);
   }
 
+  function tellAll(): void {
+    for (const listener of listeners) listener();
+  }
+
   function changed(): void {
     version += 1;
-    for (const listener of listeners) listener();
+    if (whyNotFast(state)) fast = false;
+    tellAll();
   }
 
   return {
@@ -57,8 +64,14 @@ export function createFakeStore(start: Start | GameState = 'early'): FakeStore {
       return () => void eventListeners.delete(listener);
     },
     send(command) {
+      fast = false;
       sent.push(command);
       waiting.push(command);
+    },
+    isFast: () => fast,
+    setFast(on) {
+      fast = on && !whyNotFast(state);
+      tellAll();
     },
     tick(count = 1) {
       const all: GameEvent[] = [];

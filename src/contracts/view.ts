@@ -9,6 +9,10 @@ export interface GameStore {
   subscribe(listener: () => void): () => void;
   onEvents(listener: (events: GameEvent[]) => void): () => void;
   send(command: Command): void;
+  /** Whether an idle moment is going by faster. It ends by itself as soon as something needs the player. */
+  isFast(): boolean;
+  /** Does nothing while something needs the player: see `whyNotFast` in src/engine/forward.ts. */
+  setFast(on: boolean): void;
 }
 
 /** Part of the map, in CSS pixels from its top left corner. */

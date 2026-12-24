@@ -5,12 +5,14 @@ import { fakeFrames, setHidden } from './testing.ts';
 let frames: ReturnType<typeof fakeFrames>;
 let calls: string[];
 let stop: () => void;
+let times: number;
 const ticks = () => calls.filter((call) => call === 'tick').length;
 
 beforeEach(() => {
   frames = fakeFrames();
   calls = [];
-  stop = startLoop({ tick: () => calls.push('tick'), draw: () => calls.push('draw') });
+  times = 1;
+  stop = startLoop({ tick: () => calls.push('tick'), draw: () => calls.push('draw'), times: () => times });
   // The first frame only sets the time.
   frames.frame(16);
   calls = [];
@@ -19,6 +21,46 @@ afterEach(() => {
   stop();
   setHidden(false);
   vi.unstubAllGlobals();
+});
+
+describe('the loop, faster', () => {
+  const start = (tick: () => void) => {
+    stop();
+    stop = startLoop({ tick, draw: () => calls.push('draw'), times: () => times });
+    frames.frame(16);
+    calls = [];
+  };
+
+  it('makes more of the same ticks', () => {
+    times = 5;
+    for (let i = 0; i < 600; i += 1) frames.frame(1000 / 60);
+    expect(ticks()).toBeGreaterThanOrEqual(499);
+    expect(ticks()).toBeLessThanOrEqual(500);
+  });
+
+  it('makes no more of them in one frame than a slow frame at the normal speed', () => {
+    times = 5;
+    frames.frame(400);
+    expect(ticks()).toBe(5);
+    // What it could not do is not owed.
+    times = 1;
+    frames.frame(90);
+    expect(ticks()).toBe(5);
+  });
+
+  it('stops in the middle of a frame when the hurry ends there, and owes nothing', () => {
+    start(() => {
+      calls.push('tick');
+      if (ticks() === 2) times = 1;
+    });
+    times = 5;
+    frames.frame(100);
+    expect(calls).toEqual(['tick', 'tick', 'draw']);
+    frames.frame(90);
+    expect(ticks()).toBe(2);
+    frames.frame(10);
+    expect(ticks()).toBe(3);
+  });
 });
 
 describe('the loop', () => {
@@ -61,7 +103,7 @@ describe('the loop', () => {
   it('does not start in a hidden tab, until it is shown', () => {
     stop();
     setHidden(true);
-    stop = startLoop({ tick: () => calls.push('tick'), draw: () => calls.push('draw') });
+    stop = startLoop({ tick: () => calls.push('tick'), draw: () => calls.push('draw'), times: () => 1 });
     expect(frames.waiting()).toBe(0);
     setHidden(false);
     frames.frame(16);
@@ -75,6 +117,7 @@ describe('the loop', () => {
     stop = startLoop({
       tick: () => calls.push('tick'),
       draw() { if (fail) throw new Error('once'); },
+      times: () => 1,
     });
     expect(() => frames.frame(16)).toThrow('once');
     fail = false;

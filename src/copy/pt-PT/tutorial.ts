@@ -56,7 +56,7 @@ export const tutorial = {
   'tutorial.todo.many': 'Já são {count} assuntos por tratar. Começa por este, que tem o prazo mais curto: {what}.',
   'tutorial.team': 'Disso já a tua equipa está a tratar. É para isso que lhe pagas.',
   'tutorial.wait.bill': 'Não há contas por pagar. Chegam à {day}, sem falta. Há coisas em que se pode confiar.',
-  'tutorial.wait.cleaning': 'Tudo tratado, por agora. A seguir vêm as limpezas, sempre nestes dias: {weekdays}. Goza o sossego.',
+  'tutorial.wait.cleaning': 'Tudo tratado, por agora. A seguir vêm as limpezas, sempre nestes dias: {weekdays}. Goza o sossego. Se te custar esperar, carrega em «{fast}», em cima à direita.',
   'tutorial.wait.issue': 'Ainda não há avarias. Vai haver: é um prédio. Quando acontecer, eu aviso.',
   'tutorial.wait.proposal': 'Um prédio só não enche a casa. De vez em quando alguém pede uma proposta. Quando acontecer, eu aviso.',
   'tutorial.homeless': 'Ficaste sem prédios, e sem prédios não há quotas. Agora só uma proposta aceite te salva. Quando pedirem uma, não demores.',

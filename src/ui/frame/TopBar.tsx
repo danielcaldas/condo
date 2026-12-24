@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react';
 import { TIME } from '../../config/balance.ts';
 import { formatMoney, t } from '../../copy/index.ts';
+import { FAST_TIMES, whyNotFast } from '../../engine/forward.ts';
 import { dayOf, isWeekend, weekdayOf } from '../../rules/time.ts';
 import { Button, Icon, Money, ProgressBar } from '../clay/index.ts';
 import { weekdayLetter, weekdayName } from '../format.ts';
@@ -8,6 +9,8 @@ import { useGameAccess, useGameValue } from '../game.tsx';
 
 /** The day bar moves once a real second. */
 const DAY_STEPS = TIME.secondsPerDay;
+/** The first letter of the button. */
+const FAST_KEY = 'a';
 
 function Cash() {
   const cents = useGameValue((state) => state.cashCents);
@@ -88,9 +91,43 @@ function PauseButton() {
   );
 }
 
+/** Always says in words how things are: how fast it goes, or what the player has to see to first. */
+function FastButton() {
+  const { store, subscribe } = useGameAccess();
+  const fast = useSyncExternalStore(subscribe, store.isFast);
+  const why = useGameValue(whyNotFast);
+  const toggle = () => store.setFast(!store.isFast());
+
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key.toLowerCase() !== FAST_KEY || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.target instanceof HTMLInputElement || document.querySelector('[aria-modal=true]')) return;
+    toggle();
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onKey(event);
+    document.addEventListener('keydown', listener);
+    return () => document.removeEventListener('keydown', listener);
+  }, []);
+
+  return (
+    <Button
+      icon="fast" tone={fast ? 'primary' : 'normal'} pressed={fast} disabled={why !== null}
+      label={t('ui.fast')} describedBy="fast-detail" shortcut={FAST_KEY.toUpperCase()} onClick={toggle}
+    >
+      <span className="fast-words">
+        {t('ui.fast')}
+        <small id="fast-detail">{why ? t(`ui.fast.${why}`) : t(fast ? 'ui.fast.on' : 'ui.fast.ready', { times: FAST_TIMES })}</small>
+      </span>
+      <kbd>{FAST_KEY.toUpperCase()}</kbd>
+    </Button>
+  );
+}
+
 /** Next to the button that ends the pause, where no window starts. */
 function PauseSign() {
+  const { store, subscribe } = useGameAccess();
   const paused = useGameValue((state) => state.paused);
+  const fast = useSyncExternalStore(subscribe, store.isFast);
   return (
     <div role="status" className="pause-status">
       {paused && (
@@ -99,16 +136,22 @@ function PauseSign() {
           <span>{t('ui.pausedDetail')}</span>
         </div>
       )}
+      {fast && <span className="fast-said">{t('ui.fast.on')}</span>}
     </div>
   );
 }
 
 export function TopBar() {
+  const paused = useGameValue((state) => state.paused);
   return (
     <header className="top-bar">
       <div><Cash /><Reputation /></div>
       <Calendar />
-      <div className="pause"><PauseSign /><PauseButton /></div>
+      <div className="pace">
+        {/* While paused the sign needs its place, and says why nothing goes any faster. */}
+        {!paused && <FastButton />}
+        <div className="pause"><PauseSign /><PauseButton /></div>
+      </div>
     </header>
   );
 }

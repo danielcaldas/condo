@@ -169,6 +169,18 @@ describe('going faster', () => {
     game.change((state) => Object.assign(state, { paused: false, phase: 'choosingShop' }));
     expect(faster()).toHaveAccessibleDescription(t('ui.fast.stopped'));
   });
+
+  it('still has one key after a pause, and none during it', async () => {
+    const game = idle();
+    game.change((state) => { state.paused = true; });
+    const setFast = vi.spyOn(game.store, 'setFast');
+    await game.user.keyboard('a');
+    expect(setFast).not.toHaveBeenCalled();
+    game.change((state) => { state.paused = false; });
+    await game.user.keyboard('a');
+    expect(setFast).toHaveBeenCalledTimes(1);
+    expect(game.store.isFast()).toBe(true);
+  });
 });
 
 describe('windows', () => {

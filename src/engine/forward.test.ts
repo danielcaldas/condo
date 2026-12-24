@@ -70,7 +70,7 @@ describe('going faster is not possible', () => {
 });
 
 describe('what ends it', () => {
-  const ends = (events: GameEvent[], state = idle(), wasTravelling = false) => endsHurry(events, state, wasTravelling);
+  const ends = (events: GameEvent[], state = idle()) => endsHurry(events, state);
 
   it('is not a quiet tick, a new day or the work of others', () => {
     expect(ends([])).toBe(false);
@@ -96,13 +96,12 @@ describe('what ends it', () => {
     expect(ends([{ type: 'taskCompleted', taskId: 'x', kind: 'bill', buildingId: null, actorId: 'player' }])).toBe(true);
   });
 
-  it('is the arrival of the player, not the trip', () => {
+  it('is not the trip of the player, nor the work that starts by itself after it', () => {
     const state = idle();
-    state.player.job = job('travel');
-    expect(ends([], state, true)).toBe(false);
-    state.player.job = job('work');
-    expect(ends([], state, true)).toBe(true);
-    expect(ends([], state, false)).toBe(false);
+    for (const phase of ['travel', 'work'] as const) {
+      state.player.job = job(phase);
+      expect(ends([], state)).toBe(false);
+    }
   });
 
   it.each<GameEvent>([

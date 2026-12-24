@@ -134,6 +134,13 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
     });
   }, [store, map]);
 
+  // Whoever comes back to the tab should not find the game in a hurry.
+  useEffect(() => {
+    const slowDown = () => { if (document.hidden) store.setFast(false); };
+    document.addEventListener('visibilitychange', slowDown);
+    return () => document.removeEventListener('visibilitychange', slowDown);
+  }, [store]);
+
   // Another company, after a sale or a game over, is in another town and uses the same ids again.
   useEffect(() => {
     let { town } = store.getState();

@@ -15,7 +15,8 @@
 .proposals-window .proposals-lines .clay-field-box { background: var(--cream); }
 .proposals-window .proposals-total { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .proposals-window .proposals-total strong { font-size: 20px; }
-.proposals-window .proposals-total > span:nth-of-type(2) { margin-left: auto; font-size: 15px; color: var(--ink-soft); }
+.proposals-window .proposals-total > div { flex: 1; display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; }
+.proposals-window .proposals-total > div > span:last-child { grid-column: 1 / -1; font-size: 15px; color: var(--ink-soft); }
 .proposals-window .proposals-chance { min-height: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-weight: 550; font-size: 15px; }
 .proposals-window .proposals-chance > .clay-progress { flex: 1; }
 .proposals-window .proposals-draft, .proposals-window .proposals-task { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }

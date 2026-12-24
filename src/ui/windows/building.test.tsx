@@ -82,6 +82,17 @@ it('starts afresh with another building, even with the pointer on the list', asy
   expect(window).not.toHaveTextContent('Responder a email');
 });
 
+it('starts at the top with another building, where what cannot wait is', () => {
+  const { state, building, show } = setUp();
+  const { window, clickOnMap, tick } = show();
+  const body = window.querySelector('.window-body')!;
+  body.scrollTop = 300;
+  tick();
+  expect(body.scrollTop).toBe(300);
+  clickOnMap(state.buildings.find(({ id }) => id !== building.id)!.id);
+  expect(body.scrollTop).toBe(0);
+});
+
 it('puts what workers have below what still needs somebody, with whatever waits for it', () => {
   const { task, show, worker, assign, start } = setUp();
   const mid = { place: 'mid' } as const;

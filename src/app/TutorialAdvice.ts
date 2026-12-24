@@ -5,8 +5,9 @@
 import { ANGER, ISSUES, SEVERITIES, TASKS } from '../config/balance.ts';
 import type { GameState, Id, Task } from '../contracts/types.ts';
 import { type CopyKey, type CopyParams, t } from '../copy/index.ts';
+import { inBuilding, theBuilding } from '../copy/names.ts';
 import { totalOf } from '../rules/money.ts';
-import { buildingName, taskName, weekdayName } from '../ui/format.ts';
+import { buildingName, midSentence, taskName, weekdayName } from '../ui/format.ts';
 import type { Mood } from '../ui/pictures/index.ts';
 import { type Learnt, type Lesson, LESSONS } from './TutorialMemory.ts';
 
@@ -72,7 +73,9 @@ const rowOf = ({ id }: Task): Spot => ({ css: `[data-task="${id}"] .primary` });
 
 function paramsOf(state: GameState, task: Task): CopyParams {
   const building = state.buildings.find(({ id }) => id === task.buildingId);
-  return { ...controls(), task: taskName(task), building: building ? buildingName(building) : '' };
+  const name = building ? buildingName(building) : '';
+  const what = taskName(task);
+  return { ...controls(), task: what, what: midSentence(what), building: name, the: theBuilding(name), in: inBuilding(name) };
 }
 
 /** A task done at the building: the way there is a click on it on the map, or on its name in the computer. */

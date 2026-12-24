@@ -86,9 +86,9 @@ describe('trouble', () => {
     task('issue', 35, { place: 'near', issue: 'powerFailure', dueTick: TODAY + 100, blockedBy: bill.id });
     const game = renderUi({ start: state });
     const list = await game.open('ui.buildings.title');
-    expect(rowsOf(list)[0]).toHaveTextContent(/Falha de luz(?!,)/);
+    expect(rowsOf(list)[0]).toHaveTextContent(/Falta de luz(?!,)/);
     game.change(() => { assign(worker(0), bill); });
-    expect(rowsOf(list)[0]).toHaveTextContent(t('ui.buildings.handled', { issue: 'Falha de luz' }));
+    expect(rowsOf(list)[0]).toHaveTextContent(t('ui.buildings.handled', { issue: 'Falta de luz' }));
   });
 
   it('does not move the rows while the pointer is on them', async () => {

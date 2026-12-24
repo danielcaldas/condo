@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { GameState, Task } from '../contracts/types.ts';
 import { t } from '../copy/index.ts';
-import { tutorial } from '../copy/pt-PT/tutorial.ts';
+import { buildingNames, theBuilding } from '../copy/names.ts';
 import { adviceFor, type Advice } from './TutorialAdvice.ts';
 import { type Lesson, LESSONS } from './TutorialMemory.ts';
 import { createGameStore, newCompany } from './store.ts';
@@ -77,11 +77,20 @@ describe('the lessons, in order', () => {
     expect(at('cleaning')!.steps.map(({ acts }) => acts ?? false)).toEqual([true, false, false, false, false]);
   });
 
-  it('put no name of a building after a word that needs an article', () => {
-    const named = Object.values(tutorial).filter((words) => words.includes('{building}'));
-    expect(named.length).toBeGreaterThan(5);
-    // After a colon, or as the name of "the building": right for a Torre, a Vila and Residencias alike.
-    for (const words of named) expect(words).toMatch(/(: |dio «)\{building\}/);
+  it('say where the building is as people do, with its article, and what to do there in the middle of a sentence', () => {
+    // The Torre is a she, the Residencias are many.
+    home().nameIndex = buildingNames.findIndex((name) => name.startsWith('Torre '));
+    nothingToDo();
+    const task = add({ kind: 'issue', issue: 'stuckDoor' });
+    const where = `n${theBuilding(buildingNames[home().nameIndex]!)}`;
+    expect(where).toMatch(/^na Torre /);
+    expect(text(at('issue'), 1)).toContain(`Avaria ${where}: porta encravada.`);
+    expect(text(at('issue'), 2)).toBe(`Carrega ${where}.`);
+    expect(text(at('issue'), 3)).toContain(`procura ${where.slice(1)}.`);
+    // On its row it is written as on the row.
+    expect(text(at('issue'), 0)).toContain(`\u00ab${t('ui.issue.stuckDoor')}\u00bb`);
+    task.issue = 'fire';
+    expect(text(at('issue'), 1)).toContain(`grave: ${t('ui.issue.fire').toLowerCase()}!`);
   });
 
   it('fix an issue, naming it and what each late day costs', () => {

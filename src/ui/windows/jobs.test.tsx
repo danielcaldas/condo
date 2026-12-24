@@ -221,3 +221,25 @@ it('leads to the new person, not to an older one with the same name', async () =
   // 60 + 30 euros a week; the older one earns 150.
   expect(screen.getByRole('dialog', { name: t('ui.workers.title') })).toHaveTextContent(text('ui.workers.wage', { amount: '90,00 €' }));
 });
+
+describe('what the player needs to know to choose', () => {
+  it('is what the week brings, to hold the wages against', async () => {
+    const game = renderUi({ start: 'busy' });
+    game.change((state) => {
+      state.workers = [];
+      state.shops = state.shops.slice(0, 1);
+      state.buildings = state.buildings.slice(0, 2);
+      for (const building of state.buildings) building.weeklyFeeCents = 11_500;
+      Object.assign(state, { weekCommissionCents: 0, overtimeCents: 0 });
+    });
+    // Two fees of 115 less 50 of rent.
+    expect(await game.open('ui.jobs.title')).toHaveTextContent(text('ui.jobs.profit', { amount: '180,00 \u20ac' }));
+  });
+
+  it.each([[4, false], [5, true], [6, true], [7, false]])('is that most people are off at the weekend: day %i', async (day, shown) => {
+    const game = renderUi({ start: 'busy' });
+    game.change((state) => { state.tick = day * 300; });
+    const window = await game.open('ui.jobs.title');
+    expect(window.textContent!.includes(t('ui.jobs.weekend'))).toBe(shown);
+  });
+});

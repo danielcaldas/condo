@@ -1,18 +1,20 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PROPOSALS } from '../../config/balance.ts';
-import type { GameState, Id, Proposal, ProposalLines, Size } from '../../contracts/types.ts';
+import type { GameState, Id, Proposal, ProposalLines, Size, Task } from '../../contracts/types.ts';
 import { formatMoney, nameAt, t } from '../../copy/index.ts';
 import { districtNames, peopleNames } from '../../copy/names.ts';
 import { totalOf, winChance } from '../../rules/money.ts';
-import { dayOf, isOverdue } from '../../rules/time.ts';
-import { Badge, Button, EmptyState, Money, NumberField, ProgressBar } from '../clay/index.ts';
+import { dayOf } from '../../rules/time.ts';
+import { workTicks } from '../../rules/work.ts';
+import { Badge, Button, EmptyState, Money, NumberField, ProgressBar, type Tone } from '../clay/index.ts';
 import { formatNumber } from '../clay/number.ts';
-import { dueText } from '../format.ts';
 import { canAct, CommandButton, useGame, useGameAccess } from '../game.tsx';
 import { Portrait } from '../pictures/index.ts';
 import { differs, type Draft, draftsOf, lineCents, LINES, typedLines } from './proposals.drafts.ts';
 import { type PlacedLot, placedLots } from './shops.town.ts';
+import { countdown, timesText } from './taskFacts.ts';
 import type { WindowDef } from './types.ts';
+import { useTravel } from './useTravel.ts';
 import './proposals.css';
 
 /** Words for a chance, from the best: the first whose floor it reaches. */
@@ -45,10 +47,10 @@ function Chance({ ratio, reputation }: { ratio: number; reputation: number }) {
 
 interface Request {
   draftKey: string; id: Id; clientNameIndex: number; size: Size; features: string; district: number; x: number; y: number;
-  due: string; late: boolean;
+  due: string; tone: Tone;
 }
 
-const RequestHead = memo(({ clientNameIndex, size, features, district, x, y, due, late, nameId }: Omit<Request, 'draftKey' | 'id'> & { nameId: string }) => {
+const RequestHead = memo(({ clientNameIndex, size, features, district, x, y, due, tone, nameId }: Omit<Request, 'draftKey' | 'id'> & { nameId: string }) => {
   const { focusOn } = useGameAccess();
   const name = nameAt(peopleNames, clientNameIndex);
   const extras = features
@@ -63,7 +65,7 @@ const RequestHead = memo(({ clientNameIndex, size, features, district, x, y, due
         <span>{nameAt(districtNames, district)}</span>
       </div>
       <div className="proposals-where">
-        {due && <Badge tone={late ? 'bad' : 'neutral'}>{due}</Badge>}
+        {due && <Badge tone={tone}>{due}</Badge>}
         <Button small icon="pin" label={t('ui.proposals.show', { name })} onClick={() => focusOn({ x, y })}>
           {t('ui.building.show')}
         </Button>
@@ -72,9 +74,10 @@ const RequestHead = memo(({ clientNameIndex, size, features, district, x, y, due
   );
 });
 
-const OpenProposal = memo(({ draftKey, id, lines, suggested, reputation, taskId, who, going, possible, ...head }: Request & {
+const OpenProposal = memo(({ draftKey, id, lines, suggested, reputation, taskId, who, going, times, tooLate, possible, ...head }: Request & {
   lines: string; suggested: string; reputation: number; taskId: Id | null; who: string | null; going: boolean;
-  possible: boolean;
+  /** How far the shop is and how long the work takes; whether that is more than what is left. */
+  times: string; tooLate: boolean; possible: boolean;
 }) => {
   const { store, send } = useGameAccess();
   const nameId = useId();
@@ -161,12 +164,14 @@ const OpenProposal = memo(({ draftKey, id, lines, suggested, reputation, taskId,
         ))}
       </div>
       <div className="proposals-total">
-        <span>{t('ui.proposals.total')}</span>
-        <strong>{shown ? <Money cents={totalOf(shown)} /> : <>&ndash;</>}</strong>
-        <span id={suggestedId}>
-          {t('ui.proposals.suggested', { amount: formatMoney(totalOf(base)) })}
-          {atSuggested && ` ${t('ui.proposals.isSuggested')}`}
-        </span>
+        <div>
+          <span>{t('ui.proposals.total')}</span>
+          <strong>{shown ? <Money cents={totalOf(shown)} /> : <>&ndash;</>}</strong>
+          <span id={suggestedId}>
+            {t('ui.proposals.suggested', { amount: formatMoney(totalOf(base)) })}
+            {atSuggested && ` ${t('ui.proposals.isSuggested')}`}
+          </span>
+        </div>
         <Button
           small disabled={!possible || atSuggested} label={label(t('ui.proposals.useSuggested'))}
           describedBy={!possible ? statusId : atSuggested ? suggestedId : undefined}
@@ -206,7 +211,9 @@ const OpenProposal = memo(({ draftKey, id, lines, suggested, reputation, taskId,
         )}
         <span id={statusId}>
           {!possible ? t('ui.cannotActNow')
-            : !dirty ? t('ui.proposals.canChange')
+            : !dirty ? <>{who === null && taskId !== null && (
+              <span className={tooLate ? 'proposals-error' : undefined}>{tooLate ? t('ui.proposals.tooLate', { times }) : `${times}.`} </span>
+            )}{t('ui.proposals.canChange')}</>
               : who === null ? t('ui.proposals.prepareFirst')
                 : t('ui.proposals.sendsSaved', { amount: formatMoney(totalOf(saved)) })}
         </span>
@@ -257,15 +264,25 @@ function StartingPrice({ percent, possible }: { percent: number; possible: boole
   );
 }
 
+/** What it would take the player to send it from now on. */
+function effortOf(state: GameState, travel: ReturnType<typeof useTravel>, task: Task | undefined) {
+  if (!task || task.assignee) return { times: '', tooLate: false };
+  const trip = travel(state.player, task);
+  return {
+    times: timesText(task, trip, state.tick),
+    tooLate: state.tick + trip + workTicks(task, null, state.tick + trip) > task.dueTick,
+  };
+}
+
 /** Who has the office task of each proposal. */
 function preparers(state: GameState) {
-  const found = new Map<Id, { taskId: Id; who: string | null; going: boolean }>();
+  const found = new Map<Id, { task: Task; who: string | null; going: boolean }>();
   for (const task of state.tasks) {
     if (task.kind !== 'proposal' || !task.proposalId) continue;
     const worker = state.workers.find(({ id }) => id === task.assignee);
     const actor = task.assignee === state.player.id ? state.player : worker;
     const who = worker ? nameAt(peopleNames, worker.nameIndex) : actor ? t('ui.proposals.you') : null;
-    found.set(task.proposalId, { taskId: task.id, who, going: actor?.job?.phase === 'travel' });
+    found.set(task.proposalId, { task, who, going: actor?.job?.phase === 'travel' });
   }
   return found;
 }
@@ -283,6 +300,7 @@ function Content() {
   const lots = useMemo(() => placedLots(state.town), [districts, districts.length]);
   const drafts = draftsOf(store);
   const possible = canAct(state);
+  const travel = useTravel(state);
 
   // The game moves requests on its own: one is sent, expires or is taken by a worker. Where the
   // keyboard was is noted before the screen changes; if what held it went, it stays on the request,
@@ -306,8 +324,7 @@ function Content() {
     return {
       draftKey: `${state.seed}:${proposal.id}`, id: proposal.id, clientNameIndex: proposal.clientNameIndex,
       size: proposal.size, features: proposal.features.join(), district, x: lot.tile.x, y: lot.tile.y,
-      due: open ? dueText({ dueTick: proposal.expiresTick }, state.tick) : '',
-      late: open && isOverdue({ dueTick: proposal.expiresTick }, state.tick),
+      ...(open ? countdown(proposal.expiresTick, state.tick, false) : { due: '', tone: 'neutral' as const }),
     };
   };
 
@@ -341,8 +358,8 @@ function Content() {
               return (
                 <OpenProposal
                   key={props.draftKey} {...props} lines={pack(proposal.lines)} suggested={pack(proposal.suggested)}
-                  reputation={state.reputation} taskId={preparer?.taskId ?? null} who={preparer?.who ?? null}
-                  going={preparer?.going ?? false} possible={possible}
+                  reputation={state.reputation} taskId={preparer?.task.id ?? null} who={preparer?.who ?? null}
+                  going={preparer?.going ?? false} {...effortOf(state, travel, preparer?.task)} possible={possible}
                 />
               );
             })}

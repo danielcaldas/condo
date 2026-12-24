@@ -3,6 +3,7 @@
   border-radius: var(--round-l); background: var(--grain) var(--cream); box-shadow: var(--raised); pointer-events: auto; font-size: 14px; line-height: 1.2;
 }
 .player-status.idle { width: auto; height: 46px; font-size: 16px; }
+.player-free { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .player-task { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .player-task > :is(strong, span:not(.clay-progress)) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player-task > strong { font-size: 17px; font-weight: 600; }

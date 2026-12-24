@@ -2,7 +2,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameEvent, RejectReason } from '../../contracts/api.ts';
 import type { GameState, IssueType } from '../../contracts/types.ts';
-import { t } from '../../copy/index.ts';
+import { formatMoney, t } from '../../copy/index.ts';
 import { buildingNames } from '../../copy/names.ts';
 import { lotById } from '../../engine/helpers.ts';
 import { makeIssue, makeTask } from '../../testing/make.ts';
@@ -308,6 +308,71 @@ describe('other news', () => {
     game.store.getState().proposals = [];
     await game.user.click(request);
     expect(screen.getByRole('dialog', { name: 'Propostas' })).toHaveFocus();
+  });
+
+  /** The engine itself, one tick before the answer or the deadline of a request of 115 euros a week. */
+  function requestAbout(more: Partial<GameState['proposals'][number]>, count = 1) {
+    const lines = { management: 5_000, cleaning: 3_000, maintenance: 2_000, others: 1_500 };
+    return calm((state) => {
+      const taken = new Set(state.buildings.map(({ lotId }) => lotId));
+      const free = state.town.districts[0]!.lots.filter(({ id, kind }) => kind === 'building' && !taken.has(id));
+      state.proposals = free.slice(0, count).map(({ id: lotId }, i) => ({
+        id: `p${i}`, clientNameIndex: i, lotId, size: 'S', features: [], status: 'open', suggested: lines, lines, expiresTick: 9_000, answerTick: null, ...more,
+      }));
+    });
+  }
+
+  it('celebrates a contract with its name and its fee, and leads to the building', async () => {
+    // A thousandth of the price: nobody says no.
+    const cheap = { management: 12, cleaning: 0, maintenance: 0, others: 0 };
+    const game = requestAbout({ status: 'sent', answerTick: 300, lines: cheap });
+    const before = game.store.getState().buildings.length;
+    game.tick();
+    const { buildings } = game.store.getState();
+    expect(buildings).toHaveLength(before + 1);
+    const gained = buildings.at(-1)!;
+    const name = buildingNames[gained.nameIndex]!;
+    expect(notices()).toEqual([t('ui.alert.won', { building: name, amount: formatMoney(12) })]);
+    await game.user.click(notice(/^Contrato ganho/));
+    expect(screen.getByRole('dialog', { name })).toBeVisible();
+    expect(game.focusOn.mock.lastCall).toEqual([lotById(game.store.getState(), gained.lotId).tile]);
+  });
+
+  it('tells who said no, though the proposal is gone by then', () => {
+    // A thousand times the price: nobody says yes.
+    const dear = { management: 11_500_000, cleaning: 0, maintenance: 0, others: 0 };
+    const game = requestAbout({ status: 'sent', answerTick: 300, lines: dear });
+    game.tick();
+    expect(game.store.getState().proposals).toEqual([]);
+    expect(notices()).toEqual(['Ana Ribeiro recusou a tua proposta']);
+    expect(within(list()).queryByRole('button')).toBeNull();
+  });
+
+  it('tells who got tired of waiting, also of a request that came while playing', () => {
+    const game = requestAbout({ expiresTick: 300 }, 0);
+    game.change((state) => {
+      // As the engine does it: in the same list.
+      state.proposals.push({ id: 'late', clientNameIndex: 1, lotId: 'x', expiresTick: 300, status: 'open' } as GameState['proposals'][number]);
+    });
+    game.emit({ type: 'proposalRequested', proposalId: 'late' });
+    game.tick();
+    expect(notices()).toEqual([t('ui.alert.expired', { client: 'Rui Fonte' })]);
+  });
+
+  it.each([['won', 'Ganhaste 2 contratos'], ['refused', '2 propostas'], ['expired', '2 clientes']] as const)('counts several of the same: %s', (kind, words) => {
+    const game = requestAbout({}, 2);
+    game.emit(...([0, 1] as const).map((i): GameEvent => (kind === 'won' ? { type: 'buildingGained', buildingId: `b${i}` }
+      : kind === 'refused' ? { type: 'proposalAnswered', proposalId: `p${i}`, won: false } : { type: 'proposalExpired', proposalId: `p${i}` })));
+    expect(notices()).toEqual([expect.stringMatching(`^${words}`)]);
+  });
+
+  it('puts a new contract before new work, and both after trouble', () => {
+    const game = requestAbout({});
+    game.emit({ type: 'proposalExpired', proposalId: 'p0' }, { type: 'proposalRequested', proposalId: 'p0' }, { type: 'buildingGained', buildingId: 'b1' });
+    expect(notices().map((text) => text!.split(' ')[0])).toEqual(['Contrato', 'Novo', 'Ana']);
+    breakdown(game, 0);
+    expect(notices()[0]).toBe(fire(0));
+    expect(notices()[1]).toMatch(/^Contrato ganho/);
   });
 
   it.each([['power', 0], ['water', 1]] as const)('says that the %s was cut, and why', (utility, at) => {

@@ -5,10 +5,11 @@ import { formatMoney, nameAt, t } from '../../copy/index.ts';
 import { peopleNames } from '../../copy/names.ts';
 import { DEPARTMENTS } from '../../engine/business/departments.ts';
 import { weeklyWageCents } from '../../rules/money.ts';
-import { dayOf, weekdayOf } from '../../rules/time.ts';
+import { dayOf, isWeekend, weekdayOf } from '../../rules/time.ts';
 import { Badge, Button, EmptyState, List, Money, Stars } from '../clay/index.ts';
 import { useGame, useGameAccess } from '../game.tsx';
 import { Portrait } from '../pictures/index.ts';
+import { weekAhead } from './finances.week.ts';
 import { PriceButton } from './PriceButton.tsx';
 import { TraitLine } from './Skills.tsx';
 import type { WindowDef } from './types.ts';
@@ -98,7 +99,8 @@ function daysToRefresh(tick: number): number {
 }
 
 function Content() {
-  const { candidates, workers, tick } = useGame();
+  const state = useGame();
+  const { candidates, workers, tick } = state;
   // Whoever is hired keeps their card until new people come, even if they leave again, so that no other card moves under the pointer.
   const [shown, setShown] = useState<readonly Candidate[]>(candidates);
   if (candidates.some((candidate) => !shown.includes(candidate))) setShown(candidates);
@@ -113,7 +115,10 @@ function Content() {
   if (!rows.some(({ open, workerId }) => open || workerId)) return <EmptyState icon="jobs" title={t('ui.jobs.empty')}>{refresh}</EmptyState>;
   return (
     <>
-      <p className="jobs-note">{refresh} {t('ui.jobs.cost')}</p>
+      <p className="jobs-note">
+        {isWeekend(dayOf(tick)) && <strong>{t('ui.jobs.weekend')} </strong>}
+        {refresh} {t('ui.jobs.cost')} {t('ui.jobs.profit', { amount: formatMoney(weekAhead(state).profit) })}
+      </p>
       <List label={t('ui.jobs.title')}>
         {rows.map(({ candidate: { id, nameIndex, trait, stars }, says: line, open, workerId }) => (
           <Card

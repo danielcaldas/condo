@@ -9,7 +9,7 @@ import { buildingName, dueText, taskName } from '../format.ts';
 import type { WindowId } from '../windows/types.ts';
 
 /** Most important first. A called meeting is not here: it comes from the state, before all of these. */
-export const KINDS = ['cut', 'severe', 'promise', 'lost', 'quit', 'proposal', 'district', 'loss'] as const;
+export const KINDS = ['cut', 'severe', 'promise', 'lost', 'quit', 'won', 'proposal', 'refused', 'expired', 'district', 'loss'] as const;
 export type NoticeKind = (typeof KINDS)[number];
 
 type Many = Exclude<NoticeKind, 'quit' | 'district' | 'loss'>;
@@ -32,7 +32,7 @@ export interface Card { kind: NoticeKind | 'meeting'; text: string; place: Place
 
 export const ICONS: Record<Card['kind'], IconName> = {
   meeting: 'workers', cut: 'finances', severe: 'tools', promise: 'inbox', lost: 'buildings', quit: 'jobs',
-  proposal: 'proposals', district: 'pin', loss: 'finances',
+  won: 'buildings', proposal: 'proposals', refused: 'proposals', expired: 'proposals', district: 'pin', loss: 'finances',
 };
 export const URGENT: ReadonlySet<Card['kind']> = new Set(['meeting', 'cut', 'severe']);
 
@@ -43,10 +43,11 @@ export const MOST_CARDS = 3;
 const hasBuilding = (state: GameState, buildingId: Id): boolean =>
   state.buildings.some(({ id }) => id === buildingId);
 
-/** Names by id, for the buildings that are gone by the time their event arrives. */
+/** Names by id, for the buildings and the clients that are gone by the time their event arrives. */
 export type Names = Map<Id, string>;
 export function learnNames(names: Names, state: GameState): void {
   for (const building of state.buildings) names.set(building.id, buildingName(building));
+  for (const { id, clientNameIndex } of state.proposals) names.set(id, nameAt(peopleNames, clientNameIndex));
 }
 
 function itemsFrom(event: GameEvent, events: readonly GameEvent[], state: GameState, names: Names): Omit<Item, 'untilTick'>[] {
@@ -82,6 +83,18 @@ function itemsFrom(event: GameEvent, events: readonly GameEvent[], state: GameSt
       const text = t('ui.alert.proposal', { client: nameAt(peopleNames, proposal.clientNameIndex) });
       return [{ kind: 'proposal', text, place: { window: 'proposals' }, proposalId: proposal.id }];
     }
+    // The only way to gain a building is a proposal: this is the good answer.
+    case 'buildingGained': {
+      const building = state.buildings.find(({ id }) => id === event.buildingId);
+      if (!building) return [];
+      const text = t('ui.alert.won', { building: buildingName(building), amount: formatMoney(building.weeklyFeeCents) });
+      return [{ kind: 'won', text, place: { building: building.id } }];
+    }
+    case 'proposalAnswered':
+      if (event.won) return [];
+      return [{ kind: 'refused', text: t('ui.alert.refused', { client: names.get(event.proposalId) ?? '' }), place: null }];
+    case 'proposalExpired':
+      return [{ kind: 'expired', text: t('ui.alert.expired', { client: names.get(event.proposalId) ?? '' }), place: null }];
     case 'districtOpened':
       return [{
         kind: 'district', text: t('ui.alert.district', { district: nameAt(districtNames, event.index) }), place: { district: event.index },

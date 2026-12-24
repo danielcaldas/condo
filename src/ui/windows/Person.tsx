@@ -13,7 +13,7 @@ import { dayOf, weekdayOf } from '../../rules/time.ts';
 import { accuracyOf, isOnDuty, relapseChance, workTicks } from '../../rules/work.ts';
 import { formatNumber } from '../clay/number.ts';
 import { Badge, Button, ConfirmDialog, Stars, Switch } from '../clay/index.ts';
-import { buildingName, taskName } from '../format.ts';
+import { buildingName, midSentence, taskName } from '../format.ts';
 import { canAct, useGame, useGameAccess, useGameValue } from '../game.tsx';
 import { Portrait } from '../pictures/index.ts';
 import { PriceButton } from './PriceButton.tsx';
@@ -216,7 +216,7 @@ function Specialties({ worker, name }: Part) {
       </div>
       {asking && (
         <ConfirmDialog
-          title={t('ui.workers.specialtyAsk', { name, specialty: t(`ui.workers.specialty.${asking}`) })}
+          title={t('ui.workers.specialtyAsk', { name, specialty: midSentence(t(`ui.workers.specialty.${asking}`)) })}
           confirm={t('ui.workers.specialtyConfirm')} onCancel={() => setAsking(null)}
           onConfirm={() => {
             if (missing > 0) return;
@@ -228,7 +228,7 @@ function Specialties({ worker, name }: Part) {
             <p>{t('ui.workers.specialtyAskForever', { price: formatMoney(SPECIALIZATION.costCents) })}</p>
             <p>
               {t('ui.workers.specialtyAskGives', {
-                ...SPECIALIST, issues: issuesOf(asking).map((issue) => t(`ui.issue.${issue}`)).join(', '),
+                ...SPECIALIST, issues: issuesOf(asking).map((issue) => midSentence(t(`ui.issue.${issue}`))).join(', '),
               })}
             </p>
             {missing > 0 && <p role="alert"><strong>{t('ui.workers.missing', { amount: formatMoney(missing) })}.</strong></p>}

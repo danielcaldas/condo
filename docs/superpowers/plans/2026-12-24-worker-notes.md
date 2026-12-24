@@ -57,7 +57,7 @@ Read this with the spec, the contracts and your own package. These are the coord
 
 ## Look
 
-- Polished clay, spec section 5, for the map and the windows. Reference images, for look and feel only, never to copy or commit: `/Users/danielcaldas/.o/artifacts/468/art-reference/1.png` and `2.png`. Our own first street: `/Users/danielcaldas/.o/artifacts/468/clay-street/street-1280.png`.
+- Polished clay, spec section 5, for the map and the windows. Reference images, for look and feel only, never to copy or commit: ask the coordinator where they are. Our own first street: `/src/town/view/dev/street.html`.
 
 ## Windows
 
@@ -71,4 +71,4 @@ Read this with the spec, the contracts and your own package. These are the coord
 - Copy is short, warm and a little dry, as in the existing texts. Jokes never hide a number or a consequence.
 - Everything works by keyboard, with visible focus and names for screen readers, at 1280 × 720, and with reduced motion.
 - Test through the real component and a store: what the player reads, and the exact command sent. Then look at it in Chrome in the `new`, `early`, `busy` and `huge` states, and keep `huge` smooth: 200 buildings, 100 workers, 1,500 tasks. Close the browser and servers you started.
-- Save screenshots in `/Users/danielcaldas/.o/artifacts/468/windows/`, named after the window.
+- Save screenshots outside the repo, named after the window, where the coordinator says.

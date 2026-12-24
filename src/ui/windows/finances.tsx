@@ -1,8 +1,11 @@
+import { Fragment, useState } from 'react';
+import { SELLING, TIME } from '../../config/balance.ts';
+import type { GameState } from '../../contracts/types.ts';
 import { formatMoney, t } from '../../copy/index.ts';
+import { saleOf } from '../../engine/business/ending.ts';
 import { dayOf } from '../../rules/time.ts';
-import { TIME } from '../../config/balance.ts';
-import { Money } from '../clay/index.ts';
-import { useGame } from '../game.tsx';
+import { Button, ConfirmDialog, Money } from '../clay/index.ts';
+import { canAct, useGame, useGameAccess } from '../game.tsx';
 import { weekAhead } from './finances.week.ts';
 import type { WindowDef } from './types.ts';
 import './finances.css';
@@ -30,6 +33,43 @@ function History({ profits }: { profits: readonly number[] }) {
   );
 }
 
+function Sale({ state }: { state: GameState }) {
+  const { send } = useGameAccess();
+  const [asking, setAsking] = useState(false);
+  const missing = Math.max(0, SELLING.minBuildings - state.buildings.length);
+  const { valueCents, carriedCents } = saleOf(state);
+  const numbers = (
+    <div className="clay-facts">
+      <span>{t('ui.finances.value')}</span><Money cents={valueCents} />
+      <strong>{t('ui.finances.carried')}</strong><strong><Money cents={carriedCents} /></strong>
+    </div>
+  );
+  return (
+    <section className="finances-sale">
+      <h3>{t('ui.finances.sell')}</h3>
+      <p className="clay-note">
+        {t('ui.finances.sellRule', { multiple: SELLING.profitMultiple, weeks: SELLING.averageWeeks })}
+      </p>
+      {missing > 0 ? (
+        <p>{t(missing === 1 ? 'ui.finances.sellMissingOne' : 'ui.finances.sellMissing', { min: SELLING.minBuildings, count: missing })}</p>
+      ) : numbers}
+      <Button tone="danger" small disabled={missing > 0 || !canAct(state)} onClick={() => setAsking(true)}>
+        {t('ui.finances.sell')}
+      </Button>
+      {asking && missing === 0 && (
+        <ConfirmDialog
+          danger title={t('ui.finances.sellQuestion')} confirm={t('ui.finances.sellConfirm')}
+          onCancel={() => setAsking(false)}
+          onConfirm={() => { setAsking(false); send({ type: 'sellCompany' }); }}
+        >
+          {numbers}
+          <p>{t('ui.finances.sellLoses')}</p>
+        </ConfirmDialog>
+      )}
+    </section>
+  );
+}
+
 function Content() {
   const state = useGame();
   const { fees, commissions, wages, owed, planned, rent, profit, cashAfter } = weekAhead(state);
@@ -40,15 +80,17 @@ function Content() {
   ] as const;
   return (
     <>
+      {!canAct(state) && <p className="finances-stopped">{t('ui.cannotActNow')}</p>}
       <h3>{t('ui.finances.week', { week })}</h3>
-      <dl className="clay-facts">
+      <div className="clay-facts">
         {rows.map(([key, cents]) => (
-          <div key={key}><dt>{t(key)}</dt><dd><Money cents={cents} /></dd></div>
+          <Fragment key={key}><span>{t(key)}</span><Money cents={cents} /></Fragment>
         ))}
-        <div className="finances-sum"><dt>{t('ui.finances.result')}</dt><dd><Money cents={profit} /></dd></div>
-        <div><dt>{t('ui.finances.cashNow')}</dt><dd><Money cents={state.cashCents} /></dd></div>
-        <div className="finances-sum"><dt>{t('ui.finances.cashAfter')}</dt><dd><Money cents={cashAfter} /></dd></div>
-      </dl>
+        <hr />
+        <strong>{t('ui.finances.result')}</strong><strong><Money cents={profit} /></strong>
+        <span>{t('ui.finances.cashNow')}</span><Money cents={state.cashCents} />
+        <strong>{t('ui.finances.cashAfter')}</strong><strong><Money cents={cashAfter} /></strong>
+      </div>
       {cashAfter < 0 && (
         <p className="finances-danger" role="alert">
           {t(state.workers.length ? 'ui.finances.danger' : 'ui.finances.dangerAlone')}
@@ -61,6 +103,7 @@ function Content() {
       <h3>{t('ui.finances.history')}</h3>
       <History profits={state.weeklyProfitCents} />
       <p className="clay-note">{t('ui.finances.investments')}</p>
+      <Sale state={state} />
     </>
   );
 }

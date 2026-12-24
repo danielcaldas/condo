@@ -1,5 +1,6 @@
 import { cleanup, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import type { GameEvent } from '../../contracts/api.ts';
 import type { GameState } from '../../contracts/types.ts';
 import { formatMoney, t } from '../../copy/index.ts';
 import { makeWorker } from '../../testing/make.ts';
@@ -26,7 +27,7 @@ async function withFinances(edit: (state: GameState) => void = () => {}) {
   game.change((state) => { week(state); edit(state); });
   const window = await game.open('ui.finances.title');
   const amount = (key: Parameters<typeof t>[0]) =>
-    within(window).getByText(t(key), { selector: 'dt' }).nextElementSibling!.textContent;
+    within(window).getByText(t(key)).nextElementSibling!.textContent;
   return { game, window, amount };
 }
 
@@ -92,5 +93,72 @@ describe('the last weeks', () => {
       formatMoney(-2_500) + t('ui.finances.weeksAgo', { count: 2 }),
       formatMoney(7_000) + t('ui.finances.lastWeek'),
     ]);
+  });
+});
+
+describe('selling the company', () => {
+  const sell = (window: HTMLElement) => within(window).getByRole('button', { name: t('ui.finances.sell') });
+
+  /** Five buildings and four weeks that average 250, so the company is worth 8 x 250 = 2000. */
+  function ready(state: GameState): void {
+    const [first] = state.buildings;
+    state.buildings = Array.from({ length: 5 }, (_, i) => ({ ...first!, id: `b${i}` }));
+    state.weeklyProfitCents = [10_000, 20_000, 30_000, 40_000];
+    state.cashCents = 1_000;
+  }
+
+  async function withCompany(edit: (state: GameState) => void = () => {}) {
+    const game = renderUi({ start: 'busy' });
+    game.change((state) => { ready(state); edit(state); });
+    const window = await game.open('ui.finances.title');
+    return { game, window };
+  }
+
+  it('says how many buildings are missing, and does not ask', async () => {
+    const { game, window } = await withCompany((state) => { state.buildings = state.buildings.slice(0, 2); });
+    expect(window).toHaveTextContent(t('ui.finances.sellMissing', { min: 5, count: 3 }));
+    await game.user.click(sell(window));
+    expect(within(document.body).queryByRole('alertdialog')).toBeNull();
+    game.change((state) => { state.buildings = Array.from({ length: 4 }, (_, i) => ({ ...state.buildings[0]!, id: `c${i}` })); });
+    expect(window).toHaveTextContent(t('ui.finances.sellMissingOne', { min: 5 }));
+    expect(game.store.sent).toEqual([]);
+  });
+
+  it('asks with the value, the cash carried and what is lost, then sells through the engine', async () => {
+    const { game, window } = await withCompany();
+    await game.user.click(sell(window));
+    const question = () => within(document.body).getByRole('alertdialog');
+    expect(question().textContent).toContain(t('ui.finances.value') + formatMoney(200_000));
+    expect(question().textContent).toContain(t('ui.finances.carried') + formatMoney(201_000));
+    expect(question()).toHaveTextContent(t('ui.finances.sellLoses'));
+    await game.user.click(within(question()).getByRole('button', { name: t('ui.cancel') }));
+    expect(game.store.sent).toEqual([]);
+
+    await game.user.click(sell(window));
+    await game.user.click(within(question()).getByRole('button', { name: t('ui.finances.sellConfirm') }));
+    expect(game.store.sent).toEqual([{ type: 'sellCompany' }]);
+    const events: GameEvent[] = [];
+    game.store.onEvents((batch) => events.push(...batch));
+    game.tick();
+    expect(events).toContainEqual({ type: 'companySold', valueCents: 200_000 });
+    expect(game.store.getState()).toMatchObject({ cashCents: 201_000, phase: 'choosingShop', shops: [] });
+  });
+
+  it.each([
+    { profits: [], value: 0 },
+    { profits: [-10_000, 4_000], value: 0 },
+    { profits: [1_000], value: 8_000 },
+  ])('values weeks of $profits as $value', async ({ profits, value }) => {
+    const { window } = await withCompany((state) => { state.weeklyProfitCents = profits; });
+    const amount = within(window).getByText(t('ui.finances.value')).nextElementSibling!;
+    expect(amount.textContent).toBe(formatMoney(value));
+    cleanup();
+  });
+
+  it('cannot be sold while the clock is stopped, and says so', async () => {
+    const { game, window } = await withCompany((state) => { state.paused = true; });
+    expect(window).toHaveTextContent(t('ui.cannotActNow'));
+    await game.user.click(sell(window));
+    expect(within(document.body).queryByRole('alertdialog')).toBeNull();
   });
 });

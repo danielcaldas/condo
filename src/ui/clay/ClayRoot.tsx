@@ -8,6 +8,12 @@ const LayerContext = createContext<HTMLElement | null>(null);
 /** Where hints and dialogs are drawn, above every window. */
 export const useLayer = () => use(LayerContext);
 
+/** Takes the open dialogs and hints of what is inside off the screen. They come back afterwards. */
+export function HideLayer({ when, children }: { when: boolean; children: ReactNode }) {
+  const layer = useLayer();
+  return <LayerContext value={when ? null : layer}>{children}</LayerContext>;
+}
+
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)');
 
 function watchMotion(listener: () => void): () => void {

@@ -11,9 +11,13 @@ export function ConfirmDialog({ title, children, confirm, danger, onConfirm, onC
   const id = useId();
   const layer = useLayer();
   const box = useRef<HTMLDivElement>(null);
+  const opener = useRef<Element | null>(null);
 
+  // Again when the layer comes back after a meeting; the opener stays the one from before it.
   useEffect(() => {
-    const before = document.activeElement;
+    if (!layer) return undefined;
+    opener.current ??= document.activeElement;
+    const before = opener.current;
     box.current?.querySelector('button')?.focus();
     return () => { if (before instanceof HTMLElement && before.isConnected) before.focus(); };
   }, [layer]);

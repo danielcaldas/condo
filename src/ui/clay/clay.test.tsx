@@ -58,6 +58,39 @@ describe('NumberField while the game has not answered yet', () => {
     expect(onChange.mock.calls).toEqual([[105], [100]]);
   });
 
+  it('forgets what it sent once the value has changed, even when it comes back', async () => {
+    const { user, onChange, more, answer } = setup();
+    await user.click(more);
+    answer(105);
+    answer(100);
+    await user.click(more);
+    expect(onChange.mock.calls).toEqual([[105], [105]]);
+  });
+
+  it('sends a refused value again when it is typed again, but not the value it already has', async () => {
+    const { user, onChange, input } = setup();
+    for (const typed of ['50', '50', '100', '100']) {
+      await user.clear(input);
+      await user.type(input, `${typed}{Enter}`);
+    }
+    // The first 100 takes the 50 back, the second changes nothing.
+    expect(onChange.mock.calls).toEqual([[50], [50], [100]]);
+  });
+
+  it('stops its buttons at the limit of what was sent', async () => {
+    const onChange = vi.fn();
+    const user = show(<NumberField label="Price" value={95} step={5} min={90} max={100} onChange={onChange} />);
+    const [less, more] = ['Diminuir Price', 'Aumentar Price'].map((name) => screen.getByRole('button', { name })) as [HTMLElement, HTMLElement];
+    await user.click(more);
+    expect(more).toHaveAttribute('aria-disabled', 'true');
+    await user.click(more);
+    await user.click(less);
+    await user.click(less);
+    expect(less).toHaveAttribute('aria-disabled', 'true');
+    expect(more).toHaveAttribute('aria-disabled', 'false');
+    expect(onChange.mock.calls).toEqual([[100], [95], [90]]);
+  });
+
   it('keeps the typed text and sends nothing while disabled', async () => {
     const { user, onChange, input, more, answer } = setup();
     await user.clear(input);
@@ -125,6 +158,9 @@ describe('MoneyField', () => {
     await user.type(input, '500,01{Enter}');
     expect(screen.getByRole('alert')).toHaveTextContent('500,00');
     expect(input).toBeInvalid();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(input).toBeValid();
     expect(onChange).not.toHaveBeenCalled();
   });
 });

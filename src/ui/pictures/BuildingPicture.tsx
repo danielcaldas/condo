@@ -5,13 +5,14 @@ import frames from '../../town/view/atlas/clay.json' with { type: 'json' };
 import sheetUrl from '../../town/view/atlas/clay.webp';
 import type { Piece } from '../../town/view/parts.ts';
 import { buildingPieces, buildingShadow, type Face } from '../../town/view/recipe.ts';
+import { SHADOW_STRENGTH } from '../../town/view/scene.ts';
 
 type Frame = [x: number, y: number, w: number, h: number, anchorX: number, anchorY: number, scale: number];
 const frameOf = ({ part }: Piece) => frames[part] as Frame;
 
 /** The pieces from the ground up, and the box around them, in the map's pixels. */
-export function pictureOf(id: Id, size: Size, front: Face = 'l') {
-  const pieces = [buildingShadow(id, size), ...buildingPieces(id, size, front)];
+export function pictureOf(id: Id, size: Size, front: Face) {
+  const pieces: Piece[] = [{ ...buildingShadow(id, size), alpha: SHADOW_STRENGTH }, ...buildingPieces(id, size, front)];
   const box = { left: 0, top: 0, right: 0, bottom: 0 };
   for (const piece of pieces) {
     const [, , w, h, anchorX, anchorY, scale] = frameOf(piece);
@@ -23,15 +24,21 @@ export function pictureOf(id: Id, size: Size, front: Face = 'l') {
   return { pieces, box };
 }
 
-let sheet: Promise<ImageBitmap> | undefined;
-function loadSheet(): Promise<ImageBitmap> {
+let sheet: Promise<ImageBitmap | null> | undefined;
+
+/** The map's image, or null when it did not load. The next call then tries again. */
+function loadSheet(): Promise<ImageBitmap | null> {
   sheet ??= (async () => {
     const image = new Image();
     image.src = sheetUrl;
     await image.decode();
     // Decoded once and for all: a plain image may be decoded again for every picture.
     return createImageBitmap(image);
-  })();
+  })().catch((error: unknown) => {
+    console.warn('The building pictures did not load', error);
+    sheet = undefined;
+    return null;
+  });
   return sheet;
 }
 
@@ -89,44 +96,61 @@ function draw(canvas: HTMLCanvasElement, image: ImageBitmap, id: Id, size: Size,
 /** Pictures waiting to be drawn: a few in each frame, so that scrolling stays smooth. */
 const waiting = new Set<() => void>();
 const MS_PER_FRAME = 4;
+let scheduled = false;
+
+function schedule(): void {
+  if (scheduled || !waiting.size) return;
+  scheduled = true;
+  requestAnimationFrame(drawSome);
+}
 
 function drawSome(): void {
+  scheduled = false;
   const start = performance.now();
-  for (const job of waiting) {
-    waiting.delete(job);
-    job();
-    if (performance.now() - start > MS_PER_FRAME) break;
+  try {
+    for (const job of waiting) {
+      waiting.delete(job);
+      job();
+      if (performance.now() - start > MS_PER_FRAME) break;
+    }
+  } finally {
+    // One that fails does not hold up the others.
+    schedule();
   }
-  if (waiting.size) requestAnimationFrame(drawSome);
 }
 
 function enqueue(job: () => void): void {
   waiting.add(job);
-  if (waiting.size === 1) requestAnimationFrame(drawSome);
+  schedule();
 }
 
-/** Drawn once, when it first scrolls into view. Decoration: the name must stand next to it. */
-export const BuildingPicture = memo(({ id, size, front = 'l', width = 52, height = 68 }: {
-  id: Id; size: Size; front?: Face; width?: number; height?: number;
+/**
+ * Drawn once, when it first scrolls into view. Decoration: the name must stand next to it.
+ * `front` comes from the map's `frontOf(lot)`, so that the door is where the map has it.
+ */
+export const BuildingPicture = memo(({ id, size, front, width = 52, height = 68 }: {
+  id: Id; size: Size; front: Face; width?: number; height?: number;
 }) => {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current!;
     // Not in jsdom, which has no canvas either.
     if (!('IntersectionObserver' in window)) return undefined;
-    let gone = false;
+    let done = false;
     let job = () => {};
     const observer = new IntersectionObserver(async (entries) => {
       if (!entries.some(({ isIntersecting }) => isIntersecting)) return;
-      observer.disconnect();
       const image = await loadSheet();
-      if (gone) return;
+      // Without the image, keep watching: the next time it is seen it tries again.
+      if (!image || done) return;
+      done = true;
+      observer.disconnect();
       job = () => draw(canvas, image, id, size, front);
       enqueue(job);
     });
     observer.observe(canvas);
     return () => {
-      gone = true;
+      done = true;
       waiting.delete(job);
       observer.disconnect();
     };

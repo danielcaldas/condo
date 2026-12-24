@@ -39,7 +39,7 @@ export function Pictures() {
           </div>
           <Line>
             {(['S', 'M', 'L'] as const).flatMap((size) => [1, 2, 3].map((n) => (
-              <BuildingPicture key={size + n} id={`building-${n}`} size={size} width={46} height={100} />
+              <BuildingPicture key={size + n} id={`building-${n}`} size={size} front={n === 2 ? 'r' : 'l'} width={46} height={100} />
             )))}
           </Line>
         </Panel>
@@ -111,7 +111,7 @@ export function Sheet() {
           <EmptyState icon="inbox" title={t('ui.inbox.empty')}>{t('ui.inbox.emptyDetail')}</EmptyState>
           <List>
             <ListRow title={peopleNames[3]!} detail={t('ui.workers.free')} picture={<Portrait nameIndex={3} size={60} />} />
-            <ListRow title={buildingNames[0]!} detail={t('ui.size.M')} picture={<BuildingPicture id="building-1" size="M" />} />
+            <ListRow title={buildingNames[0]!} detail={t('ui.size.M')} picture={<BuildingPicture id="building-1" size="M" front="l" />} />
           </List>
           <Line>{iconNames.map((name) => <Icon key={name} name={name} size={44} />)}</Line>
         </Panel>

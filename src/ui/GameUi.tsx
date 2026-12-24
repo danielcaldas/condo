@@ -1,6 +1,6 @@
 import { type FC, useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import type { GameUiProps } from '../contracts/view.ts';
-import { ClayRoot } from './clay/index.ts';
+import { ClayRoot, HideLayer } from './clay/index.ts';
 import { Computer } from './frame/Computer.tsx';
 import { clampPlace, maxHeight } from './frame/desk.ts';
 import { FirstShop } from './frame/FirstShop.tsx';
@@ -82,24 +82,26 @@ function Desktop({ desk, viewport, dispatch }: ReturnType<typeof useDesk>) {
 
   return (
     // A meeting takes over the screen: nothing under it may be used.
-    <div inert={inMeeting}>
-      {choosing ? <FirstShop /> : <Computer on={on} onToggle={() => setOn(!on)} open={desk.open} />}
-      <div className="windows">
-        {desk.open.map((id) => {
-          const def = windows.find((other) => other.id === id)!;
-          const { x, y } = clampPlace(desk.places[id]!, def, viewport);
-          const level = desk.stack.indexOf(id);
-          return (
-            <WindowFrame
-              key={id} def={def} x={x} y={y} level={level} front={level === desk.stack.length - 1}
-              maxHeight={maxHeight(def, viewport, y)}
-              onRaise={() => dispatch({ type: 'raise', id })}
-              onClose={() => closeWindow(id)}
-              onMove={(place) => dispatch({ type: 'move', id, place: clampPlace(place, def, viewport) })}
-            />
-          );
-        })}
+    <HideLayer when={inMeeting}>
+      <div inert={inMeeting}>
+        {choosing ? <FirstShop /> : <Computer on={on} onToggle={() => setOn(!on)} open={desk.open} />}
+        <div className="windows">
+          {desk.open.map((id) => {
+            const def = windows.find((other) => other.id === id)!;
+            const { x, y } = clampPlace(desk.places[id]!, def, viewport);
+            const level = desk.stack.indexOf(id);
+            return (
+              <WindowFrame
+                key={id} def={def} x={x} y={y} level={level} front={level === desk.stack.length - 1}
+                maxHeight={maxHeight(def, viewport, y)}
+                onRaise={() => dispatch({ type: 'raise', id })}
+                onClose={() => closeWindow(id)}
+                onMove={(place) => dispatch({ type: 'move', id, place: clampPlace(place, def, viewport) })}
+              />
+            );
+          })}
+        </div>
       </div>
-    </div>
+    </HideLayer>
   );
 }

@@ -77,7 +77,8 @@ export function NumberField({
   const [error, setError] = useState<string | null>(null);
   // The game answers a tick later. Until the value from outside changes, go on from what was sent.
   const [sent, setSent] = useState<{ value: number; instead: number } | null>(null);
-  const latest = sent && sent.instead === value ? sent.value : value;
+  if (sent && sent.instead !== value) setSent(null);
+  const latest = sent ? sent.value : value;
 
   function commit() {
     if (draft === null || disabled) return;
@@ -86,7 +87,9 @@ export function NumberField({
     if (typed < min || typed > max) {
       return setError(t('ui.outOfRange', { min: formatNumber(min, decimals), max: formatNumber(max, decimals) }));
     }
-    settle(typed);
+    // A value the game refused may be tried again.
+    if (typed === latest && typed === value) drop();
+    else settle(typed);
   }
 
   function drop() {
@@ -96,20 +99,22 @@ export function NumberField({
 
   function settle(next: number) {
     drop();
-    if (next === latest) return;
     setSent({ value: next, instead: value });
     onChange(next);
   }
 
   function stepBy(amount: number) {
-    if (!disabled) settle(Math.max(min, Math.min(max, latest + amount)));
+    if (disabled) return;
+    const next = Math.max(min, Math.min(max, latest + amount));
+    if (next === latest) drop();
+    else settle(next);
   }
 
   return (
     <div className="clay-field">
       <label htmlFor={id}>{label}</label>
       <div className="clay-field-box">
-        <button type="button" aria-label={t('ui.less', { label })} aria-disabled={disabled || value <= min} onClick={() => stepBy(-step)}>
+        <button type="button" aria-label={t('ui.less', { label })} aria-disabled={disabled || latest <= min} onClick={() => stepBy(-step)}>
           <span aria-hidden="true">&minus;</span>
         </button>
         <input
@@ -127,7 +132,7 @@ export function NumberField({
           }}
         />
         {unit && <span className="clay-unit">{unit}</span>}
-        <button type="button" aria-label={t('ui.moreOf', { label })} aria-disabled={disabled || value >= max} onClick={() => stepBy(step)}>
+        <button type="button" aria-label={t('ui.moreOf', { label })} aria-disabled={disabled || latest >= max} onClick={() => stepBy(step)}>
           <span aria-hidden="true">+</span>
         </button>
       </div>

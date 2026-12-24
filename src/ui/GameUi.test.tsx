@@ -1,7 +1,10 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../copy/index.ts';
 import { buildingNames } from '../copy/names.ts';
+import { ConfirmDialog } from './clay/index.ts';
+import { windows } from './windows/index.ts';
 import { createBaseState } from '../engine/helpers.ts';
 import { makeMeeting } from '../testing/samples.ts';
 import { GameUi } from './index.ts';
@@ -159,6 +162,37 @@ describe('windows', () => {
     expect(inbox.closest('[inert]')).toBeNull();
     await game.user.keyboard('{Escape}');
     expect(inbox).not.toBeInTheDocument();
+  });
+
+  it('take their open question away during a meeting, and ask again after it', async () => {
+    // No window asks for confirmation yet, so one is lent to the finances.
+    const finances = windows.find(({ id }) => id === 'finances')!;
+    const onConfirm = vi.fn();
+    const before = finances.Content;
+    finances.Content = () => {
+      const [asking, setAsking] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setAsking(true)}>Sell</button>
+          {asking && <ConfirmDialog title="Sure?" confirm="Yes" onConfirm={onConfirm} onCancel={() => setAsking(false)}>For ever.</ConfirmDialog>}
+        </>
+      );
+    };
+    try {
+      const game = renderUi({ start: 'busy' });
+      await game.open('ui.finances.title');
+      await game.user.click(button('Sell'));
+      game.change((state) => { state.meeting = { buildingId: state.buildings[0]!.id, complaints: [], current: 0, score: 0 }; });
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      // A browser takes the focus out of what becomes inert; jsdom does not.
+      act(() => button('Sell').blur());
+      game.change((state) => { state.meeting = null; });
+      expect(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancelar' })).toHaveFocus();
+      await game.user.keyboard('{Escape}');
+      expect(button('Sell')).toHaveFocus();
+    } finally {
+      finances.Content = before;
+    }
   });
 
   it('come back into view when the browser gets smaller', async () => {

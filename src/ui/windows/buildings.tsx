@@ -1,7 +1,9 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import type { Id, Size } from '../../contracts/types.ts';
 import { formatMoney, t } from '../../copy/index.ts';
 import { isOverdue } from '../../rules/time.ts';
+import type { Face } from '../../town/view/recipe.ts';
+import { frontOf } from '../../town/view/scene.ts';
 import { Badge, EmptyState, List, ListRow, ProgressBar } from '../clay/index.ts';
 import { angerTone, buildingName } from '../format.ts';
 import { useGame, useGameAccess } from '../game.tsx';
@@ -10,11 +12,11 @@ import type { WindowDef } from './types.ts';
 import './buildings.css';
 
 /** An example of a long list that stays cheap: plain props in a memo row. */
-const Row = memo(({ id, name, size, feeCents, anger, open, late, onOpen }: {
-  id: Id; name: string; size: Size; feeCents: number; anger: number; open: number; late: number; onOpen(id: Id): void;
+const Row = memo(({ id, name, size, front, feeCents, anger, open, late, onOpen }: {
+  id: Id; name: string; size: Size; front: Face; feeCents: number; anger: number; open: number; late: number; onOpen(id: Id): void;
 }) => (
   <ListRow
-    picture={<BuildingPicture id={id} size={size} />} title={name} onSelect={() => onOpen(id)}
+    picture={<BuildingPicture id={id} size={size} front={front} />} title={name} onSelect={() => onOpen(id)}
     detail={(
       <>
         {t(`ui.size.${size}`)}, {t('ui.perWeek', { amount: formatMoney(feeCents) })}
@@ -30,6 +32,12 @@ const Row = memo(({ id, name, size, feeCents, anger, open, late, onOpen }: {
 function Content() {
   const state = useGame();
   const { openBuilding } = useGameAccess();
+  const { districts } = state.town;
+  // Lots never change; there are only more of them when a district opens.
+  const fronts = useMemo(
+    () => new Map(districts.flatMap(({ lots }) => lots.map((lot) => [lot.id, frontOf(lot)] as const))),
+    [districts, districts.length],
+  );
   if (!state.buildings.length) {
     return <EmptyState icon="buildings" title={t('ui.buildings.empty')}>{t('ui.buildings.emptyDetail')}</EmptyState>;
   }
@@ -47,6 +55,7 @@ function Content() {
       {state.buildings.toSorted((a, b) => b.anger - a.anger).map((building) => (
         <Row
           key={building.id} id={building.id} name={buildingName(building)} size={building.size}
+          front={fronts.get(building.lotId)!}
           feeCents={building.weeklyFeeCents} anger={building.anger}
           open={open.get(building.id) ?? 0} late={late.get(building.id) ?? 0} onOpen={openBuilding}
         />

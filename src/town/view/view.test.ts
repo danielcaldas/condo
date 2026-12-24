@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Building, GameState } from '../../contracts/types.ts';
 import type { TownView } from '../../contracts/view.ts';
 import { createBaseState } from '../../engine/helpers.ts';
+import { makeIssue } from '../../testing/make.ts';
 import { generateDistrict } from '../generator.ts';
+import { signHeight } from './trouble/staging.ts';
 
 const fake = vi.hoisted(() => ({
   renderers: [] as { canvas: HTMLCanvasElement; world: Container | null; draws: number; destroyed: number; sizes: number[][] }[],
@@ -47,7 +49,7 @@ vi.mock('./sprites.ts', async (original) => ({
   },
 }));
 const { createTownView } = await import('./view.ts');
-const { project } = await import('./iso.ts');
+const { HEIGHT_UNIT, project } = await import('./iso.ts');
 
 const seed = 7;
 const makeState = (from = seed): GameState => {
@@ -147,6 +149,38 @@ describe('the town view', { timeout: 20_000 }, () => {
     last().canvas.dispatchEvent(new Event('webglcontextrestored'));
     frames(view, state, 5);
     expect(last().draws).toBe(3);
+  });
+
+  it('draws trouble while it lasts, and rests again after', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    frames(view, state, 5);
+    const calm = images().length;
+    state.tasks.push(makeIssue({ id: 'fire', issue: 'fire', buildingId: 'home', dueTick: state.tick + 100 }));
+    frames(view, state, 6);
+    expect(images().length).toBeGreaterThan(calm);
+    state.tasks.length = 0;
+    frames(view, state, 6);
+    expect(images().length).toBe(calm);
+    const { draws } = last();
+    frames(view, state, 60);
+    expect(last().draws).toBe(draws);
+  });
+
+  it('selects a building by the sign above its roof', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    state.tasks.push(makeIssue({ id: 'light', issue: 'deadLight', buildingId: 'home', dueTick: state.tick + 100 }));
+    frames(view, state);
+    const lot = state.town.districts[0]!.lots.find(({ id }) => id === state.buildings[0]!.lotId)!;
+    const roof = onScreen(lot.tile, signHeight(state.buildings[0]!) / HEIGHT_UNIT);
+    const sign = { clientX: roof.clientX, clientY: roof.clientY - 44 };
+    click(sign);
+    expect(picked).toEqual(['building home']);
+    state.tasks.length = 0;
+    frames(view, state, 6);
+    click(sign);
+    expect(picked).toEqual(['building home']);
   });
 
   it('selects a building or a marked lot on a click, and nothing else', async () => {

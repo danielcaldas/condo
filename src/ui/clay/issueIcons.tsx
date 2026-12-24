@@ -12,9 +12,8 @@ export const issueDrawings: Record<IssueType, ReactNode[]> = {
     <path fill={C.dark} d="M24 11l3 8 9-4-5 8 6 5-8 1 1 9-7-6-7 5 1-9-7-3 7-4-4-7 8 3z" />,
   ],
   stuckDoor: [
-    <path fill={C.brown} d="M10 45V15Q10 3 24 3t14 12v30z" />, <circle fill={C.ochre} cx="32" cy="31" r="3.500" />,
-    <path stroke={C.sand} strokeWidth="7" strokeLinecap="round" d="M6 27L42 14" />,
-    <path stroke={C.dark} strokeWidth="3" strokeLinecap="round" d="M9 26v0M39 15v0" />,
+    <path fill={C.dark} d="M7 46V5q0-3 3-3h28q3 0 3 3v41z" />, <path fill={C.brown} d="M12 46V7h24v39z" />,
+    <path fill={C.sand} d="M16 11h16v11H16zM16 27h10v13H16z" />, <circle fill={C.ochre} cx="31" cy="30" r="4" />, strike,
   ],
   deadLight: [
     <path fill="#a9a49a" d="M24 3q15 0 15 15 0 7-5 12-2 2-2 5H16q0-3-2-5-5-5-5-12Q9 3 24 3z" />,

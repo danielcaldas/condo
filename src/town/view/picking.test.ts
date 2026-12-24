@@ -47,6 +47,19 @@ describe('picking', () => {
     expect(pickAt({ x: x + 15 / 0.2, y: y - 50 / 0.2 }, 0.5, targets)).not.toBe(behind);
   });
 
+  it('takes the building whose sign is there, over what stands behind the sign but not over a pin', () => {
+    const over = ground(4, 4, 0.3);
+    const both = frontFirst([tower, small]);
+    expect(pickAt(over, 1, both, 'small')).toBe(small);
+    expect(pickAt({ x: 9e4, y: 9e4 }, 1, both, 'small')).toBe(small);
+    // Its building may be gone since the sign was drawn.
+    expect(pickAt(over, 1, both, 'gone')).toBe(tower);
+    const open = lotTarget(lot('open', { x: 4, y: 4 }));
+    const pin = { x: ground(4, 4).x, y: ground(4, 4).y - 46 };
+    expect(pickAt(pin, 1, frontFirst([tower, small, open]))).toBe(open);
+    expect(pickAt(pin, 1, frontFirst([tower, small, open]), 'small')).toBe(open);
+  });
+
   it('gives buildings no pin', () => {
     const { x, y } = ground(4, 4);
     expect(pickAt({ x, y: y - 500 }, 0.1, [small])).toBeNull();

@@ -205,6 +205,15 @@ describe('layers', () => {
       }
     });
 
+    it('shows by its top when it is said to be taller', () => {
+      const layers = createLayers(art);
+      const { x, y } = project(5, 5);
+      layers.show({ left: x - 100, right: x + 100, top: y - 900, bottom: y - 500 });
+      expect(layers.stand(new Container()).move(x, y, 10.5)).toBe(false);
+      expect(layers.stand(new Container(), 499).move(x, y, 10.5)).toBe(false);
+      expect(layers.stand(new Container(), 501).move(x, y, 10.5)).toBe(true);
+    });
+
     it('changes no list of what stands still', () => {
       const { layers, walkTo } = walkIn(everything);
       const changed = () => paintOrder(layers.world).filter((part) => part.isRenderGroup && part.renderGroup.structureDidChange);

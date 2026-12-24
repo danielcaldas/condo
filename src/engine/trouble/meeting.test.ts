@@ -226,6 +226,15 @@ describe('answering', () => {
   });
 });
 
+it('keeps the anger log after a won meeting', () => {
+  const { play, building } = meet([false, true]);
+  const log = structuredClone(building.angerLog);
+  play.send(...play.state.meeting!.complaints.map((complaint) => answer(best(complaint))));
+  expect(play.state.meeting).toBeNull();
+  expect(log).toHaveLength(2);
+  expect(building.angerLog).toEqual(log);
+});
+
 describe('a meeting opened in the middle of a tick', () => {
   /** Finishes the queued tasks during the tick, as core does when people arrive or finish work. */
   function busy() {
@@ -363,4 +372,18 @@ describe('a missed meeting while another is open', () => {
     expect(play.state.buildings).toEqual([first.building]);
     expect(play.state.meeting?.buildingId).toBe(first.building.id);
   });
+});
+
+it('loses both buildings in the tick two missed meetings fall due', () => {
+  const play = game();
+  const first = called(play, [logged('gone', 3)]);
+  const second = called(play, [logged('gone', 3)]);
+  for (const { meetingId } of [first, second]) play.state.tasks.find(({ id }) => id === meetingId)!.dueTick = 500;
+  play.state.tick = 500;
+  const events = play.send();
+  expect(events.filter(({ type }) => type === 'buildingLost')).toEqual([
+    { type: 'buildingLost', buildingId: first.building.id },
+    { type: 'buildingLost', buildingId: second.building.id },
+  ]);
+  expect(play.state.buildings).toEqual([]);
 });

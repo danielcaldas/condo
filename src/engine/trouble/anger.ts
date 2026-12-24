@@ -43,6 +43,9 @@ export function applyDailyAnger(ctx: Ctx, day: number): void {
     if (tasks) tasks.push(task);
     else late.set(task.buildingId, [task]);
   }
+  // Only read for calm buildings, so the meetings called in this loop do not matter.
+  const called = new Set(state.tasks.filter((task) => task.kind === 'meeting').map((task) => task.buildingId));
+  if (state.meeting) called.add(state.meeting.buildingId);
   for (const building of state.buildings) {
     building.angerLog = building.angerLog.filter((entry) => day - entry.day < ANGER.logDays);
     const tasks = late.get(building.id);
@@ -51,7 +54,7 @@ export function applyDailyAnger(ctx: Ctx, day: number): void {
         const { id: taskId, kind, issue } = task;
         addAnger(ctx, building, { day, taskId, kind, issue, amount: angerPerDay(task) });
       }
-    } else if (!isMeetingCalled(state, building.id)) {
+    } else if (!called.has(building.id)) {
       building.anger = Math.max(ANGER.min, building.anger - ANGER.coolPerCalmDay);
     }
   }

@@ -11,13 +11,19 @@ function valueCents({ weeklyProfitCents: profits }: GameState): number {
   return Math.max(SELLING.minValueCents, Math.round(SELLING.profitMultiple * average));
 }
 
+/** What selling now would bring: the company's value, and the cash the next company starts with. */
+export function saleOf(state: GameState): { valueCents: number; carriedCents: number } {
+  const value = valueCents(state);
+  return { valueCents: value, carriedCents: Math.max(0, state.cashCents + value) };
+}
+
 /** The player keeps cash plus value and starts another company. */
 function sell(ctx: Ctx): CommandResult {
   const { state } = ctx;
   if (state.buildings.length < SELLING.minBuildings) return rejected('tooFewBuildings');
-  const value = valueCents(state);
-  ctx.emit({ type: 'companySold', valueCents: value });
-  ctx.restart(Math.max(0, state.cashCents + value));
+  const sale = saleOf(state);
+  ctx.emit({ type: 'companySold', valueCents: sale.valueCents });
+  ctx.restart(sale.carriedCents);
   return OK;
 }
 

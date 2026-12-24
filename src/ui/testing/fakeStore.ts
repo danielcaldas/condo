@@ -21,6 +21,8 @@ export interface FakeStore extends GameStore {
   /** Changes the state in place, for a situation no sample has. */
   change(edit: (state: GameState) => void): void;
   load(start: Start | GameState): void;
+  /** Announces events without the engine. The state stays as it is. */
+  emit(...events: GameEvent[]): void;
 }
 
 export function createFakeStore(start: Start | GameState = 'early'): FakeStore {
@@ -79,6 +81,9 @@ export function createFakeStore(start: Start | GameState = 'early'): FakeStore {
       state = stateOf(from);
       waiting = [];
       changed();
+    },
+    emit(...events) {
+      for (const listener of eventListeners) listener(events);
     },
   };
 }

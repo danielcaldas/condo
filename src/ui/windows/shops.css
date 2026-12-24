@@ -1,1 +1,12 @@
 /* Only for this window: start every rule with .shops-window. */
+.shops-window h3 { margin: 0 0 6px; font-size: 18px; font-weight: 650; }
+.shops-window section { display: grid; justify-items: start; gap: 6px; margin-top: 16px; }
+.shops-window .shops-next ul { display: grid; gap: 9px; justify-self: stretch; }
+.shops-window .shops-choice {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px 11px; border-radius: var(--round-m); background: var(--cream-light);
+  box-shadow: inset 1px 2px 2px #fff, inset -2px -4px 6px rgb(150 95 45 / .16), 0 2px 3px rgb(95 55 25 / .3);
+}
+.shops-window .shops-choice > div:first-child { display: grid; flex: 1; min-width: 0; font-size: 15px; color: var(--ink-soft); }
+.shops-window .shops-choice strong { font-size: 17px; font-weight: 600; color: var(--ink); }
+.shops-window .shops-choice-buttons { display: grid; justify-items: stretch; gap: 8px; padding-bottom: 3px; }
+.shops-window .shops-short { font-weight: 550; color: var(--danger); }

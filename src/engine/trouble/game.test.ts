@@ -33,10 +33,15 @@ function answer(state: GameState, meetings: number): Command {
   return { type: 'answerComplaint', response: favourite[owner] };
 }
 
-/** The player goes to any called meeting, and otherwise inspects, or does the oldest open task. */
-function nextCommand(state: GameState, meetings: number): Command | undefined {
+/**
+ * The player goes to any called meeting, and otherwise inspects, or does the oldest open task.
+ * A forgotten inspection is never done, which breaks its promise.
+ */
+function nextCommand(state: GameState, meetings: number, forgotten: Set<string>): Command | undefined {
   if (state.meeting) return answer(state, meetings);
-  const open = state.tasks.filter(({ blockedBy, assignee }) => blockedBy === null && assignee === null);
+  const open = state.tasks.filter(
+    ({ id, blockedBy, assignee }) => blockedBy === null && assignee === null && !forgotten.has(id),
+  );
   const current = state.tasks.find(({ id }) => id === state.player.job?.taskId);
   const meeting = open.find(({ kind }) => kind === 'meeting');
   if (meeting && current?.kind !== 'meeting') return { type: 'startTask', taskId: meeting.id };
@@ -61,13 +66,16 @@ function play(seed: number) {
   const seen = new Set<string>();
   const events: GameEvent[] = [];
   let meetings = 0;
+  // The first inspection and every fourth one after it.
+  const forgotten = new Set<string>();
+  let inspections = 0;
   for (let step = 0; state.tick < FOUR_WEEKS; step += 1) {
     if (step > 2 * FOUR_WEEKS) throw new Error(`The clock is stuck at tick ${state.tick}`);
     const striking = state.tick >= STRIKE.from && state.tick < STRIKE.to;
     for (const worker of state.workers) {
       worker.departments = striking ? [] : ['office', 'cleaning', 'maintenance'];
     }
-    const command = nextCommand(state, meetings);
+    const command = nextCommand(state, meetings, forgotten);
     const promised = state.promises.map(({ taskId }) => taskId);
     const emitted = engine.advance(state, command ? [command] : []);
     for (const event of emitted) {
@@ -77,7 +85,10 @@ function play(seed: number) {
         meetings += 1;
         seen.add(event.won ? 'won' : 'lost');
       }
-      if (event.type === 'taskCreated' && event.kind === 'inspection') seen.add('inspection');
+      if (event.type === 'taskCreated' && event.kind === 'inspection') {
+        seen.add('inspection');
+        if (inspections++ % 4 === 0) forgotten.add(event.taskId);
+      }
       if (event.type === 'taskCompleted' && promised.includes(event.taskId)) seen.add('promiseKept');
     }
     events.push(...emitted);

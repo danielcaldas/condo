@@ -66,11 +66,13 @@ export interface NumberFieldProps {
   unit?: string;
   decimals?: number;
   disabled?: boolean;
+  /** Ids of the visible words that say why the field is disabled. */
+  describedBy?: string | undefined;
 }
 
 /** Accepts numbers the PT-PT way: 1.234,50 or 1234,5. */
 export function NumberField({
-  label, value, onChange, min = 0, max = 1_000_000, step = 1, unit, decimals = 0, disabled = false,
+  label, value, onChange, min = 0, max = 1_000_000, step = 1, unit, decimals = 0, disabled = false, describedBy,
 }: NumberFieldProps) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
@@ -114,13 +116,13 @@ export function NumberField({
     <div className="clay-field">
       <label htmlFor={id}>{label}</label>
       <div className="clay-field-box">
-        <button type="button" aria-label={t('ui.less', { label })} aria-disabled={disabled || latest <= min} onClick={() => stepBy(-step)}>
+        <button type="button" aria-label={t('ui.less', { label })} aria-describedby={describedBy} aria-disabled={disabled || latest <= min} onClick={() => stepBy(-step)}>
           <span aria-hidden="true">&minus;</span>
         </button>
         <input
           id={id} inputMode="decimal" autoComplete="off" readOnly={disabled}
           value={draft ?? formatNumber(value, decimals)}
-          aria-invalid={error !== null} aria-describedby={error ? `${id}-error` : undefined}
+          aria-invalid={error !== null} aria-describedby={error ? `${id}-error` : describedBy}
           onChange={(event) => setDraft(event.target.value)}
           onBlur={commit}
           onKeyDown={(event) => {
@@ -132,7 +134,7 @@ export function NumberField({
           }}
         />
         {unit && <span className="clay-unit">{unit}</span>}
-        <button type="button" aria-label={t('ui.moreOf', { label })} aria-disabled={disabled || latest >= max} onClick={() => stepBy(step)}>
+        <button type="button" aria-label={t('ui.moreOf', { label })} aria-describedby={describedBy} aria-disabled={disabled || latest >= max} onClick={() => stepBy(step)}>
           <span aria-hidden="true">+</span>
         </button>
       </div>

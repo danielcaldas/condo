@@ -99,8 +99,9 @@ export function listenToMap(canvas: HTMLCanvasElement, motion: Motion, listener:
     if (clicked) listener.click(at);
     listener.hover(at);
   }, { signal });
+  // Taken away by the browser, not let go by the player: the map stops, as after a long rest.
   canvas.addEventListener('pointercancel', (event) => {
-    if (event.pointerId === press?.pointer) letGo(-Infinity);
+    if (event.pointerId === press?.pointer) letGo(Infinity);
   }, { signal });
   canvas.addEventListener('pointerleave', () => { if (!press) listener.hover(null); }, { signal });
 

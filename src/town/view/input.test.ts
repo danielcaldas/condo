@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { listenToMap, wheelReader } from './input.ts';
-import type { Motion } from './motion.ts';
+import { createMotion, type Motion } from './motion.ts';
 
 const scroll = (deltaY: number, timeStamp: number, more: object = {}) => ({ deltaX: 0, deltaY, deltaMode: 0, ctrlKey: false, timeStamp, ...more });
 
@@ -88,6 +88,56 @@ describe('listening to the map', () => {
     expect(said('click')).toEqual([]);
   });
 
+  it('takes hold of the map as soon as it is pressed, so a click stops one that coasts', () => {
+    pointer('pointerdown', 300, 250);
+    expect(calls).toEqual(['grab']);
+    calls.length = 0;
+    pointer('pointerdown', 300, 250, { button: 2 });
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    ['pointerup', true],
+    ['pointercancel', false],
+  ])('a drag that ends with %s throws the map: %s', (end, thrown) => {
+    stop();
+    const free = { view: { width: 1000, height: 600 }, minZoom: 0.1, maxZoom: 1, settle: <T,>(camera: T): T => camera };
+    const real = createMotion({ x: 0, y: 0, zoom: 1 }, free);
+    stop = listenToMap(canvas, real, { click: log('click'), hover: log('hover'), dragging: log('dragging') });
+    const at = (type: string, x: number, timeStamp: number): void => {
+      const event = new PointerEvent(type, { pointerId: 1, button: 0, clientX: x, clientY: 250 });
+      Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+      canvas.dispatchEvent(event);
+    };
+    at('pointerdown', 300, 0);
+    for (let i = 1; i <= 10; i += 1) at('pointermove', 300 + i * 20, i * 10);
+    at(end, 500, 100);
+    const { x } = real.camera;
+    expect(x).toBe(-200);
+    for (let i = 0; i < 60; i += 1) real.step(1 / 60);
+    if (thrown) expect(real.camera.x).toBeLessThan(-300);
+    else expect(real.camera.x).toBe(-200);
+    expect(said('dragging')).toEqual(['dragging true', 'dragging false']);
+    expect(said('click')).toEqual([]);
+  });
+
+  it('zooms with a pinch in Safari, by what each event adds, around the fingers', () => {
+    const pinch = (type: string, scale: number): Event => {
+      const event = Object.assign(new Event(type, { cancelable: true }), { scale, clientX: 300, clientY: 250 });
+      canvas.dispatchEvent(event);
+      return event;
+    };
+    expect(pinch('gesturestart', 1).defaultPrevented).toBe(true);
+    expect(pinch('gesturechange', 2).defaultPrevented).toBe(true);
+    pinch('gesturechange', 3);
+    pinch('gesturechange', 1.5);
+    // Each pinch counts from 1 again.
+    pinch('gesturestart', 1);
+    pinch('gesturechange', 1.25);
+    const around = '{"x":200,"y":200} false';
+    expect(calls).toEqual([2, 1.5, 0.5, 1.25].map((factor) => `zoomBy ${factor} ${around}`));
+  });
+
   it('reports where the pointer rests, and that it left', () => {
     pointer('pointermove', 150, 60);
     pointer('pointerleave', 0, 0);
@@ -126,6 +176,7 @@ describe('listening to the map', () => {
     pointer('pointerup', 300, 250);
     key('keydown', 'ArrowUp');
     canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
+    canvas.dispatchEvent(Object.assign(new Event('gesturechange'), { scale: 2 }));
     canvas.dispatchEvent(new Event('blur'));
     expect(calls).toEqual([]);
   });

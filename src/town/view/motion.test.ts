@@ -84,6 +84,14 @@ describe('dragging', () => {
   });
 });
 
+it('obeys new limits at once, also when nothing moves', () => {
+  const motion = from({ x: 900, zoom: 0.2 });
+  motion.step(1 / 60);
+  motion.setLimits({ ...free, minZoom: 0.4, settle: ({ y }) => ({ x: 300, y, zoom: 0.4 }) });
+  expect(motion.camera).toEqual({ x: 300, y: 0, zoom: 0.4 });
+  expect(motion.step(1 / 60)).toBe(true);
+});
+
 describe('zooming', () => {
   it('eases to the asked zoom and keeps the point in place all the way', () => {
     const motion = from();

@@ -62,6 +62,22 @@ describe('camera limits', () => {
     expect(y).toBeCloseTo(1536, 6);
   });
 
+  it('reaches the edge on every side, whichever district lies furthest out', () => {
+    // The second is furthest right, the third lowest, the fifth furthest left and the sixth highest. The
+    // last is none of these, so every side has to remember the furthest one so far.
+    const districts = [[0, 0], [24, 0], [24, 24], [-24, 0], [-24, 24], [0, -24], [0, 0]].map(([x, y], index) =>
+      ({ ...generateDistrict(2026, 0), index, origin: { x: x!, y: y! } }));
+    const { settle, minZoom } = cameraLimits(view, 1, districts);
+    // Corners at tiles (-24, 48), (48, 0), (0, -24) and (48, 48), with 256 around.
+    const [left, right, top, bottom] = [-9216 - 256, 6144 + 256, -1536 - 256, 6144 + 256];
+    expect(minZoom).toBeCloseTo(1280 / (right - left), 9);
+    // Aimed at the outermost corner itself, which is open ground.
+    expect(settle({ x: -9216, y: 1536, zoom: 1 }).x).toBeCloseTo(left + 640, 6);
+    expect(settle({ x: 6144, y: 3072, zoom: 1 }).x).toBeCloseTo(right - 640, 6);
+    expect(settle({ x: 3072, y: -1536, zoom: 1 }).y).toBeCloseTo(top + 360, 6);
+    expect(settle({ x: 0, y: 6144, zoom: 1 }).y).toBeCloseTo(bottom - 360, 6);
+  });
+
   it('leaves an allowed camera alone', () => {
     const camera = { x: 100, y: 1500, zoom: 0.6 };
     expect(cameraLimits(view, 1, town(1)).settle(camera)).toEqual(camera);

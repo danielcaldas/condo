@@ -29,6 +29,7 @@ export interface Motion {
   grab(): void;
   /** View pixels the pointer moved, and when, in milliseconds. */
   drag(dx: number, dy: number, time: number): void;
+  /** Throws the map, unless the pointer rested. `Infinity` stops it for certain. */
   release(time: number): void;
   /** Moves the view itself by view pixels, as scrolling does. */
   scroll(dx: number, dy: number): void;

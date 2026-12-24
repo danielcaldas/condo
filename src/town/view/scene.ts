@@ -30,6 +30,8 @@ export interface Scene {
 export interface ScenePart {
   /** Changes exactly when the part must be built again. */
   signature: string;
+  /** Where it starts: the first of its tiles. */
+  tile: Tile;
   build(): Scene;
 }
 /** By a key that stays the same for the same place. */
@@ -50,7 +52,7 @@ export function landParts({ seed, districts }: Pick<SceneInput, 'seed' | 'distri
   const parts: SceneParts = new Map();
   const outside = outskirts(districts, size);
   const lawn = (x: number, y: number): void => {
-    parts.set(`lawn ${x},${y}`, { signature: '', build: () => collect(({ lay }) => lay('grass', x + LAWN / 2, y + LAWN / 2)) });
+    parts.set(`lawn ${x},${y}`, { signature: '', tile: { x, y }, build: () => collect(({ lay }) => lay('grass', x + LAWN / 2, y + LAWN / 2)) });
   };
   for (const { origin } of districts) {
     for (let y = 0; y < size; y += LAWN) for (let x = 0; x < size; x += LAWN) lawn(origin.x + x, origin.y + y);
@@ -59,6 +61,7 @@ export function landParts({ seed, districts }: Pick<SceneInput, 'seed' | 'distri
   for (const { origin } of outside) {
     parts.set(`meadow ${origin.x},${origin.y}`, {
       signature: `${seed}`,
+      tile: origin,
       build: () => collect(({ place }) => {
         for (const { tile, props } of dressMeadow(seed, origin, LAWN)) for (const prop of props) place(tile, prop);
       }),
@@ -80,6 +83,7 @@ export function landParts({ seed, districts }: Pick<SceneInput, 'seed' | 'distri
         const road = roads.has(x, y) ? `road-${roads.mask(x, y)}` : null;
         parts.set(`tile ${key}`, {
           signature: `${seed} ${type} ${road}`,
+          tile: { x, y },
           build: () => collect(({ lay, place }) => {
             const { ground = null, props = [] } = dressing(key) ?? {};
             const surface = road ?? ground;
@@ -104,6 +108,7 @@ export function lotParts({ districts, buildings, shops }: Omit<SceneInput, 'seed
     const use = building ? `building ${building.size} ${building.id}` : shopOn.has(lot.id) ? 'shop' : 'vacant';
     parts.set(lot.id, {
       signature: `${x},${y} ${frontOf(lot)} ${use}`,
+      tile: lot.tile,
       build: () => collect(({ scene, lay, shade, stand }) => {
         if (building) {
           lay('plot', x, y);

@@ -2,7 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { Button, ClayRoot, ConfirmDialog, Hint, MoneyField, NumberField, Stars, Switch, Tabs } from './index.ts';
+import type { IssueType } from '../../contracts/types.ts';
+import { Button, ClayRoot, ConfirmDialog, Hint, Icon, MoneyField, NumberField, Stars, Switch, Tabs } from './index.ts';
 import { formatNumber, parseNumber } from './number.ts';
 
 const show = (children: ReactNode) => {
@@ -269,5 +270,16 @@ describe('ConfirmDialog', () => {
     await user.tab({ shift: true });
     await user.keyboard('{Enter}');
     expect(onConfirm).toHaveBeenCalledOnce();
+  });
+});
+
+describe('issue icons', () => {
+  it('have a picture of their own for every issue', () => {
+    const issues: IssueType[] = [
+      'brokenGlass', 'stuckDoor', 'deadLight', 'leakingPipe', 'alarmFault', 'stuckElevator',
+      'powerFailure', 'waterFailure', 'pumpFailure', 'elevatorCrash', 'fire',
+    ];
+    const drawings = issues.map((name) => render(<Icon name={name} />).container.innerHTML);
+    expect(new Set(drawings).size).toBe(11);
   });
 });

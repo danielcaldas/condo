@@ -1,11 +1,12 @@
 /** The straight road of the engine's fixture: shops at 0 and 30, buildings at 7, 12, 33 and 36, the player at 0. */
-import { act, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { TaskKind } from '../../contracts/types.ts';
 import { nameAt, t } from '../../copy/index.ts';
 import { peopleNames } from '../../copy/names.ts';
 import { game as straightRoad } from '../../engine/core/fixture.ts';
 import { roadDistance } from '../../town/roads.ts';
+import { Icon, type IconName } from '../clay/index.ts';
 import { renderUi } from '../testing/render.tsx';
 
 vi.mock('../../town/roads.ts', async (original) => {
@@ -115,6 +116,16 @@ describe('a task', () => {
     await user.click(start(t('ui.task.meeting')));
     tick(30);
     expect(state.buildings).toHaveLength(reachable ? 4 : 3);
+  });
+
+  it('has the icon that the sign on the map has', () => {
+    const { task, show } = setUp();
+    task('issue', 18, pipe);
+    task('issue', 60, { place: 'mid', issue: 'fire', dueTick: TODAY + 400 });
+    const { row } = show();
+    const drawing = (name: IconName) => render(<Icon name={name} />).container.querySelector('svg')!.innerHTML;
+    expect(row('Cano a pingar').querySelector('svg')!.innerHTML).toBe(drawing('leakingPipe'));
+    expect(row(FIRE).querySelector('svg')!.innerHTML).toBe(drawing('fire'));
   });
 
   it('stands out in words when it is severe, and counts the seconds down', () => {

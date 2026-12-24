@@ -1,12 +1,13 @@
 // The town map the game shows: the clay scene, a camera, picking and lot markers.
 //
-// Order of a frame: size, town, camera, hover, markers, people, drawing. Nothing is drawn when nothing changed,
+// Order of a frame: size, town, camera, trouble, hover, markers, people, drawing. Nothing is drawn when nothing changed,
 // so whatever adds movement to the map must say so by setting `stale`. See layers.ts for things that move.
 import { Container, WebGLRenderer, type Sprite } from 'pixi.js';
 import type { GameState, Id, Lot, Tile } from '../../contracts/types.ts';
 import type { Box, CreateTownView, TownView, TownViewOptions } from '../../contracts/view.ts';
 import { t } from '../../copy/index.ts';
 import { cameraLimits, cameraShowing, roomIn, STREET_ZOOM, toView, toWorld, visibleBox, type Camera } from './camera.ts';
+import { createConstruction } from './construction.ts';
 import { listenToMap } from './input.ts';
 import { project, type Point } from './iso.ts';
 import { createLayers, type Placed } from './layers.ts';
@@ -14,10 +15,16 @@ import { createMarkers } from './markers.ts';
 import { createMotion, type Motion } from './motion.ts';
 import { createPeople } from './people/people.ts';
 import { buildingTarget, frontFirst, lotTarget, pickAt, type Target } from './picking.ts';
-import { comparePlans, landParts, lotParts, type SceneParts } from './scene.ts';
+import { comparePlans, frontOf, landParts, lotParts, type SceneParts } from './scene.ts';
 import { glowOf, loadArt, type Art } from './sprites.ts';
+import { createTrouble } from './trouble/trouble.ts';
 import { watchTown } from './watch.ts';
 
+/**
+ * From this far, people and cars are a few pixels large and the whole town has to be drawn for them, so
+ * their steps are drawn only this often a second.
+ */
+const FAR = { zoom: 0.13, redraws: 20 };
 /** The colour of the lawn, for the country beyond the meadow. */
 const BACKGROUND = '#b9c570';
 /** Longest step in seconds, so nothing leaps after the tab was hidden. */
@@ -61,6 +68,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
 
   const layers = createLayers(art);
   const markers = createMarkers(layers);
+  const trouble = createTrouble(layers, art);
   const people = createPeople(art, layers);
   const stage = new Container({ children: [layers.world] });
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -74,7 +82,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   let resized = true;
   let pixelRatio = 0;
 
-  const land = new Map<string, { signature: string; placed: Placed }>();
+  const land = createConstruction(layers);
   const onLots = new Map<string, { signature: string; placed: Placed }>();
   let lots = new Map<Id, Lot>();
   let buildingTargets: Target[] = [];
@@ -90,6 +98,10 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   /** Where places were framed. Until the player moves on, only this part has to stay within the town. */
   let room: Box | null = null;
 
+  /** Somebody walked or drove since the last picture, and when that may be drawn from far away, in seconds. */
+  let crowdMoved = false;
+  let crowdDue = 0;
+
   let pointer: Point | null = null;
   let hovered: Target | null = null;
   let glow: { over: Container; copies: Container } | null = null;
@@ -101,7 +113,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   const redraw = (): void => { stale = true; };
   canvas.addEventListener('webglcontextrestored', redraw);
 
-  const update = (drawn: typeof land, wanted: SceneParts): void => {
+  const update = (drawn: typeof onLots, wanted: SceneParts): void => {
     const { remove, build } = comparePlans(new Map([...drawn].map(([key, { signature }]) => [key, signature])), wanted);
     for (const key of remove) {
       layers.remove(drawn.get(key)!.placed);
@@ -120,8 +132,12 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
     stale = true;
   };
 
-  const pick = (point: Point): Target | null =>
-    motion && pickAt(toWorld(motion.camera, size, point), motion.camera.zoom, targets);
+  const pick = (point: Point): Target | null => {
+    if (!motion) return null;
+    const { zoom } = motion.camera;
+    const at = toWorld(motion.camera, size, point);
+    return pickAt(at, zoom, targets, trouble.signAt(at, zoom));
+  };
 
   const brighten = (target: Target | null): void => {
     const over = (target && onLots.get(target.lotId)?.placed.thing) ?? null;
@@ -192,7 +208,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
 
       const change = townChange(state);
       if (change.land) {
-        update(land, landParts({ seed: state.town.seed, districts: state.town.districts }));
+        land.plan(landParts({ seed: state.town.seed, districts: state.town.districts }));
         lots = new Map(state.town.districts.flatMap((district) => district.lots.map((lot) => [lot.id, lot])));
       }
       if (change.lots) {
@@ -223,22 +239,33 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       const moved = motion.step(passed);
       if (room && !moved) forgetRoom(state, motion);
       const { camera } = motion;
-      if (moved || newSize || change.lots) {
+      const view = visibleBox(camera, size);
+      const grew = land.work(view);
+      if (moved || newSize || change.lots || grew) {
         const { world } = layers;
         world.scale.set(camera.zoom);
         // Whole screen pixels keep the art sharp.
         const snap = (value: number): number => Math.round(value * pixelRatio) / pixelRatio;
         world.position.set(snap(size.width / 2 - camera.x * camera.zoom), snap(size.height / 2 - camera.y * camera.zoom));
-        layers.show(visibleBox(camera, size));
+        layers.show(view);
         stale = true;
       }
+
+      trouble.read(state, now, change.lots, ({ lotId }) => {
+        const lot = lots.get(lotId);
+        const thing = onLots.get(lotId)?.placed.thing;
+        return lot && thing ? { thing, front: frontOf(lot) } : null;
+      });
+      if (trouble.update(now, camera.zoom, view, reducedMotion.matches)) stale = true;
 
       if (canvas.style.cursor !== 'grabbing') watchPointer();
       markers.update(now, camera.zoom, reducedMotion.matches, hovered?.kind === 'lot' ? hovered.id : null);
       if (markers.any && !reducedMotion.matches) stale = true;
-      if (people.update(state, now, camera, size, reducedMotion.matches)) stale = true;
-      if (!stale) return;
+      if (people.update(state, now, camera, size, reducedMotion.matches)) crowdMoved = true;
+      if (!stale && !(crowdMoved && (camera.zoom >= FAR.zoom || now >= crowdDue))) return;
       stale = false;
+      crowdMoved = false;
+      crowdDue = now + 1 / FAR.redraws;
       renderer.render(stage);
     },
     highlightLots(ids) {
@@ -269,6 +296,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       stopListening();
       canvas.removeEventListener('webglcontextrestored', redraw);
       markers.destroy();
+      trouble.destroy();
       people.destroy();
       stage.destroy({ children: true });
       renderer.destroy({ removeView: true });

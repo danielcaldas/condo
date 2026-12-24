@@ -18,10 +18,14 @@ const OUTAGES: Record<NonNullable<Task['utility']>, IssueType> = {
 export function cutUnpaidSupplies(ctx: Ctx): void {
   const { state } = ctx;
   const cutBefore = state.tick - days(TASKS.bill.cutAfterDaysOverdue);
+  // Most overdue bills have cut their supply already; this spares them a search through every task.
+  const openBefore = new Set(state.tasks.filter((task) => task.issue).map((task) => `${task.buildingId} ${task.issue}`));
   for (const bill of state.tasks.filter((task) => task.kind === 'bill' && task.dueTick <= cutBefore)) {
     const { utility, buildingId } = bill;
+    if (!utility || openBefore.has(`${buildingId} ${OUTAGES[utility]}`)) continue;
     const building = state.buildings.find(({ id }) => id === buildingId);
-    if (!utility || !building || isIssueOpen(state, building.id, OUTAGES[utility])) continue;
+    // Asked again, because this loop opens outages itself.
+    if (!building || isIssueOpen(state, building.id, OUTAGES[utility])) continue;
     openIssue(ctx, building, OUTAGES[utility], bill.id);
     ctx.emit({ type: 'utilityCut', buildingId: building.id, utility });
   }

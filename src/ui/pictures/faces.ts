@@ -3,7 +3,7 @@ import type { OwnerId } from '../../contracts/types.ts';
 import { peopleNames } from '../../copy/names.ts';
 import { pick, randomForText } from '../../town/view/hash.ts';
 
-export type Mood = 'calm' | 'pleased' | 'cross';
+export type Mood = 'calm' | 'pleased' | 'grumpy' | 'cross';
 export type Hair = 'crop' | 'parted' | 'curls' | 'bald' | 'long' | 'bob' | 'bun' | 'ponytail' | 'bigCurls';
 export type Headwear = 'flatCap' | 'cap' | 'headscarf';
 

@@ -143,3 +143,9 @@ User messages/interruptions kill Agent-tool subagents; swarm members survive. Pr
 KILLED by interruption, work kept in worktrees: u2-tasks (2 commits + 4 edited files), u3-people (all uncommitted, 14 files), u5-meeting (3 commits + css). Resume by SendMessage to a7a60a47cc45a569d / ae2d4d457b579472f / ae52b1799f3a8d766 only once the user says so.
 b3 follow-up e1e5b3e: with v1-verify. u4-money f72e981: opus review running. m2-camera 9bebae5: sonnet review restarted as m2-camera-review.
 HANDOFF 2026-12-24: user stopped the session to continue on another device. main f53c447. b3 follow-up e1e5b3e verified READY by v1-verify, not merged. WIP commits (unchecked): u2 4fe7b5b, u3 3d979cb, u5 61bf0d4. u4 f72e981 opus review and m2-camera 9bebae5 sonnet review both cut short, no verdict.
+
+## Cloud session, from 2026-12-24 (Claude Code on the web)
+Daniel's prompt: finish everything autonomously; away until 3 January; push main after each merge; Opus 5.6 freely, never Fable; street art opinion and playtest don't block. If balance conditions can't pass with balance.ts alone, the smallest rule change, in its own commit.
+Setup: worktrees in /home/user/wt/<branch>, Node 22, all agents run as background Agent subagents with an explicit model. main verified at 00e2d20: 1,370 tests, typecheck and copy check pass.
+Ruling: i3-bots (7.5) starts now, in parallel with the windows, because it needs only the engine — cost: bots may need small updates if later work changes a rule.
+Wave 1: m2-camera review (Sonnet), u4-money review (Opus), u2-tasks, u3-people, u5-meeting (Opus workers), i3-bots (Opus worker).

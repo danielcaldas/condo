@@ -1,7 +1,6 @@
-/** Things drawn over the windows. Each file shows itself when the game calls for it, and null otherwise. */
+/** Things drawn over the windows. Each shows itself when the game calls for it, and nothing otherwise. */
 import type { FC } from 'react';
 import { Alerts } from './alerts.tsx';
-import { Endings } from './endings.tsx';
-import { Meeting } from './meeting.tsx';
+import { Scenes } from './Scenes.tsx';
 
-export const overlays: readonly FC[] = [Alerts, Meeting, Endings];
+export const overlays: readonly FC[] = [Alerts, Scenes];

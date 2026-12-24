@@ -1,1 +1,18 @@
 /* Only for this window: start every rule with .finances-window. */
+.finances-window h3 { margin: 4px 0 10px; font-size: 18px; font-weight: 650; }
+.finances-window .clay-facts { grid-template-columns: 1fr; gap: 6px; margin: 0; }
+.finances-window .clay-facts > div { display: flex; justify-content: space-between; gap: 18px; }
+.finances-window dd { margin: 0; }
+.finances-window .finances-sum { padding-top: 6px; border-top: 2px solid var(--cream-deep); font-weight: 650; }
+.finances-window .finances-danger {
+  margin-top: 10px; padding: 9px 13px 11px; border-radius: var(--round-s); font-weight: 600;
+  color: var(--on-colour); background: var(--danger);
+}
+.finances-window .finances-chart { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.finances-window .finances-chart li { display: grid; grid-auto-rows: max-content; justify-items: center; gap: 2px; text-align: center; font-size: 14px; }
+.finances-window .finances-chart li > :last-child { color: var(--ink-soft); }
+.finances-window :is(.finances-gain, .finances-loss) { display: flex; flex-direction: column; width: 34px; height: 62px; }
+.finances-window .finances-gain { justify-content: flex-end; border-bottom: 2px solid var(--ink-soft); }
+.finances-window .finances-loss { height: 40px; margin-top: -2px; }
+.finances-window .finances-gain > span { border-radius: 4px 4px 0 0; background: var(--blue); }
+.finances-window .finances-loss > span { border-radius: 0 0 4px 4px; background: var(--danger); }

@@ -49,8 +49,6 @@ const NEWS: Record<Exclude<GameEvent['type'], 'taskCreated' | 'taskCompleted'>, 
   gameOver: true,
 };
 
-export const isTravelling = ({ player }: GameState): boolean => player.job?.phase === 'travel';
-
 /** Whether something in these events, which led to this state, ends the hurry. */
 function isNews(events: readonly GameEvent[], state: GameState): boolean {
   return events.some((event) => {
@@ -62,6 +60,8 @@ function isNews(events: readonly GameEvent[], state: GameState): boolean {
   });
 }
 
-/** Whether to go back to the normal speed after a tick. `wasTravelling` is about the player, before it. */
-export const endsHurry = (events: readonly GameEvent[], state: GameState, wasTravelling: boolean): boolean =>
-  whyNotFast(state) !== null || isNews(events, state) || (wasTravelling && !isTravelling(state));
+/**
+ * Whether to go back to the normal speed after a tick. Not when the player arrives: the work starts by itself.
+ */
+export const endsHurry = (events: readonly GameEvent[], state: GameState): boolean =>
+  whyNotFast(state) !== null || isNews(events, state);

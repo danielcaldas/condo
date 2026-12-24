@@ -3,7 +3,7 @@
  * game knows about it. Here is when it is allowed and what ends it, so that it never costs the player
  * something they would have handled at the normal speed.
  */
-import { TIME } from '../config/balance.ts';
+import { CASH } from '../config/balance.ts';
 import type { GameEvent } from '../contracts/api.ts';
 import type { GameState } from '../contracts/types.ts';
 import { isSevere } from '../rules/tasks.ts';
@@ -17,7 +17,7 @@ export const FAST_TIMES = 5;
 export type SlowReason = 'stopped' | 'work' | 'wages';
 
 /** The last day the player can still do something about the wages. */
-const isPayday = (tick: number): boolean => weekdayOf(dayOf(tick)) === TIME.daysPerWeek - 1;
+const isPayday = (tick: number): boolean => weekdayOf(dayOf(tick)) === CASH.paydayWeekday;
 
 /** Why the game may not go faster now, or null when nothing waits for the player. */
 export function whyNotFast(state: GameState): SlowReason | null {

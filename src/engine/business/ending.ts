@@ -5,14 +5,14 @@ import type { GameState } from '../../contracts/types.ts';
 import { OK, rejected } from '../result.ts';
 
 /** A multiple of the average stored weekly profit, in whole cents. */
-function valueCents({ weeklyProfitCents: profits }: GameState): number {
+function valueCents({ weeklyProfitCents: profits }: Pick<GameState, 'weeklyProfitCents'>): number {
   const total = profits.reduce((sum, profit) => sum + profit, 0);
   const average = profits.length > 0 ? total / profits.length : 0;
   return Math.max(SELLING.minValueCents, Math.round(SELLING.profitMultiple * average));
 }
 
 /** What selling now would bring: the company's value, and the cash the next company starts with. */
-export function saleOf(state: GameState): { valueCents: number; carriedCents: number } {
+export function saleOf(state: Pick<GameState, 'cashCents' | 'weeklyProfitCents'>): { valueCents: number; carriedCents: number } {
   const value = valueCents(state);
   return { valueCents: value, carriedCents: Math.max(0, state.cashCents + value) };
 }

@@ -14,7 +14,7 @@ export const sizeOf = (name: PartName): number => frames[name][6]!;
 /** One image, placed relative to the thing it belongs to, in world pixels. */
 export interface Piece { part: PartName; x: number; y: number; tint?: number; alpha?: number }
 
-export function hasPart(name: string): name is PartName {
+function hasPart(name: string): name is PartName {
   return Object.hasOwn(frames, name);
 }
 

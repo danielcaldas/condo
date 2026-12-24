@@ -3,7 +3,7 @@ import type { Point } from './iso.ts';
 import type { Motion } from './motion.ts';
 
 /** View pixels a pointer may shake during a click. */
-export const DRAG_START = 5;
+const DRAG_START = 5;
 /** Zoom of one key press or one notch of a mouse wheel. */
 const ZOOM_STEP = 1.25;
 /** Milliseconds without wheel events after which the next one may come from another device. */

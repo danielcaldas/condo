@@ -10,7 +10,7 @@ import { buildingName, dueText, taskName } from '../format.ts';
 import type { WindowId } from '../windows/types.ts';
 
 /** Most important first. A called meeting is not here: it comes from the state, before all of these. */
-export const KINDS = ['cut', 'severe', 'promise', 'lost', 'quit', 'won', 'proposal', 'refused', 'expired', 'district', 'loss'] as const;
+const KINDS = ['cut', 'severe', 'promise', 'lost', 'quit', 'won', 'proposal', 'refused', 'expired', 'district', 'loss'] as const;
 export type NoticeKind = (typeof KINDS)[number];
 
 type Many = Exclude<NoticeKind, 'quit' | 'district' | 'loss'>;

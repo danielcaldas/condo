@@ -16,8 +16,8 @@
  *    140%. Every price within 10% has to win, not only the best of them.
  * 5. Survival: under 20% of the mixed games end in game over.
  */
-import { SELLING } from '../src/config/balance.ts';
 import type { GameState } from '../src/contracts/types.ts';
+import { saleOf } from '../src/engine/business/ending.ts';
 import type { GameResult } from './results.ts';
 
 /**
@@ -27,9 +27,7 @@ import type { GameResult } from './results.ts';
  */
 export function netWorthCents(state: Pick<GameState, 'phase' | 'cashCents' | 'weeklyProfitCents'>): number {
   if (state.phase === 'gameOver') return Math.max(0, state.cashCents);
-  const profits = state.weeklyProfitCents;
-  const average = profits.reduce((sum, profit) => sum + profit, 0) / Math.max(1, profits.length);
-  return state.cashCents + Math.max(SELLING.minValueCents, Math.round(SELLING.profitMultiple * average));
+  return state.cashCents + saleOf(state).valueCents;
 }
 
 /** The value below which this share of the list lies, between two entries where needed. */
@@ -47,9 +45,9 @@ export const median = (values: readonly number[]): number => quantile(values, 0.
 
 export interface Verdict { name: string; pass: boolean | null; detail: string }
 
-export const RUSHES = ['rush-cleaning', 'rush-office', 'rush-maintenance'] as const;
-export const FAIR_PRICES = ['mixed-90', 'mixed', 'mixed-110'] as const;
-export const EXTREME_PRICES = ['mixed-60', 'mixed-140'] as const;
+const RUSHES = ['rush-cleaning', 'rush-office', 'rush-maintenance'] as const;
+const FAIR_PRICES = ['mixed-90', 'mixed', 'mixed-110'] as const;
+const EXTREME_PRICES = ['mixed-60', 'mixed-140'] as const;
 
 const euros = (cents: number) => `${Math.round(cents / 100)} EUR`;
 

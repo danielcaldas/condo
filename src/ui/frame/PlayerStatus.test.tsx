@@ -2,7 +2,7 @@
 import { act, screen, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { t } from '../../copy/index.ts';
-import { buildingNames, theBuilding } from '../../copy/names.ts';
+import { buildingNames } from '../../copy/names.ts';
 import { game as straightRoad } from '../../engine/core/fixture.ts';
 import { renderUi } from '../testing/render.tsx';
 

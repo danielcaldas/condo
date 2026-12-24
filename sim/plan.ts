@@ -101,7 +101,7 @@ function loadsWithOneMore(state: GameState, distance: Distance): Load[] {
 }
 
 /** The week's work for these buildings. */
-export function weeklyNeeds(loads: readonly Load[]): Needs {
+function weeklyNeeds(loads: readonly Load[]): Needs {
   const office: Need = { count: 0, work: 0, tiles: 0 };
   const cleaning: Need = { count: 0, work: 0, tiles: 0 };
   const maintenance: Need = { count: 0, work: 0, tiles: 0 };

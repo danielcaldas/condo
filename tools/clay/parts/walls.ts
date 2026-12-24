@@ -198,7 +198,7 @@ export function awning(w: number, stripes: boolean, reach = 0.15): Clay {
   return join(...pieces);
 }
 
-export function shutters(kind: Kind): Clay[] {
+function shutters(kind: Kind): Clay[] {
   const { w, h, foot } = WINDOW[kind];
   return both(kind, (wall) => bays(kind).flatMap((u) => [-1, 1].flatMap((side) => {
     const x = u + side * (w * 0.75 + 0.022);
@@ -207,11 +207,11 @@ export function shutters(kind: Kind): Clay[] {
   })));
 }
 
-export const floorTrim = (kind: Kind): Clay[] => {
+const floorTrim = (kind: Kind): Clay[] => {
   const { w, h, foot, arch } = WINDOW[kind];
   return [ledge(kind, 0), ...both(kind, (wall) => bays(kind).flatMap((u) => windowAt(u, wall, w, h, foot, arch)))];
 };
-export function groundTrim(kind: Kind, face: 'l' | 'r'): { trim: Clay[]; leaf: Clay[] } {
+function groundTrim(kind: Kind, face: 'l' | 'r'): { trim: Clay[]; leaf: Clay[] } {
   const wall = KINDS[kind].width / 2;
   const door = doorway(kind, wall);
   const side = (list: Clay[], right: boolean): Clay[] => (right ? list.map(toRight) : list);

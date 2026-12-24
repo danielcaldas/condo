@@ -15,6 +15,9 @@ import { createTrail, type Ground, type Manner, type Trip } from './trail.ts';
 /** Seconds of half a movement at work. */
 const STROKE = 0.36;
 
+/** Someone on foot whose place changes by more tiles than this pops up in the new one. */
+const NEW_PLACE = 0.5;
+
 /** What everybody shares. */
 export interface Stage {
   art: Art;
@@ -70,6 +73,8 @@ export function createMember(id: Id, { art, layers, jumps, queue, parked }: Stag
   /** Where they are seen, for the next trip to start from. */
   let at: Ground = { x: 0, y: 0 };
   let riding = false;
+  /** Where they stand, since they got out. */
+  let stood: Ground | null = null;
 
   /** The place at the kerb that is theirs, from the moment they set out; 0 when all are taken or none is needed. */
   const placeForCar = (state: GameState, { atBuilding, lot }: Standing): number => {
@@ -77,6 +82,10 @@ export function createMember(id: Id, { art, layers, jumps, queue, parked }: Stag
     queue.leave(`car ${id}`);
     return 0;
   };
+
+  /** Whoever is done with a job stays at that door, with their car, until they set out. */
+  const stay = (now: Standing): Standing =>
+    (standing && !now.working && standing.lot ? { ...now, lot: standing.lot, atBuilding: standing.atBuilding } : now);
 
   const start = (movement: Movement, actor: Actor, { state, places, first }: Moment) => {
     const { path, teleportAfter } = movement.route;
@@ -115,6 +124,7 @@ export function createMember(id: Id, { art, layers, jumps, queue, parked }: Stag
     car = null;
     standing = null;
     riding = true;
+    stood = null;
     at = going;
     onFoot.hide();
     return onWheels.show(going, ridingPicture(trade, level, going.way), size);
@@ -122,12 +132,12 @@ export function createMember(id: Id, { art, layers, jumps, queue, parked }: Stag
 
   const rest = (actor: Actor | Worker, { state, places, life, size }: Moment): boolean => {
     // It takes a search through the tasks, so only when the engine has moved on.
-    const now = standing && known?.tick === state.tick && known.places === places ? standing : standingOf(state, actor, places);
+    const now = standing && known?.tick === state.tick && known.places === places ? standing : stay(standingOf(state, actor, places));
     known = { tick: state.tick, places };
     if (standing?.lot !== now.lot || standing.working !== now.working) {
       queue.leave(id);
       car = null;
-      const kerb = placeForCar(state, now);
+      const kerb = trail.halt ? 0 : placeForCar(state, now);
       if (kerb > 0) {
         const way = trail.arrival ?? parkingWay(now.lot);
         car = { place: parkingSpot(now.tile, way, kerb), key: parkedAt(now.tile, way) };
@@ -141,13 +151,15 @@ export function createMember(id: Id, { art, layers, jumps, queue, parked }: Stag
     else onWheels.hide();
 
     const spot = halo || !now.outside ? 0 : queue.take(now.lot?.id ?? `${now.tile.x},${now.tile.y}`, id, now.working ? ROOM.working : ROOM.idle);
-    const place = (!now.working && trail.halt) || doorstep(now.lot, now.tile, spot);
+    const place = trail.halt || doorstep(now.lot, now.tile, spot);
     at = car?.place ?? place;
     if (!halo && spot === 0) {
       queue.leave(id);
       onFoot.hide();
       return changed;
     }
+    if (stood && Math.hypot(place.x - stood.x, place.y - stood.y) > NEW_PLACE) onFoot.vanish();
+    stood = place;
     const stroke = now.working ? Math.floor(life / STROKE + (own + 1) * 5) : null;
     return onFoot.show(place, standingPicture(trade, place.way, stroke), size) || changed;
   };

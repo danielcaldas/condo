@@ -13,7 +13,7 @@ export interface Standing {
   lot: Lot | null;
   tile: Tile;
   working: boolean;
-  /** They came for a task at a building, not for paperwork or to wait at a shop. */
+  /** The lot is a building they came to, where their car is parked; not a shop. */
   atBuilding: boolean;
   /** In front of the door, if there is room. */
   outside: boolean;
@@ -56,7 +56,7 @@ export function standingOf(state: Company, actor: Actor | Worker, places: Places
   }
   const lot = places.shopAt(tile) ?? places.lotAt(tile);
   const free = 'stars' in actor && isOnDuty(actor, state.tick);
-  return { lot, tile, working: false, atBuilding: false, outside: isPlayer || free };
+  return { lot, tile, working: false, atBuilding: lot?.kind === 'building', outside: isPlayer || free };
 }
 
 /** Along the front of the lot, on both sides of its middle, where the player stands. */

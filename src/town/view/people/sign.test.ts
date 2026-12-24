@@ -20,7 +20,30 @@ describe('the pin of the player', () => {
     const above = pinPlace({ x: 600, y: -900 }, view);
     expect(above.y).toBe(104);
     expect(Math.cos(above.angle)).toBeCloseTo(-1);
-    expect(pinPlace({ x: 600, y: 3000 }, view)).toMatchObject({ y: 680, angle: 0, away: true });
+    expect(pinPlace({ x: 600, y: 3000 }, view)).toMatchObject({ y: 590, angle: 0, away: true });
+  });
+
+  it('stays clear of the cards along the bottom and the notices over them, on both sides', () => {
+    // Computer and task begin 116 pixels from the bottom; three notices of 48 reach up to 280, 408 from the side.
+    for (const target of [{ x: 3000, y: 3000 }, { x: -3000, y: 3000 }, { x: 3000, y: 560 }, { x: 1000, y: 3000 }, { x: 300, y: 3000 }]) {
+      expect(pinPlace(target, view).y).toBeLessThanOrEqual(440);
+    }
+    // A player in view keeps the pin over the head, as far down as the cards allow.
+    expect(pinPlace({ x: 1100, y: 580 }, view)).toMatchObject({ x: 1100, y: 580, angle: 0 });
+  });
+
+  it('never leaps while the player goes past the edges', () => {
+    const track = [
+      ...Array.from({ length: 400 }, (_, i) => ({ x: -200 + i * 4, y: 900 })),
+      ...Array.from({ length: 200 }, (_, i) => ({ x: 1100, y: 900 - i * 4 })),
+      ...Array.from({ length: 100 }, (_, i) => ({ x: 1100 + i * 4, y: 560 })),
+    ];
+    let last: { x: number; y: number } | null = null;
+    for (const target of track) {
+      const { x, y } = pinPlace(target, view);
+      if (last && target !== track[400] && target !== track[600]) expect(Math.hypot(x - last.x, y - last.y)).toBeLessThan(20);
+      last = { x, y };
+    }
   });
 
   it('turns bit by bit as the player leaves the view', () => {

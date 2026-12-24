@@ -8,7 +8,9 @@ import { project } from '../iso.ts';
 import { createLayers, type TownLayers } from '../layers.ts';
 import { frames } from '../parts.ts';
 import type { Art } from '../sprites.ts';
+import { parkedAt, placeOf, trafficOf } from './ambient.ts';
 import { createPeople, type People } from './people.ts';
+import { parkingWay } from './places.ts';
 
 const source = new TextureSource({ width: 10, height: 10 });
 const textures = new Map(Object.entries(frames).map(([name, frame]) => {
@@ -35,6 +37,7 @@ function seen(from: Container = layers.world, x = 0, y = 0): { name: string; x: 
   return from.children.flatMap((child) => seen(child, x + child.x, y + child.y));
 }
 const named = (pattern: RegExp) => seen().filter(({ name }) => pattern.test(name));
+const images = (from: Container = layers.world): Sprite[] => (from instanceof Sprite ? [from] : from.children.flatMap((child) => images(child)));
 const STAFF = /^(office|cleaning|maintenance)-(stand|work|ride)/;
 const PLAYER = /^player-(stand|work|ride|car|van)/;
 
@@ -195,6 +198,46 @@ describe('movement', () => {
     expect(Math.hypot(me!.x - middle.x, me!.y - middle.y)).toBeLessThan(40);
   });
 
+  it('has the pin over the player all the way', () => {
+    settle();
+    travel(state.player, roadFrom(home.access, 4));
+    const gaps: number[] = [];
+    const xs: number[] = [];
+    run(15, () => {
+      const [[pin], [me]] = [named(/^player-pin$/), named(/^player-ride/)];
+      if (!me) return;
+      gaps.push(Math.abs(pin!.x - me.x));
+      xs.push(pin!.x);
+    });
+    expect(Math.max(...gaps)).toBeLessThan(1);
+    expect(Math.abs(xs.at(-1)! - xs[0]!)).toBeGreaterThan(200);
+  });
+
+  it('does not go back to where a trip was stopped after a job that needs no travel', () => {
+    settle();
+    const path = roadFrom(home.access, 4);
+    travel(state.player, path, 10);
+    run(25);
+    state.player.movement = null;
+    state.player.pos = path[2]!;
+    run(5);
+    const height = (): number => images().find(({ texture }) => PLAYER.test(texture.label!))!.parent!.scale.y;
+    expect(height()).toBe(1);
+    state.player.job = work('paper');
+    // They do not slide to the door: they pop up there.
+    tick();
+    frame();
+    expect(height()).toBeLessThan(0.5);
+    run(5);
+    expect(height()).toBe(1);
+    const [atWork] = named(PLAYER);
+    state.player.job = null;
+    run(5);
+    const [after] = named(PLAYER);
+    expect(after!.name).toContain('-stand-');
+    expect([after!.x, after!.y]).toEqual([atWork!.x, atWork!.y]);
+  });
+
   it('forgets where someone was halted when another save is loaded', () => {
     settle();
     const path = roadFrom(home.access, 4);
@@ -251,10 +294,102 @@ describe('vehicles', () => {
     expect(kinds).toEqual(['cleaning-ride', 'team-car', 'team-van']);
   });
 
+  it('stay parked when the work is done, until their owner sets out', () => {
+    // A shop on the other side of the same piece of road takes nobody away from the building.
+    const over = { x: 2 * home.access.x - home.tile.x, y: 2 * home.access.y - home.tile.y };
+    lots.set('l-over', { id: 'l-over', kind: 'shop', tile: over, access: home.access });
+    state.shops.push({ id: 's-over', lotId: 'l-over' });
+    state.tasks = [makeTask({ id: 'clean', kind: 'cleaning', buildingId: state.buildings[0]!.id })];
+    for (const level of [1, 2]) {
+      state.vehicleLevel = level;
+      const there = roadFrom(home.access, 4).toReversed();
+      state.player.job = { ...work('clean'), phase: 'travel' };
+      settle();
+      travel(state.player, there);
+      run(22);
+      state.player.job = work('clean');
+      run(5);
+      const vehicle = named(/^player-(car|van)/);
+      const me = named(/^player-work/);
+      expect([vehicle.length, me.length]).toEqual([1, 1]);
+      state.player.job = null;
+      run(5);
+      expect(named(/^player-(car|van)/)).toEqual(vehicle);
+      const [idle] = named(/^player-stand/);
+      expect([idle!.x, idle!.y]).toEqual([me[0]!.x, me[0]!.y]);
+      travel(state.player, there.toReversed());
+      run(10);
+      expect(named(/^player-(car|van|stand|work)/)).toHaveLength(1);
+      expect(named(/^player-(car|van)/)[0]!.x).not.toBe(vehicle[0]!.x);
+      run(15);
+    }
+  });
+
+  it('are still there when a save is loaded with the player at a building', () => {
+    state.vehicleLevel = 1;
+    settle();
+    expect(named(/^player-car/)).toHaveLength(1);
+  });
+
+  it('do not appear beside someone stopped on the way at the door of a building', () => {
+    state.vehicleLevel = 1;
+    settle();
+    const path = roadFrom(home.access, 4);
+    travel(state.player, [...path.slice(0, 3).toReversed(), ...path.slice(1, 4)], 10);
+    run(23);
+    // The road leads past the building they started from.
+    state.player.movement = null;
+    state.player.pos = { ...home.access };
+    run(5);
+    expect(named(/^player-stand/)).toHaveLength(1);
+    expect(named(/^player-car/)).toEqual([]);
+  });
+
+  it('stay the same on a trip during which better ones are bought', () => {
+    state.vehicleLevel = 1;
+    settle();
+    travel(state.player, roadFrom(home.access, 4));
+    run(5);
+    state.vehicleLevel = 2;
+    run(5);
+    expect(named(/^player-car/)).toHaveLength(1);
+    expect(named(/^player-van/)).toEqual([]);
+  });
+
+  it('make the traffic go round where they are parked', () => {
+    const [district] = state.town.districts;
+    const { cars } = trafficOf(state.town.seed, district!);
+    // A moment at which a car of the town drives by a building, on its side of the road.
+    const passing = (() => {
+      for (let life = 2; life < 60; life += 0.1) for (const car of cars) {
+        const { x, y, way } = placeOf(car, life);
+        const by = [...lots.values()].find(({ kind, access }) => kind === 'building' && access.x === Math.floor(x) && access.y === Math.floor(y));
+        if (by && way % 2 === 0 && parkingWay(by) === way && Math.abs((way % 4 === 0 ? y : x) % 1 - 0.5) < 0.1) return { life, car, by, way };
+      }
+      throw new Error('no car passes any building');
+    })();
+    const { life, car, by, way } = passing;
+    state.vehicleLevel = 2;
+    state.buildings[0]!.lotId = by.id;
+    state.tasks = [makeTask({ id: 'clean', kind: 'cleaning', buildingId: state.buildings[0]!.id })];
+    hire(1, by.access, { job: work('clean') });
+    lookAt(by.access);
+    settle();
+    const passed = Math.round(life / 0.05);
+    for (let i = 0; i < passed; i += 1) frame(0.05);
+    const parked = new Set([parkedAt(by.access, way)]);
+    const [round, straight] = [placeOf(car, passed * 0.05, parked), placeOf(car, passed * 0.05)].map(({ x, y }) => project(x, y));
+    const distance = (to: { x: number; y: number }): number => Math.min(...named(/^town-/).map(({ x, y }) => Math.hypot(x - to.x, y - to.y)));
+    expect(distance(round!)).toBeLessThan(1);
+    expect(distance(straight!)).toBeGreaterThan(15);
+  });
+
   it('have two places at a building, which come free again, and never stand in each other', () => {
     state.vehicleLevel = 2;
     state.tasks = [makeTask({ id: 'clean', kind: 'cleaning', buildingId: state.buildings[0]!.id })];
     const there = roadFrom(home.access, 4).toReversed();
+    // Not at this building, where the player's own van would take a place.
+    state.player.pos = { ...shops[0].access };
     settle();
     hire(4, there[0]!);
     for (const [i, worker] of state.workers.entries()) {
@@ -324,6 +459,17 @@ describe('the jump between shops', () => {
     expect(named(/^jump-/)).toEqual([]);
   });
 
+  it('is one show for all who leave together', () => {
+    const middle = { x: (shops[0].tile.x + shops[1].tile.x) / 2, y: (shops[0].tile.y + shops[1].tile.y) / 2 };
+    lookAt(middle, 0.12);
+    const [from, to] = [roadFrom(shops[0].access, 1), roadFrom(shops[1].access, 3)];
+    hire(12, from[1]!);
+    settle();
+    for (const worker of state.workers) travel(worker, [from[1]!, from[0]!, ...to], 5, 1);
+    run(8);
+    expect(named(RINGS)).toHaveLength(2);
+  });
+
   it('is a quiet ring under reduced motion', () => {
     still = true;
     const middle = { x: (shops[0].tile.x + shops[1].tile.x) / 2, y: (shops[0].tile.y + shops[1].tile.y) / 2 };
@@ -358,6 +504,19 @@ describe('reduced motion', () => {
     travel(state.player, roadFrom(home.access, 4));
     expect(run(10)).toBeGreaterThan(50);
   });
+});
+
+it('has the traffic of the town that is on show, after another company began', () => {
+  lookAt({ x: 12, y: 12 }, 0.1);
+  settle();
+  state = { ...createBaseState(8), phase: 'running' };
+  lots = new Map(state.town.districts[0]!.lots.map((lot) => [lot.id, lot]));
+  settle();
+  const { cars } = trafficOf(8, state.town.districts[0]!);
+  const wanted = cars.map((car) => placeOf(car, 0)).map(({ x, y }) => project(x, y));
+  const shown = named(/^town-/);
+  expect(shown).toHaveLength(cars.length);
+  for (const { x, y } of wanted) expect(Math.min(...shown.map((car) => Math.hypot(car.x - x, car.y - y)))).toBeLessThan(5);
 });
 
 it('leaves nothing behind', () => {

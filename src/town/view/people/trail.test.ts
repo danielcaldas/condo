@@ -205,12 +205,66 @@ describe('someone stopped on the way', () => {
     }
   });
 
+  it('goes no further when stopped on the very last tick, a tile short for the engine', () => {
+    const trail = createTrail();
+    const { actor, at } = watch(trail);
+    actor.movement = go(row(0, 3), 2, null, 1);
+    at(102, 101);
+    // The command comes before the step, so the tick is the one they would have arrived on.
+    Object.assign(actor, { movement: null, pos: { x: 2, y: 0 } });
+    expect(at(103, 102.5)).toBeNull();
+    expect(trail.halt!.x).toBeCloseTo(2.5);
+  });
+
+  it('forgets the place once they have worked there', () => {
+    const trail = createTrail();
+    const { actor, at } = watch(trail);
+    actor.movement = go(row(0, 9), 37);
+    at(137, 136);
+    Object.assign(actor, { movement: null, pos: { x: 3, y: 0 } });
+    at(138);
+    expect(trail.halt).not.toBeNull();
+    actor.job = { taskId: 'bill', phase: 'work', elapsedTicks: 0, totalTicks: 10, attempt: 1 };
+    at(139);
+    actor.job = null;
+    at(150);
+    expect(trail.halt).toBeNull();
+    // Stopped on another trip, they stand where that one ended.
+    actor.movement = go(row(3, 9), 12);
+    at(212, 211);
+    actor.movement = null;
+    actor.pos = { x: 4, y: 0 };
+    at(213);
+    expect(trail.halt!.x).toBeCloseTo(4.7);
+  });
+
+  it('comes up to the corner on the road before turning, when it hung back', () => {
+    const { actor, at } = watch(createTrail(), null, { side: 0, lag: 1 });
+    actor.movement = go(row(0, 9), 31);
+    expect(at(131)!.x).toBeCloseTo(2.6);
+    // The engine is just past tile 3, where the new way turns off.
+    actor.movement = go(tiles([3, 0], [3, 1], [3, 2], [3, 3]));
+    actor.pos = { x: 3, y: 0 };
+    let before = 0;
+    let last = { x: 2.6, y: 0.5 };
+    for (let tick = 131; tick < 161; tick += 0.25) {
+      const { x, y } = at(131, tick)!;
+      // 0.025 tiles walked, and 0.9 to make up over three tiles: 1.3 times as fast.
+      expect(Math.hypot(x - last.x, y - last.y)).toBeLessThan(0.025 * 1.35);
+      last = { x, y };
+      if (x >= 3) continue;
+      before += 1;
+      expect(y).toBeCloseTo(0.5);
+    }
+    expect(before).toBeGreaterThan(1);
+  });
+
   it('is not left standing halfway once they have arrived', () => {
     const trail = createTrail();
     const { actor, at } = watch(trail);
     actor.movement = go(row(0, 2), 19);
     at(119, 118);
-    actor.movement = null;
+    Object.assign(actor, { movement: null, pos: { x: 2, y: 0 } });
     expect(at(120, 119)).not.toBeNull();
     expect(at(120)).toBeNull();
     expect(trail.halt).toBeNull();
@@ -219,6 +273,15 @@ describe('someone stopped on the way', () => {
 });
 
 describe('a new trip that starts at the end of one still on show', () => {
+  it('waits until that one has been shown to its end', () => {
+    const { actor, at } = watch(createTrail());
+    actor.movement = go(row(0, 2), 19);
+    at(119, 118);
+    actor.movement = go(tiles([2, 0], [2, 1], [2, 2]), 0);
+    expect(at(120, 119)!.x).toBeCloseTo(2.4);
+    expect(at(121, 119.5)!.x).toBeCloseTo(2.45);
+  });
+
   it('begins where that one ends', () => {
     const doors = { ...NO_DOORS, end: { x: 2.5, y: 0.1 } };
     const { actor, at } = watch(createTrail(), { x: 77, y: 77 }, MIDDLE, doors);

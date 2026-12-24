@@ -158,7 +158,7 @@ export interface Trail {
   follow(actor: Actor, tick: number, begin: (movement: Movement) => { seen: Ground | null; manner: Manner; doors: Doors }): void;
   /** Where they are on their way at this moment, or null when they are resting. */
   show(tick: number): Travelling | null;
-  /** The pavement where they were stopped halfway, or null when they arrived. */
+  /** The pavement where they were stopped halfway, or null when they arrived or have worked there since. */
   readonly halt: Place | null;
   /** The trip on show, or the last one. */
   readonly trip: Trip | null;
@@ -172,9 +172,11 @@ export function createTrail(): Trail {
   let coming: Trip[] = [];
   let lastTick = 0;
   let lastShown = -Infinity;
+  /** A trip after which they have done something where they were stopped. */
+  let settled: Trip | null = null;
 
   return {
-    follow({ movement }, tick, begin) {
+    follow({ movement, pos, job }, tick, begin) {
       const latest = coming.at(-1) ?? now;
       if (movement) {
         const start = tick - movement.elapsedTicks;
@@ -182,13 +184,17 @@ export function createTrail(): Trail {
           const { seen, manner, doors } = begin(movement);
           // Not seen to rest yet, only known to: they go on from the end of the trip on show.
           const resting = !latest || endOf(latest) <= lastShown;
-          const next = follow(latest, movement, start, resting ? seen : null, manner, doors);
+          const next = follow(resting && latest === settled ? null : latest, movement, start, resting ? seen : null, manner, doors);
           if (now) coming.push(next);
           else now = next;
         }
-      } else if (latest && latest.cut === Infinity && lastTick < latest.start + latest.ticks && tick < latest.start + latest.ticks) {
-        // Stopped before they arrived, right after what was last seen of them.
-        latest.cut = Math.max(lastTick, latest.start);
+      } else if (latest) {
+        // Stopped before they arrived, right after what was last seen of them. On the last tick of a trip
+        // only the place where the engine left them tells that from arriving.
+        const end = latest.start + latest.ticks;
+        const short = tick < end || !sameTile(pos, latest.path.at(-1));
+        if (latest.cut === Infinity && lastTick < end && short) latest.cut = Math.max(lastTick, latest.start);
+        if (job) settled = latest;
       }
       lastTick = tick;
     },
@@ -198,7 +204,7 @@ export function createTrail(): Trail {
       return now && tick < endOf(now) ? travelling(now, tick) : null;
     },
     get halt() {
-      if (!now || now.cut >= now.start + now.ticks) return null;
+      if (!now || now === settled || now.cut >= now.start + now.ticks) return null;
       const { at, first, last } = progress(now, now.cut);
       return along(now.path, at, KERB, first, last);
     },

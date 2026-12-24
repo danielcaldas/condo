@@ -1,0 +1,47 @@
+/* The street's palette. Text pairs are checked in theme.test.ts: at least 4.5 to 1. */
+@font-face {
+  font-family: 'Fredoka';
+  src: url('@fontsource-variable/fredoka/files/fredoka-latin-wght-normal.woff2') format('woff2');
+  font-weight: 300 700;
+  font-display: block;
+}
+
+:root {
+  /* Walls: what text sits on */
+  --cream: #f8ecd4;
+  --cream-light: #fff8e8;
+  --cream-deep: #ebd7b2;
+  --ink: #45291f;
+  --ink-soft: #70503f;
+
+  /* Roofs and buttons: white text */
+  --terracotta: #b64a2a;
+  --blue: #47698f;
+  --teal: #1f7672;
+  --green: #55742f;
+  --plum: #7d5a92;
+  --danger: #a62f35;
+  --on-colour: #fffaf0;
+
+  /* Accents: dark text, or none */
+  --ochre: #eab04a;
+  --leaf: #7fa04a;
+  --brick: #cf4a3c;
+
+  /* Faint fingerprints of the clay, laid over plain colours */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.02 .03' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .24 0 0 0 0 .1 .9 0 0 0 -.36'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)' opacity='.24'/%3E%3C/svg%3E");
+
+  /* One soft light from the upper left. `raised` sits on something, `pressed` is pushed into it. */
+  --light: inset 2px 3px 4px rgb(255 255 255 / .5);
+  --shade: inset -3px -5px 8px rgb(95 45 20 / .2);
+  --raised: var(--light), var(--shade), 0 2px 1px rgb(60 32 18 / .35), 0 5px 9px rgb(60 32 18 / .24);
+  --pressed: inset 2px 4px 7px rgb(75 35 15 / .42), inset -1px -2px 3px rgb(255 255 255 / .35);
+  --hollow: inset 2px 3px 5px rgb(95 55 25 / .3), inset -2px -2px 3px rgb(255 255 255 / .75);
+
+  /* Hand-made corners: no two quite alike */
+  --round-s: 12px 14px 13px 15px / 14px 12px 15px 13px;
+  --round-m: 19px 23px 20px 24px / 22px 19px 24px 20px;
+  --round-l: 26px 32px 28px 34px / 30px 26px 34px 28px;
+
+  --font: 'Fredoka', ui-rounded, 'Arial Rounded MT Bold', sans-serif;
+}

@@ -28,6 +28,7 @@ export type CreateTownView = (host: HTMLElement, options: TownViewOptions) => Pr
 export interface GameUiProps {
   store: GameStore;
   focusOn(tile: Tile): void;
+  /** Must be the same function on every render, or change only with the map: a new one gets the lots again. */
   highlightLots(ids: Id[]): void;
   selectedBuildingId: Id | null;
   onSelectBuilding(id: Id | null): void;

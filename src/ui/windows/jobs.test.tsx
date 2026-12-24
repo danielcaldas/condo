@@ -1,5 +1,7 @@
 import { screen, within } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import type { Candidate } from '../../contracts/types.ts';
+import { ui } from '../../copy/pt-PT/ui.ts';
 import { type CopyKey, type CopyParams, t } from '../../copy/index.ts';
 import { peopleNames } from '../../copy/names.ts';
 import { makeWorker } from '../../testing/make.ts';
@@ -30,8 +32,8 @@ it('shows a face that stays the same once hired', async () => {
     state.candidates[0]!.nameIndex = 17;
     state.workers = [makeWorker({ nameIndex: 17 })];
   });
-  // Pictures are decoration with no role, so look for the drawing itself.
-  const face = (row: HTMLElement) => row.querySelector('svg')!.outerHTML;
+  // Pictures are decoration with no role, so look for the drawing itself, whatever its size.
+  const face = (row: HTMLElement) => row.querySelector('svg')!.innerHTML;
   const candidate = within(await game.open('ui.jobs.title')).getByRole('listitem');
   const worker = within(await game.open('ui.workers.title')).getByRole('listitem');
   expect(face(worker)).toBe(face(candidate));
@@ -87,7 +89,8 @@ it('keeps every row in place after hiring, and leads to the new person by keyboa
   expect(game.store.getState().candidates).toHaveLength(5);
   expect(names()).toEqual(before);
   const row = within(within(window).getAllByRole('listitem')[2]!);
-  expect(row.getByRole('button')).toHaveTextContent(t('ui.jobs.details') + t('ui.jobs.hired'));
+  expect(row.getByRole('button')).toHaveTextContent(t('ui.jobs.details'));
+  expect(within(window).getAllByRole('listitem')[2]).toHaveTextContent(t('ui.jobs.hired'));
   expect(row.getByRole('button')).toHaveFocus();
   await game.user.keyboard('{Enter}');
   const workers = screen.getByRole('dialog', { name: t('ui.workers.title') });
@@ -98,4 +101,66 @@ it('keeps every row in place after hiring, and leads to the new person by keyboa
   game.tick();
   expect(within(window).getAllByRole('listitem')).toHaveLength(6);
   expect(within(window).queryByRole('button', { name: new RegExp(`^${t('ui.jobs.details')}`) })).toBeNull();
+});
+
+describe('what candidates say', () => {
+  const lines = (subject: string) => [0, 1, 2, 3].map((i) => t(`ui.jobs.says.${subject}.${i}` as CopyKey));
+  const spoken = (row: HTMLElement) => row.querySelector('q')!.textContent;
+
+  /** The market with these people, and what each of them says. */
+  async function market(people: Partial<Candidate>[]) {
+    const game = renderUi({ start: 'busy' });
+    game.change((state) => {
+      state.cashCents = 1_000_000;
+      state.workers = [];
+      state.candidates = people.map((one, i) => ({ id: `c${i}`, nameIndex: i, trait: null, stars: { office: 0, cleaning: 0, maintenance: 2 }, ...one }));
+    });
+    const window = await game.open('ui.jobs.title');
+    return { ...game, window, rows: () => within(window).getAllByRole('listitem') };
+  }
+
+  it('is about their trait, their inexperience or what they do best', async () => {
+    const { rows } = await market([
+      { trait: 'quick', stars: { office: 1, cleaning: 0, maintenance: 0 } }, { stars: { office: 0, cleaning: 1, maintenance: 0 } },
+      { stars: { office: 1, cleaning: 0, maintenance: 2 } }, { stars: { office: 1, cleaning: 3, maintenance: 1 } },
+      { stars: { office: 2, cleaning: 1, maintenance: 0 } }, { trait: 'relentless' },
+    ]);
+    const said = rows().map(spoken);
+    (['quick', 'beginner', 'maintenance', 'cleaning', 'office', 'relentless'] as const)
+      .forEach((subject, i) => expect(lines(subject)).toContain(said[i]));
+  });
+
+  it('is not repeated by the next one', async () => {
+    const { rows } = await market([0, 4, 8, 12].map((nameIndex) => ({ nameIndex })));
+    expect(new Set(rows().map(spoken)).size).toBe(4);
+  });
+
+  it('stays the same for the others when someone is hired, who smiles and says something else', async () => {
+    const { rows, user, tick, window } = await market([{ nameIndex: 0 }, { nameIndex: 4 }, { nameIndex: 8 }]);
+    const before = rows().map(spoken);
+    const face = () => rows()[0]!.querySelector('svg')!.outerHTML;
+    const calm = face();
+    expect(window).not.toHaveTextContent(t('ui.jobs.hired'));
+    await user.click(within(rows()[0]!).getByRole('button'));
+    tick();
+    expect(rows().slice(1).map(spoken)).toEqual(before.slice(1));
+    expect(lines('hired')).toContain(spoken(rows()[0]!));
+    expect(face()).not.toBe(calm);
+    expect(rows()[0]).toHaveTextContent(t('ui.jobs.hired'));
+    expect(rows()[1]).not.toHaveTextContent(t('ui.jobs.hired'));
+  });
+
+  it('fits in one line of the card', () => {
+    const all = Object.entries(ui).filter(([key]) => key.startsWith('ui.jobs.says.'));
+    expect(all).toHaveLength(8 * 4);
+    for (const [, line] of all) expect(line.length).toBeLessThanOrEqual(38);
+  });
+});
+
+it('hires once for a double click', async () => {
+  const game = renderUi({ start: 'busy' });
+  game.change((state) => { state.cashCents = 1_000_000; });
+  const window = await game.open('ui.jobs.title');
+  await game.user.dblClick(within(window).getAllByRole('button', { name: /^Contratar/ })[0]!);
+  expect(game.store.sent).toHaveLength(1);
 });

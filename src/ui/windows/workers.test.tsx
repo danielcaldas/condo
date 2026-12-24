@@ -72,16 +72,15 @@ describe('the team', () => {
       ];
     });
     const [door, mail, waiting, returning, finishing, unused] = rows();
-    expect(door).toHaveTextContent(t('ui.workers.travelling', { task: t('ui.issue.stuckDoor') }) + buildingNames[3]);
-    expect(mail).toHaveTextContent(t('ui.workers.working', { task: t('ui.task.email') }) + t('ui.workers.atShop'));
-    expect(waiting).toHaveTextContent(t('ui.workers.free') + t('ui.workers.waiting') + t('ui.workers.atShop'));
+    expect(door).toHaveTextContent(`${t('ui.workers.travelling', { task: t('ui.issue.stuckDoor') })} · ${buildingNames[3]}`);
+    expect(mail).toHaveTextContent(`${t('ui.workers.working', { task: t('ui.task.email') })} · ${t('ui.workers.atShop')}`);
+    expect(waiting).toHaveTextContent(t('ui.workers.free') + t('ui.workers.waiting'));
     expect(waiting).not.toHaveTextContent(t('ui.workers.noDepartment'));
     expect(returning).toHaveTextContent(t('ui.workers.free') + t('ui.workers.returning'));
-    expect(returning).not.toHaveTextContent(t('ui.workers.atShop'));
     // Whoever has a task in hand finishes it, day off or not.
     expect(finishing).toHaveTextContent(t('ui.workers.working', { task: t('ui.task.cleaning') }));
     expect(finishing).not.toHaveTextContent(t('ui.workers.absent'));
-    expect(unused).toHaveTextContent(t('ui.workers.noDepartment'));
+    expect(unused).toHaveTextContent(t('ui.workers.free') + t('ui.workers.noDepartment') + t('ui.workers.awaitingOrders'));
 
     change((state) => { state.tick = SATURDAY; state.workers[3]!.weekend.sat = true; });
     expect(waiting).toHaveTextContent(t('ui.workers.off'));
@@ -89,29 +88,47 @@ describe('the team', () => {
     expect(returning).toHaveTextContent(t('ui.workers.free'));
   });
 
-  it('is filtered by department and by who is free, once it is long', async () => {
-    const free = { departments: ['cleaning' as const] };
+  it('is filtered by department and by who is free, absent or off duty, once it is long', async () => {
+    const cleaner = { departments: ['cleaning' as const] };
     const { window: team, rows, user, change } = await withTeam([
-      { ...free, absentToday: true }, free, { ...free, departments: ['office', 'maintenance'] }, { departments: [] },
-      { ...free, job: job('stairs', 'work') }, { departments: [] }, { departments: [] },
+      { ...cleaner, absentToday: true }, cleaner, { departments: ['office', 'maintenance'] }, { departments: [] },
+      { ...cleaner, job: job('stairs', 'work') }, { departments: [], absentToday: true }, { departments: [] },
     ], (state) => {
       state.tasks = [makeTask({ id: 'stairs', kind: 'cleaning', buildingId: state.buildings[0]!.id, assignee: 'w4' })];
     });
     const names = () => rows().map((row) => within(row).getByRole('button').textContent);
     const people = (...indexes: number[]) => indexes.map((i) => peopleNames[i]);
+    const tab = (key: CopyKey, count: number) => within(team).getByRole('tab', { name: t(key) + count });
+    const only = (duty: 'free' | 'absent' | 'off', count: number) => within(team).getByRole('button', { name: t(`ui.workers.only.${duty}`) + count });
     expect(within(team).queryByRole('tab')).toBeNull();
+    expect(within(team).queryByRole('group')).toBeNull();
     change((state) => { state.workers.push(makeWorker({ id: 'w7', nameIndex: 7, departments: ['office'] })); });
     expect(names()).toEqual(people(0, 1, 2, 3, 4, 5, 6, 7));
 
-    await user.click(within(team).getByRole('tab', { name: `${t('ui.department.cleaning')}3` }));
-    expect(names()).toEqual(people(0, 1, 4));
-    await user.click(within(team).getByRole('switch', { name: t('ui.workers.onlyFree') }));
+    // Each count says how many rows the click would leave.
+    await user.click(only('absent', 2));
+    expect(names()).toEqual(people(0, 5));
+    expect(only('absent', 2)).toHaveAttribute('aria-pressed', 'true');
+    await user.click(tab('ui.department.cleaning', 1));
+    expect(names()).toEqual(people(0));
+    await user.click(only('free', 1));
     expect(names()).toEqual(people(1));
-    await user.click(within(team).getByRole('tab', { name: `${t('ui.workers.everyone')}6` }));
-    expect(names()).toEqual(people(1, 2, 3, 5, 6, 7));
-    change((state) => { for (const worker of state.workers) worker.absentToday = true; });
+    expect(only('absent', 1)).toHaveAttribute('aria-pressed', 'false');
+    await user.click(only('free', 1));
+    expect(names()).toEqual(people(0, 1, 4));
+    await user.click(only('off', 0));
     expect(rows()).toEqual([]);
     expect(team).toHaveTextContent(t('ui.workers.nobody'));
+
+    change((state) => {
+      state.tick = SATURDAY;
+      for (const worker of state.workers) worker.absentToday = false;
+      state.workers[1]!.weekend.sat = true;
+    });
+    // Person 4 still has a task in hand.
+    expect(names()).toEqual(people(0));
+    await user.click(tab('ui.workers.everyone', 6));
+    expect(names()).toEqual(people(0, 2, 3, 5, 6, 7));
   });
 
   it('shows the first few at once and all 100 some frames later', async () => {
@@ -159,7 +176,7 @@ describe('one person', () => {
 
   it('shows the face large, the wage, what they do, and where they are on the map', async () => {
     const { window: team, user, focusOn, button } = await withPerson({ pos: { x: 4, y: 9 }, absentToday: true });
-    expect(team.querySelector('.person .portrait')).toHaveAttribute('width', '168');
+    expect(team.querySelector('.person .portrait')).toHaveAttribute('width', '132');
     // 60 + 4 x 30 euros.
     expect(team).toHaveTextContent(text('ui.workers.wage', { amount: '180,00 €' }));
     expect(team).toHaveTextContent(t('ui.workers.absent'));
@@ -235,10 +252,18 @@ describe('departments', () => {
 });
 
 describe('the weekend', () => {
-  it('costs one and a half days a day, at half the speed and stars, until switched off', async () => {
-    const { user, store, section, toggle, tick, change } = await withPerson({});
+  it.each([[3, '25%'], [2, '25%'], [1, '40%'], [0, '40%']])('warns that %i stars in maintenance are worth half', async (maintenance, chance) => {
+    const { section, change } = await withPerson({ stars: { office: 1, cleaning: 0, maintenance } });
+    const warning = t('ui.workers.weekendHalf', { speed: '50%', chance });
+    expect(section('ui.workers.weekend')).toHaveTextContent(t('ui.workers.halfPower'));
+    expect(section('ui.workers.weekend')).toHaveTextContent(warning);
+    change((state) => { state.workers[0]!.specialty = 'water'; });
+    expect(section('ui.workers.weekend')).toHaveTextContent(`${warning} ${t('ui.workers.weekendSpecialist')}`);
+  });
+
+  it('costs one and a half days a day, at half the speed, until switched off', async () => {
+    const { user, store, section, toggle, tick } = await withPerson({});
     const weekend = section('ui.workers.weekend');
-    expect(weekend).toHaveTextContent(t('ui.workers.weekendHalf', { speed: '50%', stars: '50%' }));
     expect(weekend).toHaveTextContent(t('ui.workers.weekendNote'));
     expect(weekend).not.toHaveTextContent(t('ui.workers.weekendSpecialist'));
     // 1.5 x 180 / 5 euros.
@@ -258,8 +283,6 @@ describe('the weekend', () => {
     expect(saturday).toBeChecked();
     expect(sunday).not.toBeChecked();
     expect(store.getState().overtimeCents).toBe(0);
-    change((state) => { state.workers[0]!.specialty = 'water'; });
-    expect(weekend).toHaveTextContent(t('ui.workers.weekendSpecialist'));
   });
 
   it('is an ordinary day for the relentless', async () => {
@@ -267,7 +290,8 @@ describe('the weekend', () => {
     // 180 / 5 euros.
     expect(toggle(text('ui.workers.sat', { amount: '36,00 €' }))).toBeChecked();
     expect(section('ui.workers.weekend')).toHaveTextContent(t('ui.workers.weekendFull'));
-    expect(section('ui.workers.weekend')).not.toHaveTextContent(t('ui.workers.weekendHalf', { speed: '50%', stars: '50%' }));
+    expect(section('ui.workers.weekend')).not.toHaveTextContent(t('ui.workers.halfPower'));
+    expect(section('ui.workers.weekend')).not.toHaveTextContent('50%');
   });
 
   it.each([['sat', 'sun', SATURDAY], ['sun', 'sat', SUNDAY]] as const)('charges %s at once when it is today, and keeps it on', async (today, other, now) => {

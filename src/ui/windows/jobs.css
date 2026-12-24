@@ -1,11 +1,26 @@
 /* Only for this window: start every rule with .jobs-window. */
-.jobs-window .window-body { padding-block: 20px 14px; }
-.jobs-window .jobs-note { padding-left: 4px; font-size: 15px; color: var(--ink-soft); }
-.jobs-window .skills-head { justify-content: end; margin-right: 246px; padding-bottom: 3px; }
-.jobs-window .clay-list { gap: 6px; }
-.jobs-window .clay-row { padding: 4px 12px 6px; }
-.jobs-window .clay-row-end { display: flex; align-items: center; gap: 14px; padding: 0; }
-.jobs-window .wage { display: grid; width: 78px; text-align: right; line-height: 1.15; }
+.jobs-window .window-body { padding-block: 19px 15px; }
+.jobs-window .jobs-note { padding: 0 4px 7px; font-size: 15px; color: var(--ink-soft); }
+.jobs-window .clay-list { grid-template-columns: repeat(3, 1fr); gap: 12px; }
+
+/* One person: a card with their face, what they can do, what they say and what they cost. */
+.jobs-window .candidate {
+  position: relative; display: grid; grid-template-columns: 84px 1fr; gap: 0 14px; padding: 10px 13px 13px; border-radius: var(--round-m);
+  background: var(--cream-light); box-shadow: inset 1px 2px 2px #fff, inset -2px -4px 6px rgb(150 95 45 / .16), 0 2px 3px rgb(95 55 25 / .3);
+}
+.jobs-window .face { align-self: center; padding: 5px 5px 0; border-radius: var(--round-m); background: var(--cream-deep); box-shadow: var(--hollow); }
+.jobs-window .candidate > strong, .jobs-window .about > strong { font-size: 17px; font-weight: 600; line-height: 1.25; }
+.jobs-window .stars-line { display: flex; justify-content: space-between; align-items: center; height: 19px; font-size: 14px; color: var(--ink-soft); }
+/* Two lines for everybody, so that all cards end at the same height. */
+.jobs-window .words { grid-column: 1 / -1; display: grid; align-content: center; height: 43px; padding-top: 3px; font-size: 14px; line-height: 1.35; }
+.jobs-window .words .trait-line { font-size: 14px; white-space: nowrap; }
+.jobs-window .deal { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
+.jobs-window .wage { display: grid; line-height: 1.15; }
 .jobs-window .wage > small { font-size: 13px; color: var(--ink-soft); }
-.jobs-window .hire { width: 128px; padding-bottom: 4px; }
-.jobs-window .hire .clay-button { width: 100%; padding-inline: 6px; }
+.jobs-window .deal .clay-button { width: 136px; min-height: 42px; padding-inline: 6px; }
+
+/* The one who was hired smiles, and wears it on the card. */
+.jobs-window .hired { background: #edf1d3; }
+.jobs-window .hired .face { background: #cfdca4; animation: jobs-hop .5s ease-out; }
+.jobs-window .hired .clay-badge { position: absolute; top: -7px; left: 9px; rotate: -4deg; animation: clay-settle .3s ease-out; }
+@keyframes jobs-hop { 30% { translate: 0 -9px; rotate: -3deg; } 60% { translate: 0 0; rotate: 2deg; } 80% { translate: 0 -3px; } }

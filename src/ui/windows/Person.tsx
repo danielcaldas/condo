@@ -19,7 +19,7 @@ import { Portrait } from '../pictures/index.ts';
 import { PriceButton } from './PriceButton.tsx';
 import { percent, traitParams } from './Skills.tsx';
 
-type Duty = 'busy' | 'free' | 'absent' | 'off';
+export type Duty = 'busy' | 'free' | 'absent' | 'off';
 export interface Doing { duty: Duty; task: string; place: string }
 
 /** Whoever has a task finishes it, even on a day off. */
@@ -37,9 +37,11 @@ export function doing(
   }
   if (worker.absentToday) return { duty: 'absent', task: '', place: '' };
   if (!isOnDuty(worker, tick)) return { duty: 'off', task: '', place: '' };
-  return worker.movement ? { duty: 'free', task: t('ui.workers.returning'), place: '' }
-    : { duty: 'free', task: t('ui.workers.waiting'), place: t('ui.workers.atShop') };
+  if (worker.movement) return { duty: 'free', task: t('ui.workers.returning'), place: '' };
+  return { duty: 'free', task: t(worker.departments.length ? 'ui.workers.waiting' : 'ui.workers.awaitingOrders'), place: '' };
 }
+
+export const whatAndWhere = ({ task, place }: Doing): string => (place ? `${task} · ${place}` : task);
 
 export function DutyBadge({ duty }: { duty: Duty }) {
   if (duty === 'busy') return null;
@@ -49,6 +51,7 @@ export function DutyBadge({ duty }: { duty: Duty }) {
 
 /** A Monday, so that nobody is judged by their weekends. */
 const WORKING_DAY = 0;
+const SATURDAY = WEEKENDS.weekdays.sat * TIME.ticksPerDay;
 const SPECIALTIES: readonly Specialty[] = ['electricity', 'water'];
 const issuesOf = (specialty: Specialty) =>
   (Object.keys(ISSUES) as IssueType[]).filter((issue) => ISSUES[issue].specialty === specialty);
@@ -63,8 +66,8 @@ function secondsFor(worker: Worker | null, department: Department): number {
 }
 const short = (value: number): string => formatNumber(value, Number.isInteger(value) ? 0 : 1);
 
-const Section = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section aria-label={title}><h4>{title}</h4>{children}</section>
+const Section = ({ title, badge, children }: { title: string; badge?: ReactNode; children: ReactNode }) => (
+  <section aria-label={title}><h4>{title}{badge}</h4>{children}</section>
 );
 
 interface Part { worker: Worker; name: string; possible: boolean }
@@ -111,10 +114,12 @@ function Weekend({ worker, possible, tick }: Part & { tick: number }) {
   const spared = worker.trait !== null && TRAITS[worker.trait].noWeekendPenalty;
   const today = weekdayOf(dayOf(tick));
   return (
-    <Section title={t('ui.workers.weekend')}>
+    <Section title={t('ui.workers.weekend')} badge={!spared && <Badge tone="warning">{t('ui.workers.halfPower')}</Badge>}>
       <p className="note">
         {spared ? t('ui.workers.weekendFull')
-          : t('ui.workers.weekendHalf', { speed: percent(WEEKENDS.speedFactor), stars: percent(WEEKENDS.starsFactor) })}
+          : t('ui.workers.weekendHalf', {
+            speed: percent(WEEKENDS.speedFactor), chance: percent(relapseChance('brokenGlass', worker, SATURDAY)),
+          })}
         {!spared && worker.specialty && <> {t('ui.workers.weekendSpecialist')}</>}
         {' '}{t('ui.workers.weekendNote')}
       </p>
@@ -143,15 +148,7 @@ function worth(worker: Worker, stat: 'speed' | 'accuracy', level: number): strin
 }
 
 function Upgrades({ worker }: Part) {
-  const { store, send } = useGameAccess();
-  const bought = useRef({ speed: -1, accuracy: -1 });
-
-  /** The game answers a tick later: until then a second click would buy the level after, at a price not shown yet. */
-  function buy(stat: 'speed' | 'accuracy') {
-    if (bought.current[stat] === store.getVersion()) return;
-    bought.current[stat] = store.getVersion();
-    send({ type: 'upgrade', workerId: worker.id, stat });
-  }
+  const { send } = useGameAccess();
 
   return (
     <Section title={t('ui.workers.upgrades')}>
@@ -164,18 +161,22 @@ function Upgrades({ worker }: Part) {
         const now = worth(worker, stat, level);
         return (
           <div key={stat} className="upgrade">
-            <div>
-              <strong>{t(`ui.workers.${stat}`)}</strong>, {t('ui.workers.level', { level, max: UPGRADES.maxLevel })}
-              <p className="note">
-                {top || perfect ? t(`ui.workers.${stat}Now`, { now })
-                  : t(`ui.workers.${stat}Next`, { now, next: worth(worker, stat, level + 1) })}
-              </p>
-            </div>
+            <strong>{t(`ui.workers.${stat}`)}</strong>
+            <span className="level">
+              {t('ui.workers.level', { level, max: UPGRADES.maxLevel })}
+              <span className="pips" aria-hidden="true">
+                {Array.from({ length: UPGRADES.maxLevel }, (_, i) => <i key={i} className={i < level ? 'on' : undefined} />)}
+              </span>
+            </span>
+            <p className="note">
+              {top || perfect ? t(`ui.workers.${stat}Now`, { now })
+                : t(`ui.workers.${stat}Next`, { now, next: worth(worker, stat, level + 1) })}
+            </p>
             <PriceButton
               text={top ? t('ui.workers.topLevel') : t('ui.workers.upgrade', { level: level + 1 })}
               about={t(`ui.workers.${stat}`)} cents={top ? 0 : UPGRADES[stat][(level + 1) as UpgradeLevel].costCents}
               closed={top ? t('ui.workers.nothingMore') : perfect ? t('ui.workers.neverFails') : undefined}
-              onClick={() => buy(stat)}
+              onClick={() => send({ type: 'upgrade', workerId: worker.id, stat })}
             />
           </div>
         );
@@ -299,10 +300,10 @@ export function Person({ id }: { id: Id }) {
         <Button small icon="pin" onClick={() => focusOn(tileOf(worker))}>{t('ui.workers.show')}</Button>
       </div>
       <div className="person-head">
-        <Portrait nameIndex={worker.nameIndex} size={168} />
+        <Portrait nameIndex={worker.nameIndex} size={132} />
         <div>
           <h3>{name}</h3>
-          <span><DutyBadge duty={now.duty} /> {now.task}{now.task && now.place && ', '}{now.place}</span>
+          <span><DutyBadge duty={now.duty} /> {whatAndWhere(now)}</span>
           <strong>{t('ui.workers.wage', { amount: formatMoney(weeklyWageCents(worker)) })}</strong>
           {worker.trait && (
             <p className="note">
@@ -314,8 +315,8 @@ export function Person({ id }: { id: Id }) {
       </div>
       {!part.possible && <p className="alert">{t('ui.cannotActNow')}</p>}
       <Departments {...part} />
-      <Weekend {...part} tick={state.tick} />
       <Upgrades {...part} />
+      <Weekend {...part} tick={state.tick} />
       <Specialties {...part} />
       <Dismissal {...part} task={task} />
     </div>

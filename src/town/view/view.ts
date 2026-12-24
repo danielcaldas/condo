@@ -27,6 +27,8 @@ import { watchTown } from './watch.ts';
 const FAR = { zoom: 0.13, redraws: 20 };
 /** The colour of the lawn, for the country beyond the meadow. */
 const BACKGROUND = '#b9c570';
+/** Seconds without the graphics card after which the map gives up. Browsers bring it back in less, when they do. */
+const LONGEST_LOSS = 5;
 /** Longest step in seconds, so nothing leaps after the tab was hidden. */
 const LONGEST_STEP = 0.05;
 
@@ -106,12 +108,23 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   let hovered: Target | null = null;
   let glow: { over: Container; copies: Container } | null = null;
 
-  const resizes = new ResizeObserver(() => {
-    size = { width: host.clientWidth, height: host.clientHeight };
+  const measure = (): void => {
+    const { clientWidth: width, clientHeight: height } = host;
+    if (width === size.width && height === size.height) return;
+    size = { width, height };
     resized = true;
-  });
-  const redraw = (): void => { stale = true; };
-  canvas.addEventListener('webglcontextrestored', redraw);
+  };
+  const resizes = new ResizeObserver(measure);
+
+  /** Since when the graphics card is gone, as seen by the player: from the first frame without it. */
+  let lost: { since: number | null } | null = null;
+  const onLost = (): void => { lost = { since: null }; };
+  const onRestored = (): void => {
+    lost = null;
+    stale = true;
+  };
+  canvas.addEventListener('webglcontextlost', onLost);
+  canvas.addEventListener('webglcontextrestored', onRestored);
 
   const update = (drawn: typeof onLots, wanted: SceneParts): void => {
     const { remove, build } = comparePlans(new Map([...drawn].map(([key, { signature }]) => [key, signature])), wanted);
@@ -197,6 +210,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       const now = performance.now() / 1000;
       const passed = Math.min(now - (lastTime ?? now), LONGEST_STEP);
       lastTime = now;
+      if (lost && now - (lost.since ??= now) > LONGEST_LOSS) throw new Error('The town map lost WebGL for good');
 
       const newSize = resized || pixelRatio !== window.devicePixelRatio;
       if (newSize) {
@@ -279,7 +293,10 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       asked = { tiles: [tile], room: null };
     },
     frame(tiles, free) {
-      if (tiles.length > 0) asked = { tiles, room: roomIn(free) };
+      if (tiles.length === 0) return;
+      // `free` is about the window as it is now, and the observer reports a new size only after the next frame.
+      measure();
+      asked = { tiles, room: roomIn(free) };
     },
     boxOf(buildingId) {
       const outline = motion && buildingTargets.find(({ id }) => id === buildingId)?.outline;
@@ -294,7 +311,8 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       destroyed = true;
       resizes.disconnect();
       stopListening();
-      canvas.removeEventListener('webglcontextrestored', redraw);
+      canvas.removeEventListener('webglcontextlost', onLost);
+      canvas.removeEventListener('webglcontextrestored', onRestored);
       markers.destroy();
       trouble.destroy();
       people.destroy();

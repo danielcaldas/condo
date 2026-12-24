@@ -3,6 +3,7 @@ export const app = {
   'app.loading': 'A montar a vila…',
 
   'app.map.failed': 'O mapa não quis abrir',
+  'app.map.lost': 'O mapa apagou-se',
   'app.map.detail': 'A empresa não para por isso: trata de tudo no computador.',
   'app.map.retry': 'Tentar outra vez',
   'app.map.goOn': 'Seguir sem mapa',

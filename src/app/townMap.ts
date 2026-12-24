@@ -5,8 +5,8 @@
 import type { GameState, Id, Tile } from '../contracts/types.ts';
 import type { Box, CreateTownView, TownView, TownViewOptions } from '../contracts/view.ts';
 
-/** Ready once the first frame is on the screen: drawing it can take longer than all the others together. */
-export type MapStatus = 'loading' | 'ready' | 'failed';
+/** `lost` is a map that was there and broke. Ready once the first frame is on the screen: drawing it can take longer than all the others together. */
+export type MapStatus = 'loading' | 'ready' | 'failed' | 'lost';
 
 export interface TownMapHolder {
   /** Loads the view into `host`, in the place of any other. */
@@ -38,9 +38,9 @@ export function holdTownMap(
     old?.destroy();
   }
 
-  function fail(error: unknown): void {
+  function fail(error: unknown, status: 'failed' | 'lost'): void {
     console.error(error);
-    onStatus('failed');
+    onStatus(status);
   }
 
   async function load(host: HTMLElement, mine: number): Promise<void> {
@@ -53,7 +53,7 @@ export function holdTownMap(
       aim = null;
       framesDrawn = 0;
     } catch (error) {
-      if (mine === attempt) fail(error);
+      if (mine === attempt) fail(error, 'failed');
     }
   }
 
@@ -75,7 +75,7 @@ export function holdTownMap(
         view.render(state);
       } catch (error) {
         // It would fail again on the next frame, and the game can do without it.
-        fail(error);
+        fail(error, framesDrawn < 2 ? 'failed' : 'lost');
         return close();
       }
       framesDrawn += 1;

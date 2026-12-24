@@ -167,12 +167,13 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
             selectedBuildingId={selected} onSelectBuilding={setSelected} onNewGame={onNewGame}
           />
           {tutorial && <Tutorial store={store} map={map} memory={tutorial} />}
-          <FirstLots store={store} map={map} />
+          {/* A map that is opened again has to be told as well. */}
+          <FirstLots key={mapStatus} store={store} map={map} />
           <ClayRoot>
             <div className="app-notices">
               {mapStatus === 'loading' && <p className="app-loading" role="status">{t('app.loading')}</p>}
-              {mapStatus === 'failed' && !mapGivenUp && (
-                <Notice title={t('app.map.failed')} detail={t('app.map.detail')}>
+              {(mapStatus === 'failed' || mapStatus === 'lost') && !mapGivenUp && (
+                <Notice title={t(`app.map.${mapStatus}`)} detail={t('app.map.detail')}>
                   <Button small onClick={() => setMapGivenUp(true)}>{t('app.map.goOn')}</Button>
                   <Button small tone="primary" onClick={() => map.open(host.current!)}>{t('app.map.retry')}</Button>
                 </Notice>

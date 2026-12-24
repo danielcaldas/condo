@@ -132,7 +132,7 @@ describe('the town map', () => {
     map.render(state);
     expect(view.render).toHaveBeenCalledTimes(3);
     expect(view.destroy).toHaveBeenCalledTimes(1);
-    expect(statuses).toEqual(['loading', 'ready', 'failed']);
+    expect(statuses).toEqual(['loading', 'ready', 'lost']);
   });
 
   it('throws away a view that comes after it was closed, and says nothing', async () => {

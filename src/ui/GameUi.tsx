@@ -78,6 +78,11 @@ function Desktop({ desk, viewport, dispatch }: ReturnType<typeof useDesk>) {
     if (lost) closeWindow('building');
   }, [lost, closeWindow]);
 
+  // Another company starts with an empty desk: what was open is about the one that has just ended.
+  useEffect(() => {
+    if (choosing) windows.forEach(({ id }) => closeWindow(id));
+  }, [choosing, closeWindow]);
+
   // Fields and dialogs that use Escape themselves call preventDefault.
   const onEscape = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented || inMeeting) return;
@@ -99,7 +104,8 @@ function Desktop({ desk, viewport, dispatch }: ReturnType<typeof useDesk>) {
         {choosing ? <FirstShop /> : <Computer on={on} onToggle={() => setOn(!on)} open={desk.open} front={desk.stack.at(-1)} />}
         {!choosing && <PlayerStatus />}
         <div className="windows">
-          {desk.open.map((id) => {
+          {/* None from the first moment, so that the map is free when the lots are framed. */}
+          {!choosing && desk.open.map((id) => {
             const def = windows.find((other) => other.id === id)!;
             const { x, y } = clampPlace(desk.places[id]!, def, viewport);
             const level = desk.stack.indexOf(id);

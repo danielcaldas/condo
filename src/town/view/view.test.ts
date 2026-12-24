@@ -63,7 +63,7 @@ const makeState = (from = seed): GameState => {
 let host: HTMLElement;
 let time: number;
 let reduced: boolean;
-const observers: { callback: () => void; connected: boolean }[] = [];
+const observers: { host: Element | null; report(): void }[] = [];
 const picked: string[] = [];
 const options = { onSelectBuilding: (id: string) => picked.push(`building ${id}`), onSelectLot: (id: string) => picked.push(`lot ${id}`) };
 const setSize = (width: number, height: number): void => {
@@ -107,10 +107,12 @@ beforeEach(() => {
   vi.spyOn(performance, 'now').mockImplementation(() => time);
   vi.stubGlobal('matchMedia', () => ({ get matches() { return reduced; } }));
   vi.stubGlobal('ResizeObserver', class {
-    entry: { callback: () => void; connected: boolean };
-    constructor(callback: () => void) { observers.push(this.entry = { callback, connected: false }); }
-    observe() { this.entry.connected = true; }
-    disconnect() { this.entry.connected = false; }
+    entry: (typeof observers)[number];
+    constructor(callback: () => void) {
+      observers.push(this.entry = { host: null, report() { if (this.host) callback(); } });
+    }
+    observe(element: Element) { this.entry.host = element; }
+    disconnect() { this.entry.host = null; }
   });
   // Accepts any drawing command: the markers paint themselves on a small canvas.
   const paint: unknown = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }), set: () => true });
@@ -149,6 +151,22 @@ describe('the town view', { timeout: 20_000 }, () => {
     last().canvas.dispatchEvent(new Event('webglcontextrestored'));
     frames(view, state, 5);
     expect(last().draws).toBe(3);
+  });
+
+  it('gives up when the graphics stay lost, but not when they come back', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    frames(view, state);
+    const seconds = (count: number) => frames(view, state, count * 50);
+    last().canvas.dispatchEvent(new Event('webglcontextlost'));
+    seconds(3);
+    last().canvas.dispatchEvent(new Event('webglcontextrestored'));
+    seconds(10);
+    last().canvas.dispatchEvent(new Event('webglcontextlost'));
+    // The tab was hidden for an hour. Only time in which the player looks at an empty map counts.
+    time += 3_600_000;
+    seconds(3);
+    expect(() => seconds(3)).toThrow('lost');
   });
 
   it('draws trouble while it lasts, and rests again after', async () => {
@@ -376,6 +394,24 @@ describe('the town view', { timeout: 20_000 }, () => {
     }
   });
 
+  it('frames in the size the window has just got, before the browser reports it', async () => {
+    reduced = true;
+    setSize(1920, 1080);
+    const view = await createTownView(host, options);
+    const state = makeState();
+    frames(view, state);
+    const lots = state.town.districts[0]!.lots.filter(({ kind }) => kind === 'shop').map(({ tile }) => tile);
+    // Browsers send `resize` first, then ask for a frame, and only then call the observers.
+    setSize(1280, 720);
+    view.frame(lots, free);
+    frames(view, state);
+    expect(last().sizes.at(-1)).toEqual([1280, 720, 1]);
+    expect(lots.map((tile) => inFree(onScreen(tile)))).toEqual([true, true, true]);
+    observers[0]!.report();
+    frames(view, state, 3);
+    expect(lots.map((tile) => inFree(onScreen(tile)))).toEqual([true, true, true]);
+  });
+
   it('frames at once in a town it has not shown yet, and glides otherwise', async () => {
     const view = await createTownView(host, options);
     const state = makeState();
@@ -498,7 +534,7 @@ describe('the town view', { timeout: 20_000 }, () => {
     for (let i = 0; i < 20; i += 1) zoomOut();
     frames(view, state);
     setSize(2560, 1440);
-    observers[0]!.callback();
+    observers[0]!.report();
     frames(view, state);
     // The whole town, larger, and still in the middle.
     expect(last().world!.scale.x).toBeCloseTo(2560 / 6656, 9);
@@ -613,7 +649,7 @@ describe('the town view', { timeout: 20_000 }, () => {
     const state = makeState();
     frames(view, state);
     setSize(1600, 900);
-    observers[0]!.callback();
+    observers[0]!.report();
     frames(view, state, 2);
     expect(last().sizes).toEqual([[1280, 720, 1], [1600, 900, 1]]);
     expect(last().draws).toBe(2);
@@ -622,7 +658,7 @@ describe('the town view', { timeout: 20_000 }, () => {
     expect(last().sizes.at(-1)).toEqual([1600, 900, 2]);
     expect(last().draws).toBe(3);
     setSize(0, 0);
-    observers[0]!.callback();
+    observers[0]!.report();
     frames(view, state, 2);
     expect(last().draws).toBe(3);
   });
@@ -636,6 +672,7 @@ describe('the town view', { timeout: 20_000 }, () => {
     const textures = new Set(images().map(({ texture }) => texture));
     const home = state.town.districts[0]!.lots.find(({ id }) => id === state.buildings[0]!.lotId)!;
     const at = onScreen(home.tile, 0.5);
+    expect(observers[0]!.host).toBe(host);
     view.destroy();
     view.destroy();
     expect(host.children).toHaveLength(0);
@@ -644,7 +681,7 @@ describe('the town view', { timeout: 20_000 }, () => {
     expect(fake.released).toBe(1);
     // The ring, the number and the house of the markers are the map's own; the art goes back in one piece.
     expect([...textures].filter(({ destroyed }) => destroyed)).toHaveLength(3);
-    expect(observers[0]!.connected).toBe(false);
+    expect(observers[0]!.host).toBeNull();
     canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, button: 0, ...at }));
     canvas.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, button: 0, ...at }));
     expect(picked).toEqual([]);

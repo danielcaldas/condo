@@ -158,6 +158,44 @@ describe('the lots to choose from', () => {
     expect(game.map().view.frame.mock.calls).toHaveLength(length);
   });
 
+  const sell = async ({ user }: Game) => {
+    await user.click(screen.getByRole('button', { name: t('ui.computer') }));
+    for (const title of ['ui.workers.title', 'ui.finances.title'] as const) await user.click(screen.getByRole('button', { name: t(title) }));
+    await user.click(screen.getByRole('button', { name: t('ui.finances.sell') }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('ui.finances.sellConfirm') }));
+  };
+
+  it('are framed after a sale as if the windows of the old company had never been there', async () => {
+    layOut({ '.top-bar': [0, 0, 1_024, 80], '.first-shop': [40, 525, 940, 243], '.window': [100, 100, 880, 500] });
+    const game = setUp({ storage: withSave(makeSample('busy')) });
+    await game.mapComes();
+    await sell(game);
+    game.seconds(0.1);
+    expect(screen.getByRole('dialog', { name: t('ui.ending.sold') })).toBeVisible();
+    expect(inFrame(game)).toEqual({ ids: offered(game.state()), free: { left: 0, top: 80, right: 1_024, bottom: 525 } });
+    await game.user.click(screen.getByRole('button', { name: t('ui.ending.sold.goOn') }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(shopChoice()).toBeVisible();
+    // Nor do they come back with the first shop.
+    await chooseFirst(game.user);
+    game.seconds(0.1);
+    expect(game.state().phase).toBe('running');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('are framed again when the map was lost and is opened anew', async () => {
+    const game = setUp();
+    await game.mapComes();
+    game.map().view.render.mockImplementation(() => { throw new Error('lost'); });
+    game.seconds(0.1);
+    expect(screen.getByRole('alert')).toHaveTextContent(t('app.map.lost'));
+    await game.user.click(screen.getByRole('button', { name: t('app.map.retry') }));
+    await game.mapComes();
+    expect(game.views).toHaveLength(2);
+    expect(inFrame(game).ids).toEqual(offered(game.state()));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('do not move the map in a saved game', async () => {
     const game = setUp({ storage: withSave(makeSample('busy')) });
     await game.mapComes();

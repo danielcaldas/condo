@@ -4,7 +4,6 @@ import { formatMoney, t } from '../../copy/index.ts';
 import { dayOf } from '../../rules/time.ts';
 import { Button, Icon, type IconName, Money } from '../clay/index.ts';
 import { useGameAccess, useGameValue } from '../game.tsx';
-import { windows } from '../windows/index.ts';
 import { Scene } from './Scene.tsx';
 import './endings.css';
 
@@ -29,7 +28,6 @@ function Ending({ tone, icon, title, detail, facts, button, onGoOn }: {
 
 function GameOver() {
   const { store, onNewGame } = useGameAccess();
-  const closeWindows = useCloseWindows();
   // The clock has stopped for good, so reading once is enough.
   const { tick, cashCents, reputation } = store.getState();
   return (
@@ -41,24 +39,14 @@ function GameOver() {
         [t('ui.reputation'), Math.floor(reputation)],
       ]}
       button={t('ui.ending.over.newGame')}
-      onGoOn={() => {
-        closeWindows();
-        onNewGame();
-      }}
+      onGoOn={onNewGame}
     />
   );
-}
-
-/** What is open is about the company that has just ended. */
-function useCloseWindows() {
-  const { closeWindow } = useGameAccess();
-  return () => windows.forEach(({ id }) => closeWindow(id));
 }
 
 /** `held` while another full screen is still being read. */
 export function Endings({ held }: { held: boolean }) {
   const { store } = useGameAccess();
-  const closeWindows = useCloseWindows();
   const [sale, setSale] = useState<{ valueCents: number; carriedCents: number } | null>(null);
   const over = useGameValue((state) => state.phase === 'gameOver');
 
@@ -70,11 +58,6 @@ export function Endings({ held }: { held: boolean }) {
     }
   }), [store]);
 
-  function goOn() {
-    closeWindows();
-    setSale(null);
-  }
-
   if (held) return null;
   if (over) return <GameOver />;
   return sale && (
@@ -84,7 +67,7 @@ export function Endings({ held }: { held: boolean }) {
         [t('ui.ending.sold.value'), <Money cents={sale.valueCents} />],
         [t('ui.ending.sold.carried'), <Money cents={sale.carriedCents} />],
       ]}
-      button={t('ui.ending.sold.goOn')} onGoOn={goOn}
+      button={t('ui.ending.sold.goOn')} onGoOn={() => setSale(null)}
     />
   );
 }

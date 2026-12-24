@@ -56,10 +56,10 @@ describe('nearestShopAccess', () => {
 });
 
 describe('travelTicks', () => {
-  // 4 tiles a second, then 5 and 6 with the vehicle upgrades; 10 ticks a second.
+  // 5 tiles a second, then 6.25 and 7.5 with the vehicle upgrades; 10 ticks a second.
   it.each([
-    [0, 7, 18], [1, 7, 14], [2, 7, 12],
-    [0, 12, 30], [1, 12, 24], [2, 12, 20],
+    [0, 7, 14], [1, 7, 11], [2, 7, 9],
+    [0, 12, 24], [1, 12, 19], [2, 12, 16],
   ])('vehicle level %i walks %i tiles in %i ticks', (level, distance, ticks) => {
     const { state } = game();
     state.vehicleLevel = level;

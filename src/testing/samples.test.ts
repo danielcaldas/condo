@@ -33,12 +33,25 @@ const lotOf = (state: GameState, lotId: string) =>
 const buildingOf = (state: GameState, task: Task) => state.buildings.find((b) => b.id === task.buildingId)!;
 const promised = (state: GameState, building: Building) => state.promises.some((p) => p.buildingId === building.id);
 
+/**
+ * The anger after the rollover of that day, from the log. Where an unpaid bill cut the supply, the
+ * owners met on Sunday already, and it went on from 40.
+ */
+function angerOn(state: GameState, building: Building, last: number): number {
+  const cut = tasksOf(state, building).some((task) =>
+    task.blockedBy && state.tasks.some(({ id, kind }) => id === task.blockedBy && kind === 'bill'));
+  const sunday = day(state.tick) - day(state.tick) % 7 - 1;
+  return building.angerLog
+    .filter((entry) => entry.day <= last && (!cut || entry.day > sunday))
+    .reduce((sum, entry) => sum + entry.amount, cut ? 40 : 0);
+}
+
 /** Seconds of work by task kind (spec sections 6 to 8). */
 function expectedSeconds(state: GameState, task: Task): number {
   const size = task.proposalId
     ? state.proposals.find((p) => p.id === task.proposalId)!.size
     : buildingOf(state, task).size;
-  if (task.kind === 'cleaning') return { S: 10, M: 20, L: 40 }[size];
+  if (task.kind === 'cleaning') return { S: 7, M: 20, L: 40 }[size];
   if (task.kind === 'proposal') return { S: 10, M: 20, L: 35 }[size];
   if (task.issue) {
     return ({
@@ -162,7 +175,7 @@ describe('early', () => {
 
   it('has the starting cash and the starter fee', () => {
     expect(state.cashCents).toBe(50_000);
-    expect(state.buildings[0]!.weeklyFeeCents).toBe(11_500);
+    expect(state.buildings[0]!.weeklyFeeCents).toBe(8_500);
     expect(state.proposals[0]!.expiresTick).toBe(state.tasks.find((t) => t.kind === 'proposal')!.createdTick + 1200);
   });
 
@@ -189,8 +202,8 @@ describe('busy', () => {
 
   /** Work seconds a week by size and district, from the tables of spec sections 6 and 7. */
   const work: Record<string, number> = {
-    'S oldQuarter': 49.506, 'M oldQuarter': 94.128, 'L oldQuarter': 172.705,
-    'S riverside': 48.753, 'M riverside': 95.575, 'L riverside': 173.253,
+    'S oldQuarter': 36.054, 'M oldQuarter': 109.547, 'L oldQuarter': 213.410,
+    'S riverside': 35.527, 'M riverside': 111.958, 'L riverside': 214.507,
   };
   /** The price formula of spec section 9, in cents. */
   function fee(lotId: string, size: 'S' | 'M' | 'L', tiles?: number): number {
@@ -198,13 +211,13 @@ describe('busy', () => {
     const district = state.town.districts.find((d) => d.lots.some((l) => l.id === lotId))!;
     const distance = tiles
       ?? Math.min(...state.shops.map((s) => roadDistance(state.town, lot.access, lotOf(state, s.lotId).access)));
-    const travel = (2 + { S: 1, M: 1.8, L: 3 }[size]) * distance / 4;
+    const travel = (2 + { S: 0.7, M: 3, L: 6 }[size]) * distance / 5;
     return Math.round(2 * (work[`${size} ${district.type}`]! + travel) * { S: 1, M: 1.1, L: 1.2 }[size] / 5) * 500;
   }
 
   it('charges the suggested fee, the starter at the 12-tile distance', () => {
     const [home, ...others] = state.buildings;
-    expect(home!.weeklyFeeCents).toBe(11_500);
+    expect(home!.weeklyFeeCents).toBe(8_500);
     for (const b of others) expect(b.weeklyFeeCents).toBe(fee(b.lotId, b.size));
     for (const proposal of state.proposals) {
       const { management, cleaning, maintenance, others: rest } = proposal.suggested;
@@ -222,9 +235,9 @@ describe('busy', () => {
     expect(state.overtimeCents).toBe(0);
   });
 
-  it('walks at five tiles a second with the first vehicle upgrade', () => {
+  it('walks at 6.25 tiles a second with the first vehicle upgrade', () => {
     expect(state.vehicleLevel).toBe(1);
-    for (const { movement } of travellers) expect(movement!.totalTicks).toBe(movement!.route.distance * 2);
+    for (const { movement } of travellers) expect(movement!.totalTicks).toBe(Math.max(1, Math.round(movement!.route.distance * 10 / 6.25)));
   });
 
   it('sets expiry, answer, promise and relapse ticks', () => {
@@ -262,11 +275,16 @@ describe('busy', () => {
 
   it('called the meeting at the rollover where anger reached 100', () => {
     const meeting = state.tasks.find((t) => t.kind === 'meeting')!;
-    const { angerLog } = buildingOf(state, meeting);
-    const upTo = (last: number) => angerLog.filter((e) => e.day <= last).reduce((sum, e) => sum + e.amount, 0);
     expect(meeting.createdTick % 300).toBe(0);
-    expect(upTo(day(meeting.createdTick))).toBeGreaterThanOrEqual(100);
-    expect(upTo(day(meeting.createdTick) - 1)).toBeLessThan(100);
+    expect(angerOn(state, buildingOf(state, meeting), day(meeting.createdTick))).toBeGreaterThanOrEqual(100);
+    expect(angerOn(state, buildingOf(state, meeting), day(meeting.createdTick) - 1)).toBeLessThan(100);
+  });
+
+  it('had a meeting on Sunday, three days after the supply was cut, where nobody paid since', () => {
+    const { angerLog } = buildingOf(state, state.tasks.find((t) => t.kind === 'meeting')!);
+    const upTo = (last: number) => angerLog.filter((e) => e.day <= last).reduce((sum, e) => sum + e.amount, 0);
+    // Day 37 is a Wednesday. The bill was late from day 28, the outage from day 32: 4 x 6 + 25 x 2, then 29 more.
+    expect([upTo(33), upTo(34)]).toEqual([74, 103]);
   });
 
   it('has its mid-teleport worker just past the jump', () => {
@@ -326,13 +344,13 @@ describe('busy', () => {
   });
 
   it('goes from calm to furious, with logs that add up to the anger', () => {
-    expect(state.buildings.map((b) => b.anger).sort((a, b) => a - b)).toEqual([0, 0, 30, 42, 46, 78, 93, 100]);
+    expect(state.buildings.map((b) => b.anger).sort((a, b) => a - b)).toEqual([0, 0, 42, 46, 50, 78, 93, 100]);
     for (const building of state.buildings.filter((b) => !promised(state, b))) expect(building.anger).toBe(Math.min(100, logged(building)));
   });
 
   it('logs exactly one rollover per day late for every overdue task', () => {
     const perDay = { bill: 4, email: 3, cleaning: 3, majorRepair: 5 } as Record<string, number>;
-    const issueDay = { leakingPipe: 5, powerFailure: 15, waterFailure: 15, elevatorCrash: 15, fire: 15 } as Record<string, number>;
+    const issueDay = { leakingPipe: 5, powerFailure: 25, waterFailure: 25, elevatorCrash: 25, fire: 25 } as Record<string, number>;
     for (const task of overdue(state)) {
       const building = state.buildings.find((b) => b.id === task.buildingId)!;
       const entries = building.angerLog.filter((entry) => entry.taskId === task.id);
@@ -373,7 +391,7 @@ describe('makeMeeting', () => {
     const added = meeting.complaints.map((c) =>
       building.angerLog.filter((e) => e.taskId === c.taskId).reduce((sum, e) => sum + e.amount, 0));
     // A power cut six days late, its bill ten days late, a leak three days late.
-    expect(added).toEqual([90, 40, 15]);
+    expect(added).toEqual([150, 40, 15]);
     expect(meeting.complaints.map((c) => c.resolved)).toEqual([true, true, false]);
   });
 
@@ -411,10 +429,10 @@ describe('huge', () => {
     }
   });
 
-  it('charges the starter the 12-tile fee and walks at six tiles a second', () => {
-    expect(state.buildings[0]!.weeklyFeeCents).toBe(11_500);
+  it('charges the starter the 12-tile fee and walks at 7.5 tiles a second', () => {
+    expect(state.buildings[0]!.weeklyFeeCents).toBe(8_500);
     for (const { movement } of [state.player, ...state.workers]) {
-      if (movement) expect(movement.totalTicks).toBe(Math.max(1, Math.round(movement.route.distance * 10 / 6)));
+      if (movement) expect(movement.totalTicks).toBe(Math.max(1, Math.round(movement.route.distance * 10 / 7.5)));
     }
     const wages = state.workers.reduce(
       (sum, w) => sum + 6_000 + 3_000 * (w.stars.office + w.stars.cleaning + w.stars.maintenance), 0);
@@ -439,9 +457,9 @@ describe('huge', () => {
     expect(count((b) => b.anger >= 90)).toBeGreaterThan(3);
     for (const b of state.buildings) expect(b.anger).toBe(Math.min(100, logged(b)));
     for (const meeting of state.tasks.filter((t) => t.kind === 'meeting')) {
-      const { angerLog } = buildingOf(state, meeting);
-      const before = angerLog.filter((e) => e.day < day(meeting.createdTick));
-      expect(before.reduce((sum, e) => sum + e.amount, 0)).toBeLessThan(100);
+      const building = buildingOf(state, meeting);
+      expect(angerOn(state, building, day(meeting.createdTick))).toBeGreaterThanOrEqual(100);
+      expect(angerOn(state, building, day(meeting.createdTick) - 1)).toBeLessThan(100);
       expect(state.tick).toBeLessThan(meeting.dueTick);
     }
     for (const b of state.buildings.filter((x) => x.anger === 100)) {

@@ -1,10 +1,11 @@
 // The images in the atlas and how a thing on the map is made of them.
 import clay from './atlas/clay.json' with { type: 'json' };
 import people from './atlas/people.json' with { type: 'json' };
+import trouble from './atlas/trouble.json' with { type: 'json' };
 import { project } from './iso.ts';
 
 /** Every image, whichever page it is on: x, y, width, height, anchor x and y, world pixels per image pixel. */
-export const frames = { ...clay, ...people };
+export const frames = { ...clay, ...people, ...trouble };
 export type PartName = keyof typeof frames;
 
 /** World pixels per pixel of this image: 1 for most. */

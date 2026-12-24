@@ -146,8 +146,8 @@ describe('a game that goes another way', () => {
     issue.issue = 'fire';
     expect(at('bill')!.id).toBe(`issue:${issue.id}`);
     expect(text(at('bill'), 0)).toContain(t('ui.issue.fire'));
-    // Severe: 15 a day.
-    expect(text(at('bill'), 1)).toContain('mais 15 de');
+    // Severe: 25 a day.
+    expect(text(at('bill'), 1)).toContain('mais 25 de');
     // Whoever has learnt it is not told again to drop everything.
     expect(adviceFor(state, { done: ['shop', 'issue'], over: false })!.id).toMatch(/^bill:/);
   });

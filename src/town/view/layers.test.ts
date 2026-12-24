@@ -1,11 +1,12 @@
 import { Container, Rectangle, Sprite, Texture, TextureSource } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import { generateDistrict } from '../generator.ts';
+import type { Building } from '../../contracts/types.ts';
 import type { Box } from './camera.ts';
 import { project } from './iso.ts';
 import { createLayers } from './layers.ts';
-import { frames } from './parts.ts';
-import { buildScene, type Scene } from './scene.ts';
+import { frames, type PartName } from './parts.ts';
+import { buildScene, landParts, lotParts, type Scene } from './scene.ts';
 import type { Art } from './sprites.ts';
 
 const source = new TextureSource({ width: 10, height: 10 });
@@ -98,6 +99,60 @@ describe('layers', () => {
     const depths = paintOrder(layers.world).filter((made) => things.has(made)).map(({ zIndex }) => zIndex);
     expect(depths).toHaveLength(town.things.length);
     expect(depths).toEqual([...depths].sort((a, b) => a - b));
+  });
+
+  it('paints the same picture whatever is added first', () => {
+    // Two districts side by side, with buildings: neighbouring kerbs, pavements and plots overlap a little.
+    const districts = [generateDistrict(7, 0), generateDistrict(7, 1)];
+    const sites = districts.flatMap(({ lots }) => lots).filter(({ kind }) => kind === 'building');
+    const buildings = sites.map(({ id }, i): Building => (
+      { id, nameIndex: 0, lotId: id, size: (['S', 'M', 'L'] as const)[i % 3]!, features: [], weeklyFeeCents: 0, anger: 0, angerLog: [] }));
+    const land = [...landParts({ seed: 7, districts }).values()].map(({ build }) => build());
+    const lots = [...lotParts({ districts, buildings, shops: [] }).values()].map(({ build }) => build());
+    const painted = (scenes: Scene[]): string[] => {
+      const layers = createLayers(art);
+      for (const scene of scenes) layers.add(scene);
+      return paintOrder(layers.world).filter((made) => made instanceof Sprite).map((made) => {
+        const { x, y, width, height } = made.texture.frame;
+        const [atX, atY] = made.parent!.isRenderGroup ? [0, 0] : [made.parent!.x, made.parent!.y];
+        return `${x},${y},${width},${height} at ${(made.x + atX).toFixed(3)},${(made.y + atY).toFixed(3)}`;
+      });
+    };
+    const expected = painted([...land, ...lots]);
+    expect(expected.length).toBeGreaterThan(6000);
+    // As the map does it: the lots, what is around the camera, and the rest.
+    const middle = Math.floor(land.length / 3);
+    const inSteps = [...lots, ...land.slice(middle, middle + 200), ...land.slice(middle + 200).toReversed(), ...land.slice(0, middle)];
+    for (const order of [inSteps, [...land, ...lots].toReversed()]) {
+      const found = painted(order);
+      expect(found.length).toBe(expected.length);
+      expect(found.findIndex((image, i) => image !== expected[i])).toBe(-1);
+    }
+  });
+
+  it('paints flat things from back to front, also from one chunk to the next', () => {
+    const layers = createLayers(art);
+    const tiles = [0, 1, 15, 16, 17, 31, 32].flatMap((x) => [0, 1, 15, 16, 17, 31, 32].map((y) => ({ x, y })));
+    const places = new Map<Container, { x: number; y: number }>();
+    const lay = (part: PartName, { x, y }: { x: number; y: number }) =>
+      layers.add(only({ ground: [{ part, ...project(x + 0.5, y + 0.5) }] })).sprites[0]!;
+    for (const tile of tiles.toReversed()) places.set(lay('road-5', tile), tile);
+    const order = paintOrder(layers.world).flatMap((made) => places.get(made) ?? []);
+    expect(order).toHaveLength(tiles.length);
+    order.forEach((back, i) => {
+      for (const front of order.slice(0, i)) expect(front.x >= back.x && front.y >= back.y).toBe(false);
+    });
+  });
+
+  it('shows the whole edge of a raised plot over the pavement in front', () => {
+    for (const x of [3, 15]) {
+      for (const first of ['plot', 'road-5'] as const) {
+        const layers = createLayers(art);
+        const made = { plot: { ground: [{ part: 'plot' as const, ...project(x + 0.5, 0.5) }] }, 'road-5': { ground: [{ part: 'road-5' as const, ...project(x + 1.5, 0.5) }] } };
+        const placed = new Map([first, first === 'plot' ? 'road-5' as const : 'plot' as const].map((name) => [layers.add(only(made[name])).sprites[0]!, name]));
+        expect(paintOrder(layers.world).flatMap((sprite) => placed.get(sprite as Sprite) ?? [])).toEqual(['road-5', 'plot']);
+      }
+    }
   });
 
   it('draws a passer-by between the far and the near side of its tile, wherever on it they are', () => {
@@ -203,6 +258,15 @@ describe('layers', () => {
         layers.show(view);
         expect(drawn()).toBe(seen);
       }
+    });
+
+    it('shows by its top when it is said to be taller', () => {
+      const layers = createLayers(art);
+      const { x, y } = project(5, 5);
+      layers.show({ left: x - 100, right: x + 100, top: y - 900, bottom: y - 500 });
+      expect(layers.stand(new Container()).move(x, y, 10.5)).toBe(false);
+      expect(layers.stand(new Container(), 499).move(x, y, 10.5)).toBe(false);
+      expect(layers.stand(new Container(), 501).move(x, y, 10.5)).toBe(true);
     });
 
     it('changes no list of what stands still', () => {

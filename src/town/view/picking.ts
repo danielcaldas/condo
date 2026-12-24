@@ -49,15 +49,19 @@ export function frontFirst(targets: readonly Target[]): Target[] {
   return [...targets].sort((a, b) => b.depth - a.depth);
 }
 
-/** `targets` as ordered by `frontFirst`. Pins float above the town, so they win over any building. */
-export function pickAt(point: Point, zoom: number, targets: readonly Target[]): Target | null {
+/**
+ * `targets` as ordered by `frontFirst`. Pins float above the town, so they win over any building, and
+ * so does `signed`, the building whose sign is at the point.
+ */
+export function pickAt(point: Point, zoom: number, targets: readonly Target[], signed: Id | null = null): Target | null {
   const onPin = ({ kind, outline }: Target): boolean => {
     if (kind !== 'lot') return false;
     const x = outline[0]!.x;
     const y = outline[1]!.y - PIN.height / zoom;
     return Math.hypot(point.x - x, point.y - y) <= PIN.radius / zoom;
   };
-  return targets.find(onPin) ?? targets.find(({ outline }) => contains(outline, point)) ?? null;
+  return targets.find(onPin) ?? targets.find(({ kind, id }) => kind === 'building' && id === signed)
+    ?? targets.find(({ outline }) => contains(outline, point)) ?? null;
 }
 
 function contains(outline: readonly Point[], { x, y }: Point): boolean {

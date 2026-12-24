@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { PRICING, PROPOSALS, REPUTATION, START, TASKS, TOWN } from '../config/balance.ts';
 import type { GameEvent } from '../contracts/api.ts';
-import type { Actor, GameState, Lot, Movement, Proposal, Task, Tile, Worker } from '../contracts/types.ts';
+import type { Actor, Feature, GameState, Lot, Movement, Proposal, Task, Tile, Worker } from '../contracts/types.ts';
 import { suggestedLines, totalOf } from '../rules/money.ts';
+import { nextRandom } from '../rules/random.ts';
+import { generateDistrict } from '../town/generator.ts';
 import { roadDistance } from '../town/roads.ts';
 import {
   actorById, addBuilding, addTask, createBaseState, distanceToNearestShop, districtTypeOfLot,
@@ -81,6 +83,12 @@ describe('createBaseState', () => {
     expect(newId(state, 'x')).not.toBe(building.id);
   });
 
+  it('draws from a random stream of its own, not the one that built the town', () => {
+    const town = { rng: 7 };
+    const townStates = Array.from({ length: 5 }, () => (nextRandom(town), town.rng));
+    expect([7, ...townStates]).not.toContain(createBaseState(7).rng);
+  });
+
   it('uses the carried cash when given, even none', () => {
     expect(createBaseState(7, 123).cashCents).toBe(123);
     expect(createBaseState(7, 0).cashCents).toBe(0);
@@ -88,7 +96,12 @@ describe('createBaseState', () => {
 
   it('depends only on the seed, and picks the building lot at random', () => {
     expect(createBaseState(7)).toEqual(createBaseState(7));
-    const lots = new Set(Array.from({ length: 40 }, (_, seed) => createBaseState(seed).buildings[0]!.lotId));
+    const lots = new Set(Array.from({ length: 40 }, (_, seed) => {
+      const state = createBaseState(seed);
+      const lot = lotById(state, state.buildings[0]!.lotId);
+      expect(lot.kind).toBe('building');
+      return lot.id;
+    }));
     expect(lots.size).toBeGreaterThan(TOWN.buildingLotsPerDistrict / 2);
   });
 
@@ -122,6 +135,16 @@ describe('lookups', () => {
     expect(districtTypeOfLot(state, lot.id)).toBe(state.town.districts[0]!.type);
     expect(() => lotById(state, 'lot-9-9')).toThrow('lot-9-9');
     expect(() => districtTypeOfLot(state, 'lot-9-9')).toThrow('lot-9-9');
+  });
+
+  it('finds lots in every open district', () => {
+    const state = createBaseState(1);
+    const second = generateDistrict(1, 1);
+    state.town.districts.push(second);
+    const lot = second.lots.at(-1)!;
+    expect(lotById(state, lot.id)).toBe(lot);
+    expect(districtTypeOfLot(state, lot.id)).toBe(second.type);
+    expect(second.type).not.toBe(state.town.districts[0]!.type);
   });
 
   it('gives a building the features of its size and district, each once', () => {
@@ -207,10 +230,18 @@ describe('addBuilding', () => {
     add();
     loseBuilding(ctx, second.id);
     expect(add().nameIndex).toBe(1);
+    const features: Feature[] = ['alarm'];
     const named = addBuilding(ctx, {
-      lotId: freeLot(ctx.state).id, size: 'S', weeklyFeeCents: 1, features: ['alarm'], nameIndex: 30,
+      lotId: freeLot(ctx.state).id, size: 'S', weeklyFeeCents: 1, features, nameIndex: 30,
     });
     expect(named).toMatchObject({ features: ['alarm'], nameIndex: 30 });
+    expect(named.features).not.toBe(features);
+  });
+
+  it('keeps a given name index of 0, even when it is in use', () => {
+    const ctx = fakeCtx();
+    const lotId = freeLot(ctx.state).id;
+    expect(addBuilding(ctx, { lotId, size: 'S', weeklyFeeCents: 1, nameIndex: 0 }).nameIndex).toBe(0);
   });
 });
 
@@ -245,6 +276,20 @@ describe('loseBuilding', () => {
     expect(state.reputation).toBe(START.reputation - REPUTATION.lossPerLostBuilding);
     expect(ctx.events).toEqual([{ type: 'buildingLost', buildingId: lost }]);
   });
+
+  it.each(['buildings', 'promises', 'relapses'] as const)(
+    'replaces %s, so a loop over the old list skips nothing',
+    (name) => {
+      const { ctx } = twoBuildings();
+      let seen = 0;
+      for (const entry of ctx.state[name]) {
+        loseBuilding(ctx, 'buildingId' in entry ? entry.buildingId : entry.id);
+        seen += 1;
+      }
+      expect(seen).toBe(2);
+      expect(ctx.state[name]).toEqual([]);
+    },
+  );
 
   it('keeps reputation within its limits', () => {
     const { ctx, lost } = twoBuildings();

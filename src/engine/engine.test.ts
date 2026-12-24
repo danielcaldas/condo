@@ -131,6 +131,12 @@ describe('allowed commands', () => {
     });
   }
 
+  it('stays paused when told to pause twice', () => {
+    const { engine, state } = running([]);
+    expect(engine.advance(state, [COMMANDS.setPaused, COMMANDS.setPaused])).toEqual([]);
+    expect(state).toMatchObject({ paused: true, tick: 0 });
+  });
+
   it('pauses and resumes the clock', () => {
     const { engine, state } = running([]);
     engine.advance(state, [{ type: 'setPaused', paused: true }]);
@@ -142,6 +148,15 @@ describe('allowed commands', () => {
 });
 
 describe('commands', () => {
+  it('does not offer a rejected command to the next module', () => {
+    const seen: string[] = [];
+    const refusing: EngineModule = { id: 'core', command: () => ({ ok: false, reason: 'taskTaken' }) };
+    const { engine, state } = running([refusing, accepting(seen)]);
+    expect(engine.advance(state, [COMMANDS.hire]))
+      .toEqual([{ type: 'commandRejected', command: 'hire', reason: 'taskTaken' }]);
+    expect(seen).toEqual([]);
+  });
+
   it('goes to the modules in order until one claims it', () => {
     const log: string[] = [];
     const claiming: EngineModule = { ...recorder('trouble', log), command: () => (log.push('claimed'), OK) };
@@ -234,6 +249,42 @@ describe('the clock', () => {
     engine.advance(state, []);
     expect(state.tick).toBe(TIME.ticksPerDay);
     expect(log).toEqual(['299 trouble.tick', '300 trouble.dayStart(1)', '300 trouble.lateTick']);
+  });
+
+  it.each([
+    ['the first day', 0, (s: GameState) => void (s.phase = 'choosingShop'), [COMMANDS.chooseFirstShop]],
+    ['a rollover', 1, (s: GameState) => void (s.tick = TIME.ticksPerDay - 1), []],
+  ])('announces %s before anything its dayStart hooks emit', (_, day, set, commands) => {
+    const opener: EngineModule = {
+      id: 'core', dayStart: (ctx) => ctx.emit({ type: 'districtOpened', index: 7 }),
+    };
+    const { engine, state } = running([opener, accepting()]);
+    set(state);
+    expect(engine.advance(state, commands))
+      .toEqual([{ type: 'dayStarted', day }, { type: 'districtOpened', index: 7 }]);
+  });
+
+  it('ends a week on every Monday and on no other day', () => {
+    const ended: number[] = [];
+    const { engine, state } = running([{
+      id: 'business', weekEnd: (ctx) => void ended.push(ctx.state.tick / TIME.ticksPerDay),
+    }]);
+    for (const day of [1, 6, 7, 8, 13, 14, 15, 21, 28]) {
+      state.tick = day * TIME.ticksPerDay - 1;
+      engine.advance(state, []);
+    }
+    expect(ended).toEqual([7, 14, 21, 28]);
+  });
+
+  it('still ends the week when a meeting opens in that tick', () => {
+    let ended = 0;
+    const { engine, state } = running([
+      { id: 'trouble', dayStart: (ctx) => void (ctx.state.meeting = { ...MEETING }) },
+      { id: 'business', weekEnd: () => void (ended += 1) },
+    ]);
+    state.tick = TIME.daysPerWeek * TIME.ticksPerDay - 1;
+    engine.advance(state, []);
+    expect(ended).toBe(1);
   });
 
   it('runs the hooks in order over seven days', () => {
@@ -338,6 +389,34 @@ describe('completeTask', () => {
     expect(first.assignee).toBe('player');
   });
 
+  it('announces the task first, and shows hooks a list without it and what it blocked', () => {
+    const left: string[][] = [];
+    let target: Task;
+    const listener: EngineModule = {
+      id: 'trouble',
+      taskCompleted(ctx) {
+        left.push(ctx.state.tasks.map((task) => task.id));
+        ctx.emit({ type: 'gameOver' });
+      },
+    };
+    const { state, run } = inCommand((ctx) => ctx.completeTask(target, 'player'), [listener]);
+    const add = (blockedBy: string | null = null) => addTask({ state, emit: () => {} }, { ...spec, blockedBy });
+    target = add();
+    const other = add();
+    add(target.id);
+    expect(run().map((event) => event.type)).toEqual(['taskCompleted', 'gameOver']);
+    expect(left).toEqual([[other.id]]);
+  });
+
+  it('credits the actor it is given, and finds the task by its id', () => {
+    const { state, completed, add, complete } = setUp();
+    const task = add();
+    task.assignee = 'worker-1';
+    expect(complete(structuredClone(task))).toMatchObject([{ type: 'taskCompleted', actorId: 'player' }]);
+    expect(completed).toEqual([[`trouble ${task.id}`, 'player'], [`business ${task.id}`, 'player']]);
+    expect(state.tasks).toEqual([]);
+  });
+
   it('does nothing for a task that is no longer there', () => {
     const { completed, add, complete } = setUp();
     const task = add();
@@ -417,6 +496,22 @@ describe('restart', () => {
     expect(log).toEqual(['500 core.command', '0 core.create']);
   });
 
+  it('keeps the events from before it and those of the create hooks, in order', () => {
+    const seller: EngineModule = {
+      id: 'business',
+      create: (ctx) => void addTask(ctx, { kind: 'email', baseSeconds: 4, dueTick: 1 }),
+      command(ctx, command) {
+        const selling = command.type === 'sellCompany';
+        ctx.emit(selling ? { type: 'companySold', valueCents: 1 } : { type: 'gameOver' });
+        if (selling) ctx.restart(0);
+        return OK;
+      },
+    };
+    const { engine, state } = running([seller]);
+    const events = engine.advance(state, [COMMANDS.hire, COMMANDS.sellCompany]);
+    expect(events.map((event) => event.type)).toEqual(['gameOver', 'companySold', 'taskCreated']);
+  });
+
   it('leaves the rest of the batch to the new company', () => {
     const { engine, state, seen } = setUp();
     const events = engine.advance(state, [COMMANDS.sellCompany, COMMANDS.hire, COMMANDS.chooseFirstShop]);
@@ -432,9 +527,13 @@ function busy(): EngineModule[] {
     id: 'core',
     create: (ctx) => void (ctx.state.autoPricePercent = Math.floor(ctx.random() * 100)),
     command(ctx, command) {
+      // Rejection is decided before anything changes, as the engine requires. Only hiring is
+      // rejected: the draw is put back, so a rejected start would be rejected for ever.
+      if (command.type === 'hire' && ctx.random() < 0.5) return { ok: false, reason: 'invalidValue' };
       if (command.type === 'chooseFirstShop') ctx.state.phase = 'running';
       if (command.type === 'sellCompany') ctx.restart(ctx.state.cashCents);
-      return ctx.random() < 0.2 ? { ok: false, reason: 'invalidValue' } : OK;
+      ctx.state.cashCents += Math.floor(ctx.random() * 100);
+      return OK;
     },
     tick(ctx) {
       const { state } = ctx;
@@ -471,7 +570,7 @@ function deepFreeze<T>(value: T): T {
 describe('step', () => {
   /** The same commands for both paths: a start, some noise, and a sale that restarts early on. */
   function commandsAt(i: number): Command[] {
-    if ([0, 1, 2, 101, 102].includes(i)) return [COMMANDS.chooseFirstShop];
+    if (i === 0) return [COMMANDS.chooseFirstShop];
     if (i === 100) return [COMMANDS.sellCompany, COMMANDS.chooseFirstShop];
     if (i % 97 === 0) return [COMMANDS.hire, COMMANDS.meetingTimeout];
     return [];
@@ -482,22 +581,33 @@ describe('step', () => {
     const pure = createEngine(busy());
     const advanced = fast.create(3);
     let stepped = pure.create(3);
-    const seen = new Set<string>();
+    const fastEvents: GameEvent[][] = [];
+    const pureEvents: GameEvent[][] = [];
+    let alwaysCopied = true;
 
+    // One assertion at the end: asserting on every tick was most of this test's time.
     for (let i = 0; i < 2400; i += 1) {
       const commands = deepFreeze(commandsAt(i));
-      const events = fast.advance(advanced, commands);
+      fastEvents.push(fast.advance(advanced, commands));
       const result = pure.step(deepFreeze(stepped), commands);
-      expect(result.state).not.toBe(stepped);
-      expect(result.events).toEqual(events);
+      alwaysCopied &&= result.state !== stepped;
+      pureEvents.push(result.events);
       stepped = result.state;
-      events.forEach((event) => seen.add(event.type));
       if (i % 100 === 0) expect(stepped).toStrictEqual(advanced);
     }
 
+    expect(alwaysCopied).toBe(true);
+    expect(pureEvents).toEqual(fastEvents);
     expect(stepped).toStrictEqual(advanced);
     expect(JSON.parse(JSON.stringify(advanced))).toStrictEqual(advanced);
-    expect([...seen].sort()).toEqual(['commandRejected', 'dayStarted', 'taskCompleted', 'taskCreated']);
+    const events = fastEvents.flat();
+    expect([...new Set(events.map((event) => event.type))].sort())
+      .toEqual(['commandRejected', 'dayStarted', 'taskCompleted', 'taskCreated']);
+    // Some hires were turned down and some were not.
+    const hires = Array.from({ length: 2400 }, (_, i) => commandsAt(i)).flat().filter((c) => c.type === 'hire');
+    const refused = events.filter((e) => e.type === 'commandRejected' && e.reason === 'invalidValue');
+    expect(refused.length).toBeGreaterThan(0);
+    expect(refused.length).toBeLessThan(hires.length);
     expect(advanced.weeklyProfitCents.length).toBeGreaterThan(0);
-  });
+  }, 30_000);
 });

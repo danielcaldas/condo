@@ -51,15 +51,15 @@ f3-town: opus review = no spec violation, test gaps + seed collision + stale cac
 Note for c1 (routes) and helpers: always pass the FIXED place as `to` in roadDistance/roadPath, never a moving person: each new destination costs ~0.23 ms and is cached for good.
 Note for 7.6: in ~5% of seeds the three first-shop lots differ by under 1.4 tiles in average distance, so the choice hardly matters there; raise shop spacing if playtest confirms.
 f2-rules: complete (..1661ed6, opus review, 2/2 fixed, 174 tests), merged as 2ded3ef
-USER ART DIRECTION (2026-12-23): polished clay "across the board", map AND windows. References: ~/.o/artifacts/468/art-reference/1.png, 2.png (Little Horizons; look and feel only, don't copy assets, don't commit the images). Spec section 5 updated. Every m* and u* brief must point to the images and the spec text.
+USER ART DIRECTION (2026-12-23): polished clay "across the board", map AND windows. References: two private pictures, not in the repo (Little Horizons; look and feel only, don't copy assets, don't commit the images). Spec section 5 updated. Every m* and u* brief must point to the images and the spec text.
 m1 idea: model the building parts in 3D code, bake them to sprites, draw sprites in PixiJS (keeps the 60 fps target). Prototype in m1 before the rest. Day-to-night light appears in reference 2 but was not requested: idea for after the MVP.
 f3-town: complete (..268ae44, opus review, 6/6 fixed), merged 2341b33; main verified 226 tests at 0ffb133
 f4-engine: spawned (sonnet high), tasks 1.5 1.6
-m1-clay: started early (needs only town + contracts). Written by an Opus Agent of mine, worktree ~/.o/worktrees/468/m1-clay, branch swarm/468/m1-clay, created by hand: remove it by hand after merge.
+m1-clay: started early (needs only town + contracts). Written by an Opus Agent of mine, branch swarm/468/m1-clay, created by hand: remove it by hand after merge.
 Ruling: starter building fee uses the 12-tile reference distance, as no shop exists yet — cost: one line in createBaseState.
 Ruling: carried cash after a sale replaces the 500 start cash, not added — spec "player keeps cash plus sale value".
 Working rule: run typecheck/test/check:copy in parallel, not npm run verify in sequence.
-m1-clay: DONE by Opus agent (28db2ab 636844d), 249 tests, 2,201 lines (limit 2,000: accepted, mostly part models). Sonnet review running. Screenshots ~/.o/artifacts/468/clay-street/. Daniel asked for his verdict via swarm_notify; m2+ that don't depend on style may go on.
+m1-clay: DONE by Opus agent (28db2ab 636844d), 249 tests, 2,201 lines (limit 2,000: accepted, mostly part models). Sonnet review running. Daniel asked for his verdict via swarm_notify; m2+ that don't depend on style may go on.
 Coordinator critique: windows many and small, tall blocks too neat; suggested fewer, bigger windows. Zoomed-out frame rate 53 fps, street zoom 41 fps at 2560x1440 with 214 buildings and no culling: fix in 5.6 by skipping off-screen chunks.
 f4-engine: worker done, Opus review running
 m1-clay: sonnet review = fix first: new district re-dresses old scenery at its x=23/y=23 edge; 42 of 51 mutations survive the view tests. Fix round 1/5 goes to the same Opus agent. Line overage accepted (tests may add more).
@@ -145,8 +145,8 @@ b3 follow-up e1e5b3e: with v1-verify. u4-money f72e981: opus review running. m2-
 HANDOFF 2026-12-24: user stopped the session to continue on another device. main f53c447. b3 follow-up e1e5b3e verified READY by v1-verify, not merged. WIP commits (unchecked): u2 4fe7b5b, u3 3d979cb, u5 61bf0d4. u4 f72e981 opus review and m2-camera 9bebae5 sonnet review both cut short, no verdict.
 
 ## Cloud session, from 2026-12-24 (Claude Code on the web)
-Daniel's prompt: finish everything autonomously; away until 3 January; push main after each merge; Opus 5.6 freely, never Fable; street art opinion and playtest don't block. If balance conditions can't pass with balance.ts alone, the smallest rule change, in its own commit.
-Setup: worktrees in /home/user/wt/<branch>, Node 22, all agents run as background Agent subagents with an explicit model. main verified at 00e2d20: 1,370 tests, typecheck and copy check pass.
+Daniel's prompt: finish everything autonomously; push main after each merge; Opus 5.6 freely, never Fable; street art opinion and playtest don't block. If balance conditions can't pass with balance.ts alone, the smallest rule change, in its own commit.
+Setup: one worktree per branch, Node 22, all agents run as background Agent subagents with an explicit model. main verified at 00e2d20: 1,370 tests, typecheck and copy check pass.
 Ruling: i3-bots (7.5) starts now, in parallel with the windows, because it needs only the engine — cost: bots may need small updates if later work changes a rule.
 Wave 1: m2-camera review (Sonnet), u4-money review (Opus), u2-tasks, u3-people, u5-meeting (Opus workers), i3-bots (Opus worker).
 u4-money: complete (..7156625, Opus review + re-check, 33/33 breaks caught), merged 850838b.
@@ -180,3 +180,21 @@ u6-desk (new: notices covered window buttons, windows hid each other), i2-tutori
 Ruling (u2): the hold on rows ends after 4 s at rest or when nothing in view can be clicked; clicks within 400 ms of a row change are ignored — cost: constants.
 Ruling (m3): scooters before the vehicle upgrade, then cars, then vans; the map runs about 0.1 s behind the engine; a building shows at most two workers and two cars, a shop four idle workers; paperwork, absent and off-duty staff are hidden, the player always shows; traffic stops with pause and is hidden with reduced motion; a pin at the edge points to an off-screen player — cost: constants or pictures.
 Known, minor: passers-by walk through people at doors; a very short trip between two frames may leave a car at the old door.
+u6-desk: complete (..082f6b1, Sonnet review + re-check), merged 66cbe15. i2-tutorial (7.3, 7.4): complete (..f792111, Sonnet review + re-check), merged ff9c38e; main 2,215 tests and the browser test pass.
+Ruling (u6): notices have a reserved row above the computer; windows open where they hide least — cost: windows 38 px shorter at 1280x720.
+Ruling (i2): the tutorial has its own storage key; severe issues and meetings jump its order; a worker's task counts; a sale ends it; saves that already know the job get none — cost: copy and conditions.
+Ruling (i2): Dona Amélia is the guide; quiet cards fold after 8 s; a red house pin shows the first building while choosing the shop — cost: small.
+Contract change: TownView gains `Box`, `frame` and `boxOf` (framing lots, pointing at things) — contracts doc to be updated in the tidy pass.
+i3 tuning (7.6): done with numbers alone, five conditions pass on 3 x 200 seeds (d0e56db); opening pace being measured before the review. m4-trouble (5.4, 5.6): review FIX FIRST (ground drawing order, test gaps).
+i4-play (7.7): first playtest and PT-PT read-through starts on main.
+i3-bots (7.5, 7.6): complete (..7d7f4e4, two Sonnet reviews), merged fdda918. sim:full passes: 6.1x, solo 3 buildings, first hire week 4 (67% in weeks 3 to 6), fair prices 35 to 46 k EUR against 3 and 5, no early ends.
+Ruling (7.6): balance passes with numbers alone, no rule changed: travel 4 to 5 tiles/s; small cleaning 10 to 7 s; small emails 2 to 1 and issues 1 to 0.7 a week; medium and large issues 1.8/3 to 3/6; severe anger 15 to 25 a day; request rate offset 0.5 to 0.1 — cost: the first two weeks are emptier (no open task 68% of the time, was 45%); no set tried cured it.
+Ruling: a fast-forward for idle moments (i5-forward), stopping by itself when the player is needed — bots and playtest agree the first weeks are quiet, and numbers can't fix it — app only, no engine rule; one commit, easy to undo.
+m4-trouble (5.4, 5.6): complete (..3c5af12, Sonnet review + re-check), merged 8f763a0; main 2,446 tests.
+Ruling (m4): one sign per building: meeting, severe, moderate, late paperwork, minor; blocked issues show effects but are not counted; crowded signs shrink or hide, severe ones win; effects stop far out and in pauses; the trouble atlas is baked at 160 samples (a full bake takes over 40 min here) — cost: cheap to undo.
+Known: script per drawn frame about 6 ms with the whole 26-district town in view; real GPU frame rate unmeasured: `node src/town/view/dev/measure.ts --gpu` on Daniel's Mac.
+i4-play (7.7): review FIX FIRST (two test gaps), fixed. Broad final review started on 8f763a0: part A spec and engine, part B app, UI, map (both Opus).
+Broad final review on 8f763a0: part A (spec, engine) FIX FIRST, 1 item: a player without buildings but with cash is stuck. Part B (app, UI, map) FIX FIRST, 4 items: first-shop framing after a sale and after one resize, build only works at a site's root, private details in these docs (removed from the files; still in the git history).
+Ruling: "start again" with confirmation, reachable at any time — the spec has no way out for a company without buildings but with cash — UI only, no rule changed.
+Ruling: no sound in the MVP: the spec lists sound "beyond simple effects" as later and no task plans any — cost: simple effects can be added on the events the interface already gets.
+Ruling (i5): the fast-forward does not stop when a trip ends — nothing to decide there, only extra key presses — one line.

@@ -130,7 +130,7 @@ function onWall(name: string, make: () => Clay[], extra: Partial<Part> = {}, bel
   });
 }
 
-function balcony(): Clay[] {
+export function balcony(): Clay[] {
   const [w, d, h] = [0.2, 0.085, 0.105];
   const bars = [];
   for (let i = 0; i <= 5; i += 1) bars.push(clay(post(0.0075, h, 6), IRON, [(i / 5 - 0.5) * (w - 0.02), 0.03, d - 0.01]));
@@ -145,7 +145,7 @@ function balcony(): Clay[] {
 }
 
 /** Modern balcony with a solid front, coloured by the game. */
-function veranda(): Clay[] {
+export function veranda(): Clay[] {
   const [w, d] = [0.235, 0.1];
   return [
     clay(block(w, 0.03, d, 0.012), '#f4f1ea', [0, -0.012, d / 2], SMOOTH),

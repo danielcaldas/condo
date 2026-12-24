@@ -6,6 +6,7 @@ import { CommandButton } from '../game.tsx';
 import type { TaskRowProps } from './taskFacts.ts';
 import './TaskRow.css';
 
+/** An issue has the icon of what broke, as on the map. */
 const ICONS: Record<Task['kind'], IconName> = {
   bill: 'coin', email: 'inbox', cleaning: 'broom', issue: 'tools', proposal: 'proposals',
   majorRepair: 'tools', inspection: 'buildings', meeting: 'workers',
@@ -59,7 +60,7 @@ export const TaskRow = memo(({ gone = null, ...row }: TaskRowProps & { gone?: st
   const daily = building && !row.late && !row.urgent ? null : row.daily;
   return (
     <ListRow
-      icon={ICONS[row.kind]} title={row.name}
+      icon={row.issue ?? ICONS[row.kind]} title={row.name}
       detail={(
         <>
           <span className={`task-badges${row.urgent ? ' urgent' : ''}${gone ? ' gone' : ''}`}>

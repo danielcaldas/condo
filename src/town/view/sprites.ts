@@ -5,10 +5,14 @@ import clay from './atlas/clay.json' with { type: 'json' };
 import clayUrl from './atlas/clay.webp';
 import people from './atlas/people.json' with { type: 'json' };
 import peopleUrl from './atlas/people.webp';
+import trouble from './atlas/trouble.json' with { type: 'json' };
+import troubleUrl from './atlas/trouble.webp';
 import { sizeOf, type PartName, type Piece } from './parts.ts';
 
 /** The pages of the atlas. */
-const PAGES: readonly (readonly [frames: Record<string, number[]>, url: string])[] = [[clay, clayUrl], [people, peopleUrl]];
+const PAGES: readonly (readonly [frames: Record<string, number[]>, url: string])[] = [
+  [clay, clayUrl], [people, peopleUrl], [trouble, troubleUrl],
+];
 
 export interface Art {
   texture(name: PartName): Texture;

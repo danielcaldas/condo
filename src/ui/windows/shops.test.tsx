@@ -13,7 +13,7 @@ const lot = (id: string, kind: Lot['kind'], x: number): Lot => ({ id, kind, tile
 
 /**
  * One straight road. The shop owned is at 0; the buildings at 16, 18 and 1, so 35 tiles to it in all.
- * Free shop lots at 2, 10, 20, 5, 3 and 4. At 4 tiles a second the average walk now is 2.9 s.
+ * Free shop lots at 2, 10, 20, 5, 3 and 4. At 5 tiles a second the average walk now is 2.3 s.
  */
 function street(state: GameState): void {
   const free = [['at2', 2], ['at10', 10], ['at20', 20], ['at5', 5], ['at3', 3], ['at4', 4]] as const;
@@ -64,8 +64,8 @@ describe('buying a shop', () => {
     await choose();
     expect(offers()).toHaveLength(4);
     // At 20 the walks are 4, 2 and 1 tiles; at 10, they are 6, 8 and 1.
-    expect(offers()[0]!.textContent).toContain(walk('2,9', '0,6'));
-    expect(offers()[1]!.textContent).toContain(walk('2,9', '1,3'));
+    expect(offers()[0]!.textContent).toContain(walk('2,3', '0,5'));
+    expect(offers()[1]!.textContent).toContain(walk('2,3', '1,0'));
     for (const offer of offers().slice(0, 2)) expect(offer).toHaveTextContent(t('ui.shops.closer', { count: 2 }));
   });
 
@@ -206,8 +206,8 @@ describe('the lots on offer', () => {
   it('counts the vehicles in the walk', async () => {
     const { choose, offers } = await withShops((state) => { state.vehicleLevel = 2; });
     await choose();
-    // Half as fast again: 6 tiles a second instead of 4.
-    expect(offers()[0]!.textContent).toContain(walk('1,9', '0,4'));
+    // Half as fast again: 7.5 tiles a second instead of 5.
+    expect(offers()[0]!.textContent).toContain(walk('1,6', '0,3'));
   });
 
   it('are shop lots only, however well a building lot would do', async () => {

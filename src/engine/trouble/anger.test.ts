@@ -36,7 +36,7 @@ describe('anger at a day rollover', () => {
     ['major repair', 'majorRepair', null, 5],
     ['minor issue', 'issue', 'brokenGlass', 2],
     ['moderate issue', 'issue', 'leakingPipe', 5],
-    ['severe issue', 'issue', 'fire', 15],
+    ['severe issue', 'issue', 'fire', 25],
   ];
 
   it.each(kinds)('adds for a late %s, again every day', (_name, kind, issue, amount) => {
@@ -82,8 +82,8 @@ describe('anger at a day rollover', () => {
     late(play, building, 'cleaning');
     late(play, building, 'issue', { issue: 'brokenGlass' });
     rollover(play, 1);
-    expect(building.anger).toBe(4 + 15 + 3 + 3 + 2);
-    expect(building.angerLog.map((entry) => entry.amount)).toEqual([4, 15, 3, 3, 2]);
+    expect(building.anger).toBe(4 + 25 + 3 + 3 + 2);
+    expect(building.angerLog.map((entry) => entry.amount)).toEqual([4, 25, 3, 3, 2]);
     expect(other!.anger).toBe(17);
     expect(other!.angerLog).toEqual([]);
   });
@@ -101,7 +101,7 @@ describe('anger at a day rollover', () => {
     late(play, building, 'issue', { issue: 'fire' });
     rollover(play, 1);
     expect(building.anger).toBe(100);
-    expect(building.angerLog.map((entry) => entry.amount)).toEqual([15]);
+    expect(building.angerLog.map((entry) => entry.amount)).toEqual([25]);
   });
 
   it('keeps 28 days of log', () => {

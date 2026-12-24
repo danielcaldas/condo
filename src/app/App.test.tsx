@@ -531,7 +531,7 @@ describe('going faster', () => {
     expect(game.state().tick).toBe(slow + 10);
   });
 
-  it('is over after a reload, and stands still in a hidden tab', async () => {
+  it('is over once the tab was hidden, and after a reload', async () => {
     const storage = withSave(idle());
     const game = setUp({ storage });
     await game.mapComes(4);
@@ -541,8 +541,12 @@ describe('going faster', () => {
     const { tick } = game.saved();
     game.seconds(5);
     expect(game.state().tick).toBe(tick);
-    game.unmount();
     act(() => setHidden(false));
+    expect(faster()).toHaveAttribute('aria-pressed', 'false');
+    // A reload in the middle of it.
+    await game.user.click(faster());
+    expect(faster()).toHaveAttribute('aria-pressed', 'true');
+    game.unmount();
     const again = setUp({ storage });
     await again.mapComes(4);
     expect(again.state().tick).toBe(tick);

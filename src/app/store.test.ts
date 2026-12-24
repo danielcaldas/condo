@@ -335,7 +335,7 @@ describe('going faster', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
-  it('ends when the player arrives, and when the work is done', () => {
+  it('goes on when the player arrives, and ends when the work is done', () => {
     const state = idle();
     const [building] = state.buildings;
     state.player.pos = { ...lotById(state, state.shops[0]!.lotId).access };
@@ -343,14 +343,15 @@ describe('going faster', () => {
     const store = createGameStore(state);
     store.send({ type: 'startTask', taskId: 'task-1' });
     store.tick();
-    const phases: (string | undefined)[] = [];
-    for (const phase of ['travel', 'work']) {
-      expect(state.player.job!.phase).toBe(phase);
-      store.setFast(true);
-      for (let i = 0; i < 1_000 && store.isFast(); i += 1) store.tick();
-      phases.push(state.player.job?.phase);
+    store.setFast(true);
+    const phases = new Set<string | undefined>();
+    for (let i = 0; i < 1_000 && store.isFast(); i += 1) {
+      phases.add(state.player.job?.phase);
+      store.tick();
     }
-    expect(phases).toEqual(['work', undefined]);
+    expect([...phases]).toEqual(['travel', 'work']);
+    expect(store.isFast()).toBe(false);
+    expect(state.player.job).toBeNull();
   });
 
   it('does not outlive its company', () => {

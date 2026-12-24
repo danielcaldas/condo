@@ -15,7 +15,7 @@ import type { GameStore } from '../contracts/view.ts';
 import { businessModule } from '../engine/business/index.ts';
 import { coreModule } from '../engine/core/index.ts';
 import { createEngine } from '../engine/engine.ts';
-import { endsHurry, isTravelling, whyNotFast } from '../engine/forward.ts';
+import { endsHurry, whyNotFast } from '../engine/forward.ts';
 import { troubleModule } from '../engine/trouble/index.ts';
 import { isClockRunning } from '../rules/time.ts';
 
@@ -74,7 +74,6 @@ export function createGameStore(first: GameState): AppStore {
     busy = true;
     try {
       const before = state.tick;
-      const wasTravelling = isTravelling(state);
       const commands = waiting;
       waiting = [];
       let events: GameEvent[];
@@ -85,7 +84,7 @@ export function createGameStore(first: GameState): AppStore {
         crash = { error };
         return changed();
       }
-      if (endsHurry(events, state, wasTravelling)) fast = false;
+      if (endsHurry(events, state)) fast = false;
       if (commands.length > 0 || state.tick !== before) changed();
       if (events.length > 0) tell(eventListeners, events);
     } finally {

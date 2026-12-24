@@ -30,7 +30,7 @@ export function useDesk() {
     const now = latest.current;
     const element = document.getElementById(windowElementId(id));
     const from = document.activeElement;
-    if (from && from !== document.body && !element?.contains(from)) openers.current.set(id, from);
+    if (!element && from && from !== document.body) openers.current.set(id, from);
     const def = windows.find((other) => other.id === id)!;
     dispatch({ type: 'open', id, place: startPlace(def, now.viewport, now.desk) });
     // A window that is not there yet takes the focus itself when it appears.

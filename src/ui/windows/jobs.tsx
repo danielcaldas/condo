@@ -128,5 +128,5 @@ function Content() {
 
 export const jobs: WindowDef = {
   id: 'jobs', title: 'ui.jobs.title', icon: 'jobs', roof: 'teal',
-  width: 940, height: 620, start: { x: 0.6, y: 0.05 }, Content,
+  width: 940, height: 620, start: { x: 1, y: 0.05 }, Content,
 };

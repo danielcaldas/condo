@@ -117,5 +117,5 @@ function Content() {
 
 export const finances: WindowDef = {
   id: 'finances', title: 'ui.finances.title', icon: 'finances', roof: 'green',
-  width: 440, height: 600, start: { x: 0.5, y: 0.1 }, Content,
+  width: 440, height: 600, start: { x: 1, y: 0.1 }, Content,
 };

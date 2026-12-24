@@ -1,6 +1,6 @@
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { t } from '../../copy/index.ts';
-import { Icon } from '../clay/index.ts';
+import { Icon, useKeptFocus } from '../clay/index.ts';
 import { useGameAccess, useGameValue } from '../game.tsx';
 import { windows } from '../windows/index.ts';
 import type { WindowDef, WindowId } from '../windows/types.ts';
@@ -8,26 +8,34 @@ import { COMPUTER_BUTTON } from './useDesk.ts';
 
 const NONE = () => 0;
 
-function Program({ def, open }: { def: WindowDef; open: boolean }) {
+function Program({ def, open, front }: { def: WindowDef; open: boolean; front: boolean }) {
   const { openWindow } = useGameAccess();
   const count = useGameValue(def.count ?? NONE);
   const id = useId();
   return (
-    <li>
+    <li className={front ? 'front' : undefined}>
       <button
         type="button" className={open ? 'program open' : 'program'}
         aria-pressed={open} aria-describedby={count ? id : undefined} onClick={() => openWindow(def.id)}
+        aria-current={front || undefined}
       >
-        <Icon name={def.icon} size={42} />
-        {t(def.title)}
+        <Icon name={def.icon} size={38} />
+        <span>{def.Title ? <def.Title /> : t(def.title)}</span>
       </button>
       {count > 0 && <span id={id} className="program-count">{count > 999 ? '999+' : count}</span>}
     </li>
   );
 }
 
-/** The computer on the desk, and its programs once it is switched on. */
-export function Computer({ on, onToggle, open }: { on: boolean; onToggle(): void; open: readonly WindowId[] }) {
+/** The building has no program: it is here while its window is open, at the end, so that the others stay in their place. */
+const programs = [...windows.filter(({ id }) => id !== 'building'), ...windows.filter(({ id }) => id === 'building')];
+
+/** The computer on the desk, and its programs once it is switched on, with what is open and what is in front. */
+export function Computer({ on, onToggle, open, front }: {
+  on: boolean; onToggle(): void; open: readonly WindowId[]; front: WindowId | undefined;
+}) {
+  const box = useRef<HTMLElement>(null);
+  const kept = useKeptFocus(box, () => document.getElementById(COMPUTER_BUTTON));
   return (
     <div className="computer">
       <button
@@ -38,10 +46,10 @@ export function Computer({ on, onToggle, open }: { on: boolean; onToggle(): void
         {t('ui.computer')}
       </button>
       {on && (
-        <nav id="programs" className="programs" aria-label={t('ui.programs')}>
+        <nav ref={box} id="programs" className="programs" aria-label={t('ui.programs')} {...kept}>
           <ul>
-            {windows.filter(({ id }) => id !== 'building').map((def) => (
-              <Program key={def.id} def={def} open={open.includes(def.id)} />
+            {programs.filter(({ id }) => id !== 'building' || open.includes(id)).map((def) => (
+              <Program key={def.id} def={def} open={open.includes(def.id)} front={def.id === front} />
             ))}
           </ul>
         </nav>

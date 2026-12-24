@@ -1,0 +1,235 @@
+// The town map the game shows: the clay scene, a camera, picking and lot markers.
+//
+// Order of a frame: size, town, camera, hover, markers, drawing. Nothing is drawn when nothing changed,
+// so whatever adds movement to the map must say so by setting `stale`.
+import { Container, WebGLRenderer, type Sprite } from 'pixi.js';
+import type { GameState, Id, Lot, Tile } from '../../contracts/types.ts';
+import type { CreateTownView, TownView, TownViewOptions } from '../../contracts/view.ts';
+import { t } from '../../copy/index.ts';
+import { cameraLimits, STREET_ZOOM, toWorld, visibleBox } from './camera.ts';
+import { listenToMap } from './input.ts';
+import { project, type Point } from './iso.ts';
+import { createLayers, type Placed } from './layers.ts';
+import { createMarkers } from './markers.ts';
+import { createMotion, type Motion } from './motion.ts';
+import { buildingTarget, frontFirst, lotTarget, pickAt, type Target } from './picking.ts';
+import { comparePlans, landParts, lotParts, type SceneParts } from './scene.ts';
+import { glowOf, loadArt, type Art } from './sprites.ts';
+import { watchTown } from './watch.ts';
+
+/** The colour of the lawn, for the country beyond the meadow. */
+const BACKGROUND = '#b9c570';
+/** Longest step in seconds, so nothing leaps after the tab was hidden. */
+const LONGEST_STEP = 0.05;
+
+const middleOf = ({ x, y }: Tile): Point => project(x + 0.5, y + 0.5);
+
+/** Two maps can live side by side, so a page that closes one while the next still loads may simply do so. */
+export const createTownView: CreateTownView = async (host, options) => {
+  const renderer = new WebGLRenderer<HTMLCanvasElement>();
+  const [art, started] = await Promise.allSettled([loadArt(), renderer.init({
+    autoDensity: true,
+    background: BACKGROUND,
+    // The art has soft edges of its own. Smoothing them again looks the same and takes three times as long.
+    antialias: false,
+    // PixiJS would add mouse and screen reader handling that competes with ours.
+    skipExtensionImports: true,
+  })]);
+  if (art.status === 'rejected' || started.status === 'rejected') {
+    if (art.status === 'fulfilled') art.value.release();
+    if (started.status === 'fulfilled') renderer.destroy();
+    if (started.status === 'rejected') throw new Error('The town map could not start WebGL', { cause: started.reason });
+    throw new Error('The town map could not load its images', { cause: (art as PromiseRejectedResult).reason });
+  }
+  try {
+    return showTown(host, options, renderer, art.value);
+  } catch (cause) {
+    renderer.destroy({ removeView: true });
+    art.value.release();
+    throw new Error('The town map could not start', { cause });
+  }
+};
+
+function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRenderer<HTMLCanvasElement>, art: Art): TownView {
+  const { canvas } = renderer;
+  canvas.tabIndex = 0;
+  canvas.setAttribute('role', 'application');
+  canvas.setAttribute('aria-label', t('town.map'));
+  // The outline of keyboard focus goes inside, where the host cannot cut it off.
+  Object.assign(canvas.style, { display: 'block', touchAction: 'none', outlineOffset: '-4px', cursor: 'grab' });
+
+  const layers = createLayers(art);
+  const markers = createMarkers(layers);
+  const stage = new Container({ children: [layers.world] });
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const townChange = watchTown();
+
+  /** Something changed since the last drawing. */
+  let stale = true;
+  let destroyed = false;
+  let lastTime: number | null = null;
+  let size = { width: host.clientWidth, height: host.clientHeight };
+  let resized = true;
+  let pixelRatio = 0;
+
+  const land = new Map<string, { signature: string; placed: Placed }>();
+  const onLots = new Map<string, { signature: string; placed: Placed }>();
+  let lots = new Map<Id, Lot>();
+  let buildingTargets: Target[] = [];
+  let targets: Target[] = [];
+  let highlighted: Id[] = [];
+
+  let motion: Motion | null = null;
+  let stopListening = (): void => {};
+  /** Asked for before the first frame. */
+  let firstFocus: Tile | null = null;
+
+  let pointer: Point | null = null;
+  let hovered: Target | null = null;
+  let glow: { over: Container; copies: Container } | null = null;
+
+  const resizes = new ResizeObserver(() => {
+    size = { width: host.clientWidth, height: host.clientHeight };
+    resized = true;
+  });
+  const redraw = (): void => { stale = true; };
+  canvas.addEventListener('webglcontextrestored', redraw);
+
+  const update = (drawn: typeof land, wanted: SceneParts): void => {
+    const { remove, build } = comparePlans(new Map([...drawn].map(([key, { signature }]) => [key, signature])), wanted);
+    for (const key of remove) {
+      layers.remove(drawn.get(key)!.placed);
+      drawn.delete(key);
+    }
+    for (const key of build) {
+      const part = wanted.get(key)!;
+      drawn.set(key, { signature: part.signature, placed: layers.add(part.build()) });
+    }
+  };
+
+  const retarget = (): void => {
+    const open = highlighted.flatMap((id) => lots.get(id) ?? []);
+    markers.mark(open);
+    targets = frontFirst([...buildingTargets, ...open.map(lotTarget)]);
+    stale = true;
+  };
+
+  const pick = (point: Point): Target | null =>
+    motion && pickAt(toWorld(motion.camera, size, point), motion.camera.zoom, targets);
+
+  const brighten = (target: Target | null): void => {
+    const over = (target && onLots.get(target.lotId)?.placed.thing) ?? null;
+    if (over === (glow?.over ?? null)) return;
+    if (glow && !glow.copies.destroyed) glow.copies.destroy({ children: true });
+    glow = null;
+    stale = true;
+    if (!over) return;
+    const copies = new Container({ children: (over.children as Sprite[]).map(glowOf) });
+    over.addChild(copies);
+    glow = { over, copies };
+  };
+
+  const watchPointer = (): void => {
+    const under = pointer && pick(pointer);
+    if (under?.id !== hovered?.id || under?.kind !== hovered?.kind) stale = true;
+    hovered = under;
+    brighten(under);
+    canvas.style.cursor = under ? 'pointer' : 'grab';
+  };
+
+  const start = (state: GameState): Motion => {
+    const home = lots.get(state.buildings[0]?.lotId ?? '');
+    const target = firstFocus ?? home?.access ?? [...lots.values()][0]?.access ?? { x: 0, y: 0 };
+    const made = createMotion({ ...middleOf(target), zoom: STREET_ZOOM }, cameraLimits(size, pixelRatio, state.town.districts));
+    stopListening = listenToMap(canvas, made, {
+      click(point) {
+        const target = pick(point);
+        if (target?.kind === 'building') options.onSelectBuilding(target.id);
+        if (target?.kind === 'lot') options.onSelectLot(target.id);
+      },
+      hover(point) { pointer = point; },
+      dragging(active) { canvas.style.cursor = active ? 'grabbing' : 'grab'; },
+    });
+    return made;
+  };
+
+  host.append(canvas);
+  resizes.observe(host);
+
+  return {
+    render(state) {
+      if (destroyed || size.width === 0 || size.height === 0) return;
+      const now = performance.now() / 1000;
+      const passed = Math.min(now - (lastTime ?? now), LONGEST_STEP);
+      lastTime = now;
+
+      const newSize = resized || pixelRatio !== window.devicePixelRatio;
+      if (newSize) {
+        resized = false;
+        pixelRatio = window.devicePixelRatio;
+        renderer.resize(size.width, size.height, pixelRatio);
+        stale = true;
+      }
+
+      const change = townChange(state);
+      if (change.land) {
+        update(land, landParts({ seed: state.town.seed, districts: state.town.districts }));
+        lots = new Map(state.town.districts.flatMap((district) => district.lots.map((lot) => [lot.id, lot])));
+      }
+      if (change.lots) {
+        update(onLots, lotParts({ districts: state.town.districts, buildings: state.buildings, shops: state.shops }));
+        buildingTargets = state.buildings.flatMap((building) => {
+          const lot = lots.get(building.lotId);
+          return lot ? [buildingTarget(building, lot)] : [];
+        });
+        retarget();
+      }
+
+      if (motion && (newSize || change.land)) motion.setLimits(cameraLimits(size, pixelRatio, state.town.districts));
+      motion ??= start(state);
+      motion.setStill(reducedMotion.matches);
+      const moved = motion.step(passed);
+      const { camera } = motion;
+      if (moved || newSize || change.lots) {
+        const { world } = layers;
+        world.scale.set(camera.zoom);
+        // Whole screen pixels keep the art sharp.
+        const snap = (value: number): number => Math.round(value * pixelRatio) / pixelRatio;
+        world.position.set(snap(size.width / 2 - camera.x * camera.zoom), snap(size.height / 2 - camera.y * camera.zoom));
+        layers.show(visibleBox(camera, size));
+        stale = true;
+      }
+
+      if (canvas.style.cursor !== 'grabbing') watchPointer();
+      if (markers.any) {
+        markers.update(now, camera.zoom, reducedMotion.matches, hovered?.kind === 'lot' ? hovered.id : null);
+        if (!reducedMotion.matches) stale = true;
+      }
+      if (!stale) return;
+      stale = false;
+      renderer.render(stage);
+    },
+    highlightLots(ids) {
+      if (destroyed) return;
+      const wanted = [...new Set(ids)];
+      if (wanted.length === highlighted.length && wanted.every((id) => highlighted.includes(id))) return;
+      highlighted = wanted;
+      retarget();
+    },
+    focusOn(tile) {
+      if (motion) motion.focus(middleOf(tile));
+      else firstFocus = tile;
+    },
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      resizes.disconnect();
+      stopListening();
+      canvas.removeEventListener('webglcontextrestored', redraw);
+      markers.destroy();
+      stage.destroy({ children: true });
+      renderer.destroy({ removeView: true });
+      art.release();
+    },
+  };
+}

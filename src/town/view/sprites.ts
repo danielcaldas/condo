@@ -1,20 +1,34 @@
-// Shows a scene with PixiJS. Everything comes from one image, so the whole town is a few draw calls.
-import { Assets, Container, Rectangle, Sprite, Texture } from 'pixi.js';
-import type { Id } from '../../contracts/types.ts';
+// The clay atlas as PixiJS textures and sprites. Everything comes from one image, so a whole town is
+// cheap to draw.
+import { ImageSource, Rectangle, Sprite, Texture } from 'pixi.js';
 import frames from './atlas/clay.json' with { type: 'json' };
 import sheetUrl from './atlas/clay.webp';
 import type { PartName, Piece } from './parts.ts';
-import type { Scene } from './scene.ts';
 
-export interface Art { texture(name: PartName): Texture }
+export interface Art {
+  texture(name: PartName): Texture;
+  /** Frees the image. Destroy the sprites first. */
+  release(): void;
+}
 
+/** Loads its own copy, so that closing one map never takes the image from another. */
 export async function loadArt(): Promise<Art> {
-  const sheet = await Assets.load<Texture>({ src: sheetUrl, data: { autoGenerateMipmaps: true, scaleMode: 'linear' } });
+  const response = await fetch(sheetUrl);
+  if (!response.ok) throw new Error(`HTTP ${response.status} for ${sheetUrl}`);
+  const image = await createImageBitmap(await response.blob());
+  const source = new ImageSource({ resource: image, alphaMode: 'premultiply-alpha-on-upload', autoGenerateMipmaps: true, scaleMode: 'linear' });
   const textures = new Map(Object.entries(frames).map(([name, frame]) => {
     const [x, y, w, h, anchorX, anchorY] = frame as [number, number, number, number, number, number, number];
-    return [name, new Texture({ source: sheet.source, frame: new Rectangle(x, y, w, h), defaultAnchor: { x: anchorX / w, y: anchorY / h } })];
+    return [name, new Texture({ source, frame: new Rectangle(x, y, w, h), defaultAnchor: { x: anchorX / w, y: anchorY / h } })];
   }));
-  return { texture: (name) => textures.get(name)! };
+  return {
+    texture: (name) => textures.get(name)!,
+    release: () => {
+      for (const texture of textures.values()) texture.destroy();
+      source.destroy();
+      image.close();
+    },
+  };
 }
 
 export function sprite(art: Art, { part, x, y, tint, alpha }: Piece): Sprite {
@@ -27,27 +41,14 @@ export function sprite(art: Art, { part, x, y, tint, alpha }: Piece): Sprite {
   return made;
 }
 
-export interface TownSprites {
-  /** Put the camera on this. Its children are in world pixels. */
-  world: Container;
-  /** Everything standing, ordered by `zIndex` = `depthAt`. Add people and cars here. */
-  things: Container;
-  /** One container per building, for effects and picking. */
-  buildings: Map<Id, Container>;
-}
+/** How much a thing under the pointer brightens. */
+const GLOW = 0.09;
 
-export function showScene(art: Art, scene: Scene): TownSprites {
-  const world = new Container({ isRenderGroup: true });
-  const flat = new Container();
-  const things = new Container({ sortableChildren: true });
-  const buildings = new Map<Id, Container>();
-  for (const piece of [...scene.ground, ...scene.shadows]) flat.addChild(sprite(art, piece));
-  for (const { x, y, depth, pieces, buildingId } of scene.things) {
-    const thing = new Container({ x, y, zIndex: depth });
-    for (const piece of pieces) thing.addChild(sprite(art, piece));
-    things.addChild(thing);
-    if (buildingId !== undefined) buildings.set(buildingId, thing);
-  }
-  world.addChild(flat, things);
-  return { world, things, buildings };
+/** The same image adding light, for a glow that keeps the shape and the details. */
+export function glowOf(from: Sprite): Sprite {
+  const copy = new Sprite({ texture: from.texture, blendMode: 'add', alpha: GLOW * from.alpha, tint: from.tint });
+  copy.anchor.copyFrom(from.anchor);
+  copy.position.copyFrom(from.position);
+  copy.scale.copyFrom(from.scale);
+  return copy;
 }

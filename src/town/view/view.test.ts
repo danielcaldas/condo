@@ -1,0 +1,298 @@
+// @vitest-environment jsdom
+import { Texture, TextureSource } from 'pixi.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Building, GameState } from '../../contracts/types.ts';
+import type { TownView } from '../../contracts/view.ts';
+import { generateDistrict } from '../generator.ts';
+
+const fake = vi.hoisted(() => ({
+  renderers: [] as { canvas: HTMLCanvasElement; world: { position: { x: number; y: number }; scale: { x: number }; destroyed: boolean } | null; draws: number; destroyed: number; sizes: number[][] }[],
+  released: 0,
+  failArt: false,
+  failGl: false,
+}));
+
+// No WebGL in jsdom: this renderer only keeps account of what it is asked.
+vi.mock('pixi.js', async (original) => ({
+  ...await original<typeof import('pixi.js')>(),
+  WebGLRenderer: class {
+    canvas = document.createElement('canvas');
+    world: unknown = null;
+    draws = 0;
+    destroyed = 0;
+    sizes: number[][] = [];
+    constructor() {
+      this.canvas.setPointerCapture = () => {};
+      fake.renderers.push(this as never);
+    }
+    async init() { if (fake.failGl) throw new Error('no WebGL here'); }
+    resize(...size: number[]) { this.sizes.push(size); }
+    render(stage: { children: unknown[] }) {
+      this.draws += 1;
+      this.world = stage.children[0];
+    }
+    destroy() {
+      this.destroyed += 1;
+      this.canvas.remove();
+    }
+  },
+}));
+vi.mock('./sprites.ts', async (original) => ({
+  ...await original<typeof import('./sprites.ts')>(),
+  loadArt: async () => {
+    if (fake.failArt) throw new Error('404');
+    const texture = new Texture({ source: new TextureSource({ width: 10, height: 10 }), defaultAnchor: { x: 0.5, y: 0.5 } });
+    return { texture: () => texture, release: () => { fake.released += 1; } };
+  },
+}));
+const { createTownView } = await import('./view.ts');
+const { project } = await import('./iso.ts');
+
+const seed = 7;
+const makeState = (): GameState => {
+  const districts = [generateDistrict(seed, 0)];
+  const lotId = districts[0]!.lots.find(({ kind }) => kind === 'building')!.id;
+  const building: Building = { id: 'home', nameIndex: 0, lotId, size: 'M', features: [], weeklyFeeCents: 0, anger: 0, angerLog: [] };
+  return { seed, town: { seed, districts }, buildings: [building], shops: [] } as unknown as GameState;
+};
+
+let host: HTMLElement;
+let time: number;
+let reduced: boolean;
+const observers: { callback: () => void; connected: boolean }[] = [];
+const picked: string[] = [];
+const options = { onSelectBuilding: (id: string) => picked.push(`building ${id}`), onSelectLot: (id: string) => picked.push(`lot ${id}`) };
+const setSize = (width: number, height: number): void => {
+  Object.defineProperties(host, { clientWidth: { value: width, configurable: true }, clientHeight: { value: height, configurable: true } });
+};
+const last = () => fake.renderers.at(-1)!;
+/** Some frames of 20 ms. */
+const frames = (view: TownView, state: GameState, count = 1): void => {
+  for (let i = 0; i < count; i += 1) {
+    time += 20;
+    view.render(state);
+  }
+};
+/** Where a tile's middle shows. */
+const onScreen = (tile: { x: number; y: number }, height = 0): { clientX: number; clientY: number } => {
+  const { position, scale } = last().world!;
+  const at = project(tile.x + 0.5, tile.y + 0.5, height);
+  return { clientX: at.x * scale.x + position.x, clientY: at.y * scale.x + position.y };
+};
+const send = (type: string, at: object): void => { last().canvas.dispatchEvent(new PointerEvent(type, { pointerId: 1, button: 0, ...at })); };
+const click = (at: object): void => {
+  send('pointerdown', at);
+  send('pointerup', at);
+};
+
+beforeEach(() => {
+  fake.renderers.length = 0;
+  Object.assign(fake, { released: 0, failArt: false, failGl: false });
+  observers.length = 0;
+  picked.length = 0;
+  time = 1000;
+  reduced = false;
+  host = document.createElement('div');
+  document.body.append(host);
+  setSize(1280, 720);
+  vi.spyOn(performance, 'now').mockImplementation(() => time);
+  vi.stubGlobal('matchMedia', () => ({ get matches() { return reduced; } }));
+  vi.stubGlobal('ResizeObserver', class {
+    entry: { callback: () => void; connected: boolean };
+    constructor(callback: () => void) { observers.push(this.entry = { callback, connected: false }); }
+    observe() { this.entry.connected = true; }
+    disconnect() { this.entry.connected = false; }
+  });
+  // Accepts any drawing command: the markers paint themselves on a small canvas.
+  const paint: unknown = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }), set: () => true });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => paint) as never);
+});
+afterEach(() => {
+  host.remove();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('the town view', { timeout: 20_000 }, () => {
+  it('starts on the street of the first building', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    frames(view, state);
+    const { access } = state.town.districts[0]!.lots.find(({ id }) => id === state.buildings[0]!.lotId)!;
+    const { clientX, clientY } = onScreen(access);
+    // The edge of the town may keep it from the exact middle.
+    expect(clientX).toBeGreaterThan(0);
+    expect(clientX).toBeLessThan(1280);
+    expect(clientY).toBeGreaterThan(0);
+    expect(clientY).toBeLessThan(720);
+    expect(last().world!.scale.x).toBe(0.45);
+    expect(last().canvas.getAttribute('aria-label')).toContain('Mapa');
+  });
+
+  it('draws only when something changed', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    frames(view, state, 5);
+    expect(last().draws).toBe(1);
+    state.shops.push({ id: 's', lotId: state.town.districts[0]!.lots[0]!.id });
+    frames(view, state, 5);
+    expect(last().draws).toBe(2);
+    last().canvas.dispatchEvent(new Event('webglcontextrestored'));
+    frames(view, state, 5);
+    expect(last().draws).toBe(3);
+  });
+
+  it('selects a building or a marked lot on a click, and nothing else', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    const { lots } = state.town.districts[0]!;
+    const home = lots.find(({ id }) => id === state.buildings[0]!.lotId)!;
+    const other = lots.find(({ id, kind }) => kind === 'building' && id !== home.id)!;
+    frames(view, state);
+    click(onScreen(home.tile, 0.5));
+    click(onScreen(other.tile));
+    expect(picked).toEqual(['building home']);
+    view.highlightLots([other.id]);
+    frames(view, state);
+    click(onScreen(other.tile));
+    expect(picked).toEqual(['building home', `lot ${other.id}`]);
+    view.highlightLots([]);
+    frames(view, state);
+    click(onScreen(other.tile));
+    expect(picked).toHaveLength(2);
+    // A building that is lost can no longer be picked.
+    state.buildings.pop();
+    frames(view, state);
+    click(onScreen(home.tile, 0.5));
+    expect(picked).toHaveLength(2);
+  });
+
+  it('shows a pointer over what can be clicked only', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    const home = state.town.districts[0]!.lots.find(({ id }) => id === state.buildings[0]!.lotId)!;
+    frames(view, state);
+    send('pointermove', onScreen(home.tile, 0.5));
+    frames(view, state);
+    expect(last().canvas.style.cursor).toBe('pointer');
+    expect(last().draws).toBe(2);
+    send('pointermove', onScreen({ x: home.tile.x, y: home.tile.y }, -3));
+    frames(view, state);
+    expect(last().canvas.style.cursor).toBe('grab');
+    expect(last().draws).toBe(3);
+  });
+
+  it('pulses markers, but keeps them still with reduced motion and when the same lots are set again', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    const ids = state.town.districts[0]!.lots.filter(({ kind }) => kind === 'shop').map(({ id }) => id);
+    view.highlightLots(ids);
+    frames(view, state, 5);
+    expect(last().draws).toBe(5);
+    reduced = true;
+    frames(view, state, 5);
+    expect(last().draws).toBe(5);
+    view.highlightLots([...ids].reverse());
+    frames(view, state);
+    expect(last().draws).toBe(5);
+    view.highlightLots(ids.slice(1));
+    frames(view, state);
+    expect(last().draws).toBe(6);
+  });
+
+  it('glides to a tile, and jumps with reduced motion', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    const target = { x: 12, y: 12 };
+    const middle = { clientX: 640, clientY: 360 };
+    const away = (): number => Math.hypot(onScreen(target).clientX - middle.clientX, onScreen(target).clientY - middle.clientY);
+    frames(view, state);
+    const before = away();
+    expect(before).toBeGreaterThan(50);
+    view.focusOn(target);
+    frames(view, state, 5);
+    expect(away()).toBeGreaterThan(5);
+    expect(away()).toBeLessThan(before);
+    frames(view, state, 60);
+    expect(away()).toBeLessThan(2);
+    reduced = true;
+    view.focusOn({ x: 8, y: 14 });
+    frames(view, state);
+    expect(away()).toBeGreaterThan(50);
+    const jumped = last().draws;
+    frames(view, state, 3);
+    expect(last().draws).toBe(jumped);
+  });
+
+  it('goes where it was told before the first frame', async () => {
+    const view = await createTownView(host, options);
+    view.focusOn({ x: 12, y: 12 });
+    frames(view, makeState());
+    expect(Math.abs(onScreen({ x: 12, y: 12 }).clientX - 640)).toBeLessThan(2);
+    expect(Math.abs(onScreen({ x: 12, y: 12 }).clientY - 360)).toBeLessThan(2);
+  });
+
+  it('follows the size of its host, and waits while that is nothing', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    frames(view, state);
+    setSize(1600, 900);
+    observers[0]!.callback();
+    frames(view, state, 2);
+    expect(last().sizes).toEqual([[1280, 720, 1], [1600, 900, 1]]);
+    expect(last().draws).toBe(2);
+    vi.stubGlobal('devicePixelRatio', 2);
+    frames(view, state);
+    expect(last().sizes.at(-1)).toEqual([1600, 900, 2]);
+    expect(last().draws).toBe(3);
+    setSize(0, 0);
+    observers[0]!.callback();
+    frames(view, state, 2);
+    expect(last().draws).toBe(3);
+  });
+
+  it('gives everything back on destroy, once, and is silent afterwards', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    view.highlightLots([state.town.districts[0]!.lots[0]!.id]);
+    frames(view, state);
+    const { world, canvas } = last();
+    const home = state.town.districts[0]!.lots.find(({ id }) => id === state.buildings[0]!.lotId)!;
+    const at = onScreen(home.tile, 0.5);
+    view.destroy();
+    view.destroy();
+    expect(host.children).toHaveLength(0);
+    expect(world!.destroyed).toBe(true);
+    expect(last().destroyed).toBe(1);
+    expect(fake.released).toBe(1);
+    expect(observers[0]!.connected).toBe(false);
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, button: 0, ...at }));
+    canvas.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, button: 0, ...at }));
+    expect(picked).toEqual([]);
+    frames(view, state);
+    view.highlightLots([]);
+    view.focusOn({ x: 1, y: 1 });
+    expect(last().draws).toBe(1);
+  });
+
+  it('can close while another map is still loading', async () => {
+    const first = await createTownView(host, options);
+    const loading = createTownView(host, options);
+    first.destroy();
+    const second = await loading;
+    frames(second, makeState());
+    expect(host.children).toHaveLength(1);
+    expect(fake.renderers.map(({ destroyed }) => destroyed)).toEqual([1, 0]);
+    expect(last().draws).toBe(1);
+  });
+
+  it('says clearly what failed, and leaves nothing behind', async () => {
+    fake.failGl = true;
+    await expect(createTownView(host, options)).rejects.toThrow('WebGL');
+    expect(fake.released).toBe(1);
+    Object.assign(fake, { failGl: false, failArt: true });
+    await expect(createTownView(host, options)).rejects.toThrow('images');
+    expect(last().destroyed).toBe(1);
+    expect(host.children).toHaveLength(0);
+  });
+});

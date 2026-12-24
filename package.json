@@ -10,6 +10,8 @@
     "test": "vitest run",
     "check:copy": "node scripts/check-copy.mjs",
     "verify": "npm run typecheck && npm run test && npm run check:copy",
+    "sim": "node sim/main.ts",
+    "sim:full": "node sim/main.ts --seeds 200",
     "art": "node tools/clay/build.ts"
   },
   "dependencies": {

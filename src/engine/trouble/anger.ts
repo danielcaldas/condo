@@ -1,17 +1,10 @@
 /** Anger: what late tasks add each day, the meeting it calls at 100 and what missing that costs. */
-import { ANGER, ISSUES, SEVERITIES, TASKS } from '../../config/balance.ts';
+import { ANGER, TASKS } from '../../config/balance.ts';
 import type { Ctx } from '../../contracts/api.ts';
 import type { AngerEntry, Building, GameState, Id, Task } from '../../contracts/types.ts';
+import { dailyAnger } from '../../rules/tasks.ts';
 import { days, isOverdue } from '../../rules/time.ts';
 import { addTask, loseBuilding } from '../helpers.ts';
-import { isIssue } from './issues.ts';
-
-/** What the task adds for each day it is late: nothing for proposals, inspections and meetings. */
-function angerPerDay(task: Task): number {
-  if (isIssue(task)) return SEVERITIES[ISSUES[task.issue].severity].angerPerDayLate;
-  const rule = TASKS[task.kind];
-  return 'angerPerDayLate' in rule ? rule.angerPerDayLate : 0;
-}
 
 /** True from the call to the last answer. Anger stays at its limit all that time. */
 function isMeetingCalled(state: GameState, buildingId: Id): boolean {
@@ -38,7 +31,7 @@ export function applyDailyAnger(ctx: Ctx, day: number): void {
   const { state } = ctx;
   const late = new Map<Id, Task[]>();
   for (const task of state.tasks) {
-    if (task.buildingId === null || !isOverdue(task, state.tick) || angerPerDay(task) === 0) continue;
+    if (task.buildingId === null || !isOverdue(task, state.tick) || dailyAnger(task) === 0) continue;
     const tasks = late.get(task.buildingId);
     if (tasks) tasks.push(task);
     else late.set(task.buildingId, [task]);
@@ -52,7 +45,7 @@ export function applyDailyAnger(ctx: Ctx, day: number): void {
     if (tasks) {
       for (const task of tasks) {
         const { id: taskId, kind, issue } = task;
-        addAnger(ctx, building, { day, taskId, kind, issue, amount: angerPerDay(task) });
+        addAnger(ctx, building, { day, taskId, kind, issue, amount: dailyAnger(task) });
       }
     } else if (!called.has(building.id)) {
       building.anger = Math.max(ANGER.min, building.anger - ANGER.coolPerCalmDay);

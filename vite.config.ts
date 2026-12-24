@@ -11,6 +11,8 @@ export default defineConfig({
   base: './',
   plugins: [react(), titleFromCopy(), licencesInBuild()],
   test: {
+    // It only has to catch a test that hangs: on a busy machine a slow one may need many seconds.
+    testTimeout: 30_000,
     projects: [
       {
         extends: true,

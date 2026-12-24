@@ -37,5 +37,5 @@ describe('the trouble module', () => {
     expect(playTwoWeeks(7).state).toEqual(first.state);
     expect(playTwoWeeks(7, true).state).toStrictEqual(first.state);
     expect(playTwoWeeks(8).state.tasks).not.toEqual(first.state.tasks);
-  }, 30_000);
+  });
 });

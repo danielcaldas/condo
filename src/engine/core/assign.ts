@@ -1,15 +1,13 @@
 // What free workers do by themselves: the most urgent open tasks go to whoever would finish them
 // soonest, and those left with nothing walk back to a shop. The player does neither.
-import { ISSUES } from '../../config/balance.ts';
 import type { Ctx } from '../../contracts/api.ts';
-import type { GameState, Id, Task, Tile, Worker } from '../../contracts/types.ts';
+import type { GameState, Task, Worker } from '../../contracts/types.ts';
+import { isSevere } from '../../rules/tasks.ts';
 import { isOnDuty, workTicks } from '../../rules/work.ts';
-import { roadDistance, roadPath } from '../../town/roads.ts';
+import { roadPath } from '../../town/roads.ts';
 import { tileOf } from '../helpers.ts';
 import { startJob } from './jobs.ts';
-import { accessOf, nearestShopAccess, shopAccesses, travelTicks } from './routes.ts';
-
-const isSevere = (task: Task): boolean => task.issue !== null && ISSUES[task.issue].severity === 'severe';
+import { nearestShopAccess, routeMeasure, shopAccesses, travelTicks } from './routes.ts';
 
 /**
  * Severe issues first, then the earliest deadline, then the older task. A late task always has an
@@ -24,38 +22,6 @@ const isTie = (a: Task, b: Task): boolean => a.dueTick === b.dueTick && isSevere
 
 const covers = (worker: Worker, task: Task): boolean =>
   task.department !== null && worker.departments.includes(task.department);
-
-/**
- * Road tiles from a tile to tasks, by the route routeTo would give a worker. What it looks up about
- * shops and buildings is kept, so make a new one each tick.
- */
-function routeMeasure(state: GameState) {
-  const { town } = state;
-  const shops = shopAccesses(state);
-  const toShop = (tile: Tile) =>
-    shops.reduce((nearest, shop) => Math.min(nearest, roadDistance(town, tile, shop)), Infinity);
-  const buildings = new Map(state.buildings.map((building) => [building.id, building]));
-  const sites = new Map<Id, { access: Tile; fromShop: number }>();
-
-  function siteOf(buildingId: Id) {
-    let site = sites.get(buildingId);
-    if (!site) {
-      const access = accessOf(state, buildings.get(buildingId)!);
-      site = { access, fromShop: toShop(access) };
-      sites.set(buildingId, site);
-    }
-    return site;
-  }
-
-  return (from: Tile) => {
-    const toFirstShop = toShop(from);
-    return (task: Task): number => {
-      if (task.place === 'shop') return toFirstShop;
-      const { access, fromShop } = siteOf(task.buildingId!);
-      return Math.min(roadDistance(town, from, access), toFirstShop + fromShop);
-    };
-  };
-}
 
 /** Road tiles from where one worker is to a task. */
 type DistanceTo = (task: Task) => number;

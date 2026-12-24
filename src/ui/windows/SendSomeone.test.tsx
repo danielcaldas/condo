@@ -57,7 +57,7 @@ describe('who can go', () => {
     expect(within(rows()[2]!).getByRole('img', { name: '0 de 3 estrelas' })).toBeVisible();
     expect(rows()[3]).toHaveTextContent('A trabalhar: Limpeza das escadas');
     expect(rows()[4]).toHaveTextContent('Faltou hoje');
-  }, 20_000);
+  });
 
   it('gives the time the engine then takes', async () => {
     const { worker, stars, open, state, leak } = setUp();
@@ -72,7 +72,7 @@ describe('who can go', () => {
     }
     expect(store.sent).toHaveLength(1);
     expect(said).toBe(Math.ceil(ticks / 10));
-  }, 20_000);
+  });
 
   it('counts with half the speed for whoever only gets there on Saturday', async () => {
     const { worker, open } = setUp(SATURDAY - 10);
@@ -216,4 +216,4 @@ it('moves through 100 workers with the arrow keys, Home and End', async () => {
   act(() => buttons[99]!.focus());
   await user.keyboard('{Home}');
   expect(buttons[0]).toHaveFocus();
-}, 20_000);
+});

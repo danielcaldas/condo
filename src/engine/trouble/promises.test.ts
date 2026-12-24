@@ -6,7 +6,6 @@ import { addBuildings, fakeTask, game } from './testkit.ts';
 type Play = ReturnType<typeof game>;
 
 const promise: Command = { type: 'answerComplaint', response: 'promise' };
-const apologise: Command = { type: 'answerComplaint', response: 'apologise' };
 
 /** A building in a meeting about these tasks, set up by hand. Amelia always passes it. */
 function seat(play: Play, building: Building, taskIds: string[]): void {

@@ -611,5 +611,5 @@ describe('determinism', () => {
     expect(completed(first.events).length).toBeGreaterThan(5);
     expect(play(seed, false)).toEqual(first);
     expect(play(seed, true)).toEqual(first);
-  }, 20_000);
+  });
 });

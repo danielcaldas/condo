@@ -1,17 +1,16 @@
 /** Keeps what matters on the map in sight at the start: the lots to choose from, then the shop and the first building. */
 import { useEffect, useSyncExternalStore } from 'react';
-import { SHOPS } from '../config/balance.ts';
 import type { GameState, Tile } from '../contracts/types.ts';
 import type { GameStore } from '../contracts/view.ts';
 import { lotById } from '../engine/helpers.ts';
+import { firstShopLots } from '../rules/shops.ts';
 import { freeMap } from './screen.ts';
 import type { TownMapHolder } from './townMap.ts';
 
 /** The lots offered for the first shop, and the building it is for. */
 function placesOf({ town, buildings }: GameState): Tile[] {
-  const { lots } = town.districts[0]!;
-  const home = lots.find(({ id }) => id === buildings[0]?.lotId);
-  return [...lots.filter(({ kind }) => kind === 'shop').slice(0, SHOPS.firstShopChoices), ...(home ? [home] : [])].map(({ tile }) => tile);
+  const home = town.districts[0]!.lots.find(({ id }) => id === buildings[0]?.lotId);
+  return [...firstShopLots(town), ...(home ? [home] : [])].map(({ tile }) => tile);
 }
 
 export function frameLots(state: GameState, map: Pick<TownMapHolder, 'frame'>): void {

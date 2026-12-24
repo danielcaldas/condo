@@ -489,5 +489,5 @@ describe('huge', () => {
     });
     console.log(`huge sample built in ${Math.min(...times).toFixed(0)} ms`);
     expect(Math.min(...times)).toBeLessThan(1000);
-  }, 30_000);
+  });
 });

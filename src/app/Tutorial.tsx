@@ -9,6 +9,7 @@ import type { GameState } from '../contracts/types.ts';
 import type { GameStore } from '../contracts/view.ts';
 import { t } from '../copy/index.ts';
 import { lotById } from '../engine/helpers.ts';
+import { days } from '../rules/time.ts';
 import { Button, ClayRoot, ConfirmDialog } from '../ui/clay/index.ts';
 import { OwnerPortrait } from '../ui/pictures/index.ts';
 import { freeMap } from './screen.ts';
@@ -22,7 +23,7 @@ type Map = Pick<TownMapHolder, 'frame' | 'boxOf'>;
 
 /** A saved company that is past its first steps, from before there was anything to remember. */
 const knowsTheJob = ({ buildings, workers, tick }: GameState): boolean =>
-  buildings.length > 1 || workers.length > 0 || tick >= TIME.daysPerWeek * TIME.ticksPerDay;
+  buildings.length > 1 || workers.length > 0 || tick >= days(TIME.daysPerWeek);
 
 const lessonIn = (event: GameEvent): Lesson | undefined =>
   (event.type === 'taskCompleted' ? LESSONS.find((lesson) => lesson === event.kind) : undefined);

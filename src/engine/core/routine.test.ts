@@ -162,7 +162,7 @@ describe('emails', () => {
     expect(bySize.L).toBeGreaterThan(1440);
     expect(bySize.L).toBeLessThan(1760);
     expect(ticksOfDay.size).toBeGreaterThan(250);
-  }, 20_000);
+  });
 
   it('are office work at a shop, 4 s long and due 900 ticks later', () => {
     const { state, run } = town(['L']);
@@ -209,7 +209,7 @@ describe('major repairs', () => {
     // 56 buildings × 40 periods = 2240 draws: 560, give or take 12%.
     expect(repairs).toBeGreaterThan(493);
     expect(repairs).toBeLessThan(627);
-  }, 20_000);
+  });
 
   it('are office work at a shop, 10 s long and due in 7 days', () => {
     const { dawn } = town(Array.from({ length: 28 }, () => 'L' as const));

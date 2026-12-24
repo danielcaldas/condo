@@ -2,7 +2,7 @@
 // The defaults stand alone; they do not point at anything in a state until you override the ids.
 import { ISSUES, MEETING, SEVERITIES, TASKS } from '../config/balance.ts';
 import type { IssueType, Size, Task, TaskKind, Worker } from '../contracts/types.ts';
-import { days, toTicks } from '../rules/time.ts';
+import { days } from '../rules/time.ts';
 
 /** Seconds of work and days until due for a new task. `size` matters only where the table says so. */
 export function taskTiming(kind: TaskKind, issue: IssueType | null, size: Size): { seconds: number; dueDays: number } {
@@ -68,9 +68,4 @@ export function makeWorker(overrides: Partial<Worker> = {}): Worker {
     weekend: { sat: false, sun: false },
     ...overrides,
   };
-}
-
-/** Ticks of walking for this many road tiles at this speed. */
-export function travelTicks(distance: number, tilesPerSecond: number): number {
-  return toTicks(distance / tilesPerSecond);
 }

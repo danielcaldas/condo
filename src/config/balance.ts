@@ -22,7 +22,6 @@ export const TIME = {
   ticksPerSecond: 10,
   ticksPerDay: 300,
   daysPerWeek: 7,
-  daysPerMonth: 28,
   /** Day 0 (shown to the player as day 1) is a Monday. */
   firstWeekday: 0,
 } as const;
@@ -282,7 +281,7 @@ export const START = {
 };
 
 export const CASH = {
-  /** Fees, wages, weekend pay and rent are settled at the end of Sunday. */
+  /** Fees, wages, weekend pay and rent are settled when this day, a Sunday, ends. */
   paydayWeekday: 6,
   /** Game over with no buildings and cash at or below this. */
   gameOverAtCents: 0,
@@ -314,12 +313,10 @@ export const HIRING = {
   refreshWeekday: 0,
   starsPerDepartment: { min: 0, max: 3 },
   totalStars: { min: 1, max: 5 },
-  maxTraits: 1,
   /** Weekly wage = baseWageCents + wagePerStarCents * total stars. */
   baseWageCents: 6_000,
   wagePerStarCents: 3_000,
   hiringCostWeeks: 1,
-  dismissalCostCents: 0,
   /** Per working day. */
   absenceChance: 0.05,
   /** Chance that a candidate has a trait. A starting value, not from the spec; to be tuned. */

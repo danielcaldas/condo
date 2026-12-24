@@ -4,13 +4,9 @@ import type { Ctx } from '../../contracts/api.ts';
 import type { Building, GameState, Id, IssueType, Task } from '../../contracts/types.ts';
 import { issueWeights } from '../../rules/money.ts';
 import { pickWeighted } from '../../rules/random.ts';
+import { isIssue } from '../../rules/tasks.ts';
 import { days } from '../../rules/time.ts';
 import { addTask, districtTypeOfLot } from '../helpers.ts';
-
-/** An inspection names an issue too, without being one. */
-export function isIssue(task: Task): task is Task & { issue: IssueType } {
-  return task.kind === 'issue' && task.issue !== null;
-}
 
 export function isIssueOpen(state: GameState, buildingId: Id, issue: IssueType): boolean {
   return state.tasks.some((task) => isIssue(task) && task.buildingId === buildingId && task.issue === issue);
@@ -45,7 +41,7 @@ export function openIssue(ctx: Ctx, building: Building, issue: IssueType, blocke
 /** An independent chance per building and tick; what arrives is only worked out when it does. */
 export function arriveIssues(ctx: Ctx): void {
   const { state } = ctx;
-  const ticksPerWeek = TIME.daysPerWeek * TIME.ticksPerDay;
+  const ticksPerWeek = days(TIME.daysPerWeek);
   for (const building of state.buildings) {
     if (ctx.random() >= TASKS.issue.perWeek[building.size] / ticksPerWeek) continue;
     const weights = issueWeights(building.features, districtTypeOfLot(state, building.lotId));

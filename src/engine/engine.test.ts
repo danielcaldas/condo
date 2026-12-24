@@ -609,5 +609,5 @@ describe('step', () => {
     expect(refused.length).toBeGreaterThan(0);
     expect(refused.length).toBeLessThan(hires.length);
     expect(advanced.weeklyProfitCents.length).toBeGreaterThan(0);
-  }, 30_000);
+  });
 });

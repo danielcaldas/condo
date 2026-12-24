@@ -266,4 +266,4 @@ it('does not work out a trip twice while nobody moves', () => {
   expect(first).toBeLessThanOrEqual(20);
   for (let i = 0; i < 10; i += 1) ui.change((state) => { state.tick += 1; });
   expect(count.calls.length - before).toBe(first);
-}, 20_000);
+});

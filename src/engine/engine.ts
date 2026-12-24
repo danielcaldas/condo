@@ -4,7 +4,7 @@
 // One advance:
 //   1. Commands, in order. Each is checked against the state left by the one before it.
 //   2. If the clock runs: every module's tick, then state.tick += 1.
-//   3. If that tick starts a day: dayStarted, every dayStart, then on Mondays every weekEnd.
+//   3. If that tick starts a day: dayStarted, every dayStart, then every weekEnd if a payday has ended.
 //   4. Every lateTick.
 // Hooks of one kind run in the order the modules were given. The clock runs when the phase is
 // 'running', the game is not paused and no meeting is open. This is checked once, after the
@@ -12,15 +12,13 @@
 //
 // Modules get one Ctx for the life of the engine. Its functions may be taken off it, but
 // `ctx.state` must be read each time, and an engine must not be called from inside its own hooks.
-import { TIME } from '../config/balance.ts';
+import { CASH, TIME } from '../config/balance.ts';
 import type { Command, Ctx, Engine, EngineModule, GameEvent, RejectReason } from '../contracts/api.ts';
 import type { GameState, Id, Task } from '../contracts/types.ts';
 import { nextRandom } from '../rules/random.ts';
-import { dayOf, weekdayOf } from '../rules/time.ts';
+import { dayOf, isClockRunning, weekdayOf } from '../rules/time.ts';
 import { createBaseState, removeTasks } from './helpers.ts';
 
-/** As counted by weekdayOf. */
-const MONDAY = 0;
 const SEEDS = 2 ** 32;
 
 function isAllowed(state: GameState, type: Command['type']): boolean {
@@ -29,10 +27,6 @@ function isAllowed(state: GameState, type: Command['type']): boolean {
   if (state.paused) return type === 'setPaused';
   if (state.meeting) return type === 'answerComplaint' || type === 'meetingTimeout';
   return type !== 'chooseFirstShop' && type !== 'answerComplaint' && type !== 'meetingTimeout';
-}
-
-function isClockRunning(state: GameState): boolean {
-  return state.phase === 'running' && !state.paused && !state.meeting;
 }
 
 /**
@@ -131,7 +125,7 @@ export function createEngine(modules: readonly EngineModule[]): Engine {
     if (state.tick % TIME.ticksPerDay === 0) {
       const day = dayOf(state.tick);
       startDay(day);
-      if (weekdayOf(day) === MONDAY) {
+      if (weekdayOf(day - 1) === CASH.paydayWeekday) {
         for (const module of modules) module.weekEnd?.(ctx);
       }
     }

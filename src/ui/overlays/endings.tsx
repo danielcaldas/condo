@@ -1,6 +1,6 @@
 /** Game over and company sale. */
 import { type ReactNode, useEffect, useState } from 'react';
-import { formatMoney, t } from '../../copy/index.ts';
+import { t } from '../../copy/index.ts';
 import { dayOf } from '../../rules/time.ts';
 import { Button, Icon, type IconName, Money } from '../clay/index.ts';
 import { useGameAccess, useGameValue } from '../game.tsx';

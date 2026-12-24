@@ -46,7 +46,7 @@ describe('catalogues', () => {
   const entries = Object.entries(catalogues);
 
   it('has one file per area', () => {
-    expect(Object.keys(catalogues)).toEqual(['common', 'core', 'trouble', 'business', 'town', 'ui', 'tutorial', 'app']);
+    expect(Object.keys(catalogues)).toEqual(['common', 'town', 'ui', 'tutorial', 'app']);
   });
 
   it('defines no key twice', () => {

@@ -14,7 +14,7 @@ function table(head: string[], rows: string[][]): string {
 }
 
 /** The first week, every fifth and the last. */
-export function weeksShown(weeks: number): number[] {
+function weeksShown(weeks: number): number[] {
   return Array.from({ length: weeks }, (_, i) => i + 1).filter((week) => week === 1 || week % 5 === 0 || week === weeks);
 }
 

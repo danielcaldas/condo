@@ -27,7 +27,7 @@ export function hipped(w: number, d: number, rise: number, paint = WHITE, gable 
   ];
 }
 
-export function chimney(x: number, z: number, foot: number, h = 0.17): Clay[] {
+function chimney(x: number, z: number, foot: number, h = 0.17): Clay[] {
   return [
     clay(block(0.085, h, 0.07, 0.016), '#f2e8d6', [x, foot, z]),
     clay(block(0.11, 0.028, 0.095, 0.012), '#c8714d', [x, foot + h, z]),
@@ -43,7 +43,7 @@ const cornice = (kind: Kind): Clay => {
 /** Greyer than the walls: roofs face the sun, and white would burn out and lose its relief. */
 const ROOF_CLAY = '#cbc7bf';
 const ROOF_RISE = { S: 0.28, M: 0.26 } as const;
-export const tiledRoof = (kind: 'S' | 'M'): Clay[] => {
+const tiledRoof = (kind: 'S' | 'M'): Clay[] => {
   const w = KINDS[kind].width + 0.13;
   return hipped(w, w, ROOF_RISE[kind], ROOF_CLAY).map((piece) => piece.translate(0, 0.02, 0));
 };
@@ -86,7 +86,7 @@ function terrace(): { rim: Clay[]; things: Clay[] } {
 }
 
 /** A whole plain building, for the shadow it throws. */
-export function massing(kind: Kind, floors: number): Clay[] {
+function massing(kind: Kind, floors: number): Clay[] {
   const top = floors * FH;
   const roof = kind === 'L' ? [...terrace().rim, ...terrace().things] : tiledRoof(kind);
   return [body(kind, floors), ...roof.map((piece) => piece.clone().translate(0, top, 0))];

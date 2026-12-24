@@ -7,7 +7,7 @@ import type { Command, CommandResult, Ctx } from '../../contracts/api.ts';
 import type { GameState, Id, Worker } from '../../contracts/types.ts';
 import { weekendDayCents } from '../../rules/money.ts';
 import { dayOf, weekdayOf } from '../../rules/time.ts';
-import { OK, rejected } from './result.ts';
+import { OK, rejected } from '../result.ts';
 
 type WeekendDay = keyof Worker['weekend'];
 

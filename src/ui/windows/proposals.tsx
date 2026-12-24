@@ -119,7 +119,7 @@ const OpenProposal = memo(({ draftKey, id, lines, suggested, reputation, taskId,
   const save = (prices: ProposalLines) => send({ type: 'setProposalPrice', proposalId: id, lines: prices });
 
   /** For a button that goes away once used: the keyboard stays on this request. */
-  const stay = () => card.current?.focus();
+  const stay = () => card.current?.focus({ preventScroll: true });
 
   function saveTyped() {
     if (!typed) return setReported(true);
@@ -292,7 +292,7 @@ function Content() {
   useLayoutEffect(() => {
     const box = content.current!;
     if (held === null || box.contains(document.activeElement)) return;
-    (box.querySelector<HTMLElement>(`[data-card="${held}"]`) ?? box).focus();
+    (box.querySelector<HTMLElement>(`[data-card="${held}"]`) ?? box).focus({ preventScroll: true });
   });
 
   const dismiss = useMemo(() => (key: string) => {

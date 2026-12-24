@@ -66,7 +66,7 @@ function NextShop({ owned, cash, possible }: { owned: number; cash: number; poss
   // Bought: the choice was for that shop, not the one after.
   useEffect(() => {
     // The lots go away: the keyboard stays here if it was on one of them.
-    if (section.current?.contains(document.activeElement)) section.current.focus();
+    if (section.current?.contains(document.activeElement)) section.current.focus({ preventScroll: true });
     setOpen(null);
     setAsking(null);
   }, [owned]);

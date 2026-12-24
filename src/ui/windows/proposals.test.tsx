@@ -1,5 +1,5 @@
 import { cleanup, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { GameState } from '../../contracts/types.ts';
 import { formatMoney, t } from '../../copy/index.ts';
 import { districtNames, peopleNames } from '../../copy/names.ts';
@@ -215,6 +215,15 @@ describe('a price half typed', () => {
     expect(game.store.sent).toEqual([]);
   });
 
+  it('still says what is wrong when the window is closed and opened again', async () => {
+    const { game, card, field, open, close } = await withRequest();
+    await game.user.clear(field('cleaning'));
+    await close();
+    await open();
+    expect(within(card()).getByRole('alert')).toHaveTextContent(t('ui.proposals.invalid'));
+    expect(field('cleaning')).toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('reads a comma with nothing after it as the whole number', async () => {
     const { game, card, field, type } = await withRequest();
     await type('management', '120,');
@@ -366,6 +375,25 @@ describe('when the game moves a request', () => {
     outside.focus();
     game.change((state) => { state.proposals = []; });
     expect(outside).toHaveFocus();
+  });
+
+  it('never scrolls the window when it moves the keyboard', async () => {
+    const { game, card, button, type } = await withRequest();
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    /** What was asked of the focus calls on the request itself. */
+    const asked = () => {
+      const options = focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === card()).map(([first]) => first);
+      focus.mockClear();
+      return options;
+    };
+    await type('cleaning', '45');
+    focus.mockClear();
+    await game.user.click(button('ui.proposals.discard'));
+    expect(asked()).toEqual([{ preventScroll: true }]);
+    button('ui.proposals.prepare').focus();
+    game.change(sendIt);
+    expect(asked()).toEqual([{ preventScroll: true }]);
+    focus.mockRestore();
   });
 
   it('keeps the keyboard on the request after Descartar', async () => {

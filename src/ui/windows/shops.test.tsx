@@ -111,6 +111,7 @@ describe('buying a shop', () => {
     await game.user.click(within(question()).getByRole('button', { name: t('ui.cancel') }));
     expect(game.store.sent).toEqual([]);
     await buy();
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
     await game.user.click(within(question()).getByRole('button', { name: t('ui.shops.confirm') }));
     expect(game.store.sent).toEqual([{ type: 'buyShop', lotId: 'at20' }]);
     game.tick();
@@ -121,6 +122,11 @@ describe('buying a shop', () => {
     expect(within(window).queryByRole('list', { name: t('ui.shops.choices') })).toBeNull();
     // The keyboard is not thrown out of the window with the lots.
     expect(window.querySelector('.shops-next')).toContainElement(document.activeElement as HTMLElement);
+    // Nor is the window scrolled to it.
+    const section = window.querySelector('.shops-next');
+    expect(focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === section).map(([first]) => first))
+      .toEqual([{ preventScroll: true }]);
+    focus.mockRestore();
   });
 
   it('says how much is missing, and does not ask', async () => {

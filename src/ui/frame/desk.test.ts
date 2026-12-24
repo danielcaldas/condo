@@ -78,6 +78,21 @@ describe('opening a window', () => {
     expect(desk.places.inbox).toEqual({ x: 300, y: 130 });
   });
 
+  it('leaves an open window where it is, and brings it forward', () => {
+    const before = openAll(['inbox', 'buildings', 'building'], small);
+    // It is under the building, so a new place would be another.
+    const desk = open(before, 'inbox', small);
+    expect(desk.places).toEqual(before.places);
+    expect(desk.stack).toEqual(['buildings', 'building', 'inbox']);
+  });
+
+  it('gives up no height unless it leaves a title in sight', () => {
+    let desk = openAll(['inbox', 'buildings', 'building'], small);
+    expect(desk.places.building!.y).toBe(134);
+    for (const id of ['inbox', 'building'] as const) desk = deskReducer(desk, { type: 'close', id });
+    expect(open(desk, 'building', small).places.building!.y).toBe(88);
+  });
+
   it('goes back to where it was when nobody moved it, unless that is taken', () => {
     let desk = openAll(['inbox', 'buildings'], small);
     const { x } = desk.places.buildings!;

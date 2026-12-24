@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { Candidate, GameState, Worker } from '../src/contracts/types.ts';
+import type { Candidate, GameState, Tile, Worker } from '../src/contracts/types.ts';
+import { roadDistance } from '../src/town/roads.ts';
 import { makeWorker } from '../src/testing/make.ts';
 import { realEngine } from './play.ts';
-import { bestInvestment, fitsOwnWeek, leftForPlayer, workWeek, type Needs } from './plan.ts';
+import { bestInvestment, copesWithOneMore, leftForPlayer, weeklyCostCents, workWeek, type Needs } from './plan.ts';
 import { strategyByName } from './strategies.ts';
 
 const mixed = strategyByName('mixed');
@@ -10,6 +11,9 @@ const solo = strategyByName('solo');
 
 const candidate = (id: string, office: number, cleaning: number, maintenance: number): Candidate =>
   ({ id, nameIndex: 0, stars: { office, cleaning, maintenance }, trait: null });
+
+const shopOf = (state: GameState): Tile =>
+  state.town.districts[0]!.lots.find(({ id }) => id === state.shops[0]!.lotId)!.access;
 
 /** A company with this many small buildings, all on one lot, at 115 euros each. */
 function company(buildings: number, cashCents: number, change: Partial<GameState> = {}): GameState {
@@ -38,6 +42,14 @@ describe('what staff takes over', () => {
     expect(left([clerk(2, { departments: ['cleaning'] })])).toBeCloseTo(117.5);
   });
 
+  it('goes to those with one department first, so that all-rounders fill the gaps', () => {
+    const both: Needs = { ...needs, cleaning: { count: 0, work: 100, tiles: 0 } };
+    const allRounder = makeWorker({ stars: { office: 2, cleaning: 3, maintenance: 0 }, departments: ['office', 'cleaning'], trait: null });
+    const cleaner = makeWorker({ stars: { office: 0, cleaning: 2, maintenance: 0 }, departments: ['cleaning'], trait: null });
+    // 120 s of cleaning for one and 120 s of office for the other, of 142.5 s each.
+    expect(leftForPlayer(both, [allRounder, cleaner].map(workWeek), 0, 1)).toBeCloseTo(0);
+  });
+
   it('follows from stars, accuracy, speed and the time they have', () => {
     // 2 stars: 100 s x 1.2 for mistakes = 120 of 5 x 30 x 0.95 = 142.5 s.
     expect(left([clerk(2)])).toBeCloseTo(0);
@@ -53,10 +65,20 @@ describe('what staff takes over', () => {
   });
 });
 
-describe('the own week', () => {
-  it('has room beside two small buildings, and none beside four', () => {
-    expect(fitsOwnWeek(company(2, 0))).toBe(true);
-    expect(fitsOwnWeek(company(4, 0))).toBe(false);
+describe('one building more', () => {
+  it('fits in the own week beside one small building, and not beside two', () => {
+    // About 80 s each, of 210.
+    expect(copesWithOneMore(company(1, 0))).toBe(true);
+    expect(copesWithOneMore(company(2, 0))).toBe(false);
+  });
+
+  it('is what money is spent for: growth and spending never wait for each other', () => {
+    const helper = candidate('candidate-1', 0, 2, 0);
+    for (const count of [1, 2, 3, 8]) {
+      const state = company(count, 100_000, { vehicleLevel: 2, candidates: [helper] });
+      state.buildings.forEach((building) => { building.weeklyFeeCents = 40_000; });
+      expect(bestInvestment(state, mixed, true) === null).toBe(copesWithOneMore(state));
+    }
   });
 });
 
@@ -68,7 +90,7 @@ describe('spending', () => {
     company(8, cashCents, { vehicleLevel: 2, candidates: [helper], ...change });
 
   it('waits until the work no longer fits in the week', () => {
-    expect(bestInvestment(company(2, 1_000_000, { candidates: [helper] }), mixed, true)).toBeNull();
+    expect(bestInvestment(company(1, 1_000_000, { candidates: [helper] }), mixed, true)).toBeNull();
     expect(bestInvestment(company(8, 1_000_000, { candidates: [helper] }), mixed, true)).not.toBeNull();
   });
 
@@ -109,6 +131,62 @@ describe('spending', () => {
     };
     expect(large(40_000)).toEqual({ type: 'upgradeVehicles' });
     expect(large(39_999)).toBeNull();
+  });
+
+  /** Ten large buildings that pay well, and one person who does repairs as fast as anybody can. */
+  function rich(cashCents: number): GameState {
+    const master = makeWorker({
+      id: 'worker-9001', stars: { office: 0, cleaning: 0, maintenance: 3 }, departments: ['maintenance'], trait: null,
+      speedLevel: 5, accuracyLevel: 5, specialty: null,
+    });
+    const state = company(10, cashCents, { vehicleLevel: 2, workers: [master] });
+    state.buildings = state.buildings.map((building) => ({ ...building, size: 'L', features: ['elevator', 'pump', 'alarm'], weeklyFeeCents: 200_000 }));
+    return state;
+  }
+
+  it('is on a specialty, the one with more repairs, when nothing else is left to learn', () => {
+    // Seconds by weight, anywhere: pipes 10 x 18 and water 3 x 35 = 285, lights 20 x 6 and power 3 x 35 = 225.
+    expect(bestInvestment(rich(60_000), mixed, true)?.command).toEqual({ type: 'specialize', workerId: 'worker-9001', specialty: 'water' });
+    expect(bestInvestment(rich(59_999), mixed, true)).toBeNull();
+  });
+
+  it('is on a shop near the buildings when they are far from the first', () => {
+    const state = rich(150_000);
+    state.workers = [];
+    const lots = state.town.districts[0]!.lots.filter(({ kind }) => kind === 'shop');
+    // The buildings stand on the very lot farthest from the shop, and one free shop lot is nearest to them.
+    const homes = state.town.districts[0]!.lots.filter(({ kind }) => kind === 'building');
+    const steps = (a: { access: Tile }, b: { access: Tile }) => roadDistance(state.town, a.access, b.access);
+    const [first] = lots;
+    const home = homes.reduce((far, lot) => (steps(lot, first!) > steps(far, first!) ? lot : far));
+    const nearest = lots.slice(1).reduce((near, lot) => (steps(home, lot) < steps(home, near) ? lot : near));
+    expect(steps(home, nearest)).toBeLessThan(steps(home, first!));
+    state.buildings = state.buildings.map((building) => ({ ...building, lotId: home.id }));
+    expect(bestInvestment(state, solo, true)?.command).toEqual({ type: 'buyShop', lotId: nearest.id });
+    state.cashCents = 149_999;
+    expect(bestInvestment(state, solo, true)).toBeNull();
+  });
+
+  it('leaves what Sunday will ask for', () => {
+    // Wages of 5 x 180 and 50 rent against fees of 850: 100 short. Vehicles cost 400.
+    const short = (cashCents: number) => {
+      const idle = Array.from({ length: 5 }, (_, i) =>
+        makeWorker({ id: `worker-${9000 + i}`, stars: { office: 2, cleaning: 1, maintenance: 1 }, trait: null, departments: [] }));
+      const state = company(10, cashCents, { workers: idle });
+      const far = state.town.districts[0]!.lots.filter(({ kind }) => kind === 'building')
+        .reduce((a, b) => (roadDistance(state.town, a.access, shopOf(state)) > roadDistance(state.town, b.access, shopOf(state)) ? a : b));
+      state.buildings = state.buildings.map((building) => ({ ...building, lotId: far.id, weeklyFeeCents: 8_500 }));
+      return bestInvestment(state, solo, true)?.command.type;
+    };
+    expect(short(50_000)).toBe('upgradeVehicles');
+    expect(short(49_999)).toBeUndefined();
+  });
+
+  it('counts the weekends of those who always come in', () => {
+    const stars = { office: 0, cleaning: 2, maintenance: 0 };
+    expect(weeklyCostCents({ stars, trait: 'quick' })).toBe(12_000);
+    // 24 euros for each day: their usual pay.
+    expect(weeklyCostCents({ stars, trait: 'relentless' })).toBe(16_800);
   });
 
   it('is never on people for a solo company', () => {

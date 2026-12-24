@@ -6,20 +6,23 @@
  * tables, which a player knows after a few weeks.
  */
 import {
-  HIRING, ISSUES, PROPOSALS, SHOPS, SPECIALIZATION, STARS, type StarCount, TASKS, TIME, TRAITS, TRAVEL, UPGRADES,
+  HIRING, ISSUES, PROPOSALS, SHOPS, SIZE_FEATURES, SPECIALIZATION, STARS, type StarCount, TASKS, TIME, TRAITS, TRAVEL, UPGRADES,
   type UpgradeLevel, VEHICLES,
 } from '../src/config/balance.ts';
 import type { Command } from '../src/contracts/api.ts';
 import type {
-  Building, Candidate, Department, Feature, GameState, Lot, Size, Specialty, Tile, Worker,
+  Candidate, Department, Feature, GameState, Lot, Size, Specialty, Tile, Worker,
 } from '../src/contracts/types.ts';
 import { accessOf, nearestShopAccess } from '../src/engine/core/routes.ts';
+import { lotById } from '../src/engine/helpers.ts';
 import { averageIssueSeconds, issueWeights, nextShopCents, weekendDayCents, weeklyWageCents } from '../src/rules/money.ts';
 import { roadDistance } from '../src/town/roads.ts';
 import { HUMAN } from './human.ts';
 import type { Strategy } from './strategies.ts';
 
 const DEPARTMENTS: readonly Department[] = ['office', 'cleaning', 'maintenance'];
+const sum = <T>(list: readonly T[], value: (entry: T) => number) => list.reduce((total, entry) => total + value(entry), 0);
+
 /** The player works every day. */
 const OWN_WEEK = TIME.daysPerWeek * TIME.secondsPerDay;
 
@@ -62,42 +65,75 @@ export interface Investment {
   gain: number;
 }
 
-function tilesToShop(state: GameState, building: Building): number {
-  const access = accessOf(state, building);
-  return roadDistance(state.town, access, nearestShopAccess(state, access)!);
+/** Whatever brings work every week: a building, or a part of one that is only expected. */
+interface Load { size: Size; features: readonly Feature[]; tiles: number; share: number }
+
+const tilesToShop = (state: GameState, access: Tile): number =>
+  roadDistance(state.town, access, nearestShopAccess(state, access)!);
+
+/** How far a place is from the nearest shop. */
+type Distance = (access: Tile) => number;
+
+function currentLoads(state: GameState, distance: Distance): Load[] {
+  return state.buildings.map((building) => (
+    { size: building.size, features: building.features, tiles: distance(accessOf(state, building)), share: 1 }
+  ));
 }
 
-/** The week's work. `tilesTo` says how far a building is from the nearest shop. */
-export function weeklyNeeds(state: GameState, growing: boolean, tilesTo: (building: Building) => number): Needs {
+/** What a company of this many buildings may be asked for. */
+const sizesOffered = ({ buildings }: GameState): Size[] => (Object.keys(PROPOSALS.unlockAtBuildings) as Size[])
+  .filter((size) => buildings.length >= PROPOSALS.unlockAtBuildings[size]);
+
+/**
+ * The company as it would be with one building more: what it has, every offer that waits for its
+ * answer, as if accepted, and one new building of any size it may be asked for.
+ */
+function loadsWithOneMore(state: GameState, distance: Distance): Load[] {
+  const loads = currentLoads(state, distance);
+  for (const { status, lotId, size, features } of state.proposals) {
+    if (status === 'sent') loads.push({ size, features, tiles: distance(lotById(state, lotId).access), share: 1 });
+  }
+  // It can be anywhere in the town, so as far away as its building lots are on average.
+  const lots = state.town.districts.flatMap((district) => district.lots.filter((lot) => lot.kind === 'building'));
+  const tiles = sum(lots, (lot) => distance(lot.access)) / lots.length;
+  const sizes = sizesOffered(state);
+  return [...loads, ...sizes.map((size) => ({ size, features: SIZE_FEATURES[size], tiles, share: 1 / sizes.length }))];
+}
+
+/** The week's work for these buildings. */
+export function weeklyNeeds(loads: readonly Load[]): Needs {
   const office: Need = { count: 0, work: 0, tiles: 0 };
   const cleaning: Need = { count: 0, work: 0, tiles: 0 };
   const maintenance: Need = { count: 0, work: 0, tiles: 0 };
-  for (const building of state.buildings) {
-    const { size, features } = building;
+  for (const { size, features, tiles, share } of loads) {
     // There and back.
-    const trip = 2 * tilesTo(building);
-    const bills = TASKS.bill.perWeek[size];
-    const emails = TASKS.email.perWeek[size];
+    const trip = 2 * tiles;
+    const bills = share * TASKS.bill.perWeek[size];
+    const emails = share * TASKS.email.perWeek[size];
     office.count += bills + emails;
     office.work += bills * TASKS.bill.seconds + emails * TASKS.email.seconds;
-    const cleanings = TASKS.cleaning.weekdays.length;
+    const cleanings = share * TASKS.cleaning.weekdays.length;
     cleaning.count += cleanings;
     cleaning.work += cleanings * TASKS.cleaning.seconds[size];
     cleaning.tiles += cleanings * trip;
-    const issues = TASKS.issue.perWeek[size];
+    const issues = share * TASKS.issue.perWeek[size];
     maintenance.count += issues;
     maintenance.work += issues * averageRepair(features);
     maintenance.tiles += issues * trip;
   }
-  if (growing) {
-    const sizes = (Object.keys(PROPOSALS.unlockAtBuildings) as Size[])
-      .filter((size) => state.buildings.length >= PROPOSALS.unlockAtBuildings[size]);
-    const requests = TIME.daysPerWeek / PROPOSALS.baseIntervalDays
-      * (PROPOSALS.rateReputationOffset + state.reputation / PROPOSALS.rateReputationDivisor);
-    office.count += requests;
-    office.work += requests * sizes.reduce((sum, size) => sum + TASKS.proposal.seconds[size], 0) / sizes.length;
-  }
   return { office, cleaning, maintenance };
+}
+
+/** The week with one building more. Office staff also answers every request; the player stops when full. */
+function needsWithOneMore(state: GameState, distance: Distance): Needs {
+  const needs = weeklyNeeds(loadsWithOneMore(state, distance));
+  if (!state.workers.some((worker) => worker.departments.includes('office'))) return needs;
+  const sizes = sizesOffered(state);
+  const requests = TIME.daysPerWeek / PROPOSALS.baseIntervalDays
+    * (PROPOSALS.rateReputationOffset + state.reputation / PROPOSALS.rateReputationDivisor);
+  needs.office.count += requests;
+  needs.office.work += requests * sum(sizes, (size) => TASKS.proposal.seconds[size]) / sizes.length;
+  return needs;
 }
 
 function tilesPerSecond(vehicleLevel: number): number {
@@ -164,8 +200,6 @@ export function weeklyCostCents(worker: Pick<Candidate, 'stars' | 'trait'>): num
   return weeklyWageCents(worker) + (weekends ? 2 * weekendDayCents(worker) : 0);
 }
 
-const sum = <T>(list: readonly T[], value: (entry: T) => number) => list.reduce((total, entry) => total + value(entry), 0);
-
 /** Fees less wages and rent, for a week with nothing special in it. */
 export function weeklyMarginCents(state: GameState): number {
   return sum(state.buildings, (building) => building.weeklyFeeCents)
@@ -177,16 +211,18 @@ function freeShopLots(state: GameState): Lot[] {
   return state.town.districts.flatMap((district) => district.lots.filter((lot) => lot.kind === 'shop' && !taken.has(lot.id)));
 }
 
-/** Would the work that falls to the player, answering requests included, fit in a week? */
-export function fitsOwnWeek(state: GameState): boolean {
-  const needs = weeklyNeeds(state, true, (building) => tilesToShop(state, building));
+/** Would the work that falls to the player still fit in a week with one building more? */
+export function copesWithOneMore(state: GameState): boolean {
+  const needs = needsWithOneMore(state, (access) => tilesToShop(state, access));
   return leftForPlayer(needs, state.workers.map(workWeek), state.vehicleLevel, HUMAN.staffShare.coping) <= OWN_WEEK;
 }
 
-/** The best use of money right now, or null when nothing is needed, affordable and worth it. */
+/**
+ * The best use of money right now, or null when nothing is needed, affordable and worth it. It is
+ * needed when the company would not cope with one building more: the test that also stops growth.
+ */
 export function bestInvestment(state: GameState, strategy: Strategy, coping: boolean): Investment | null {
-  const tiles = new Map(state.buildings.map((building) => [building, tilesToShop(state, building)]));
-  const needs = weeklyNeeds(state, coping, (building) => tiles.get(building)!);
+  const needs = needsWithOneMore(state, (access) => tilesToShop(state, access));
   const { workers, vehicleLevel, cashCents } = state;
   const staffShare = coping ? HUMAN.staffShare.coping : HUMAN.staffShare.notCoping;
   const staff = workers.map(workWeek);
@@ -197,8 +233,9 @@ export function bestInvestment(state: GameState, strategy: Strategy, coping: boo
   // Cash that Sunday will ask for.
   const spare = cashCents - Math.max(0, -margin);
   /** What a second of work brings in. */
+  const now = weeklyNeeds(currentLoads(state, (access) => tilesToShop(state, access)));
   const rate = sum(state.buildings, (building) => building.weeklyFeeCents)
-    / sum(DEPARTMENTS, (name) => playerSeconds(needs[name], tilesPerSecond(vehicleLevel)));
+    / Math.max(1, sum(DEPARTMENTS, (name) => playerSeconds(now[name], tilesPerSecond(vehicleLevel))));
 
   let best: Investment | null = null;
   let bestReturn: number = HUMAN.paybackShown;
@@ -242,8 +279,8 @@ export function bestInvestment(state: GameState, strategy: Strategy, coping: boo
   const shopCents = nextShopCents(state.shops.length);
   if (shopCents <= spare && SHOPS.weeklyRentCents <= margin) {
     for (const lot of freeShopLots(state)) {
-      const nearer = weeklyNeeds(state, coping, (building) =>
-        Math.min(tiles.get(building)!, roadDistance(state.town, accessOf(state, building), lot.access)));
+      const nearer = needsWithOneMore(state, (access) =>
+        Math.min(tilesToShop(state, access), roadDistance(state.town, access, lot.access)));
       consider({ type: 'buyShop', lotId: lot.id }, shopCents, SHOPS.weeklyRentCents, left - leftForPlayer(nearer, staff, vehicleLevel, staffShare));
     }
   }
@@ -261,7 +298,7 @@ export function bestFirstShop(state: GameState): Lot {
 
 /** Whoever saves the player least for their wage. */
 export function leastUseful(state: GameState): Worker | null {
-  const needs = weeklyNeeds(state, false, (building) => tilesToShop(state, building));
+  const needs = weeklyNeeds(currentLoads(state, (access) => tilesToShop(state, access)));
   const { vehicleLevel, workers } = state;
   const staff = workers.map(workWeek);
   const left = leftForPlayer(needs, staff, vehicleLevel, HUMAN.staffShare.coping);

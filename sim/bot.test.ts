@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Command, GameEvent } from '../src/contracts/api.ts';
-import type { Complaint, Department, GameState, MeetingResponse, OwnerId } from '../src/contracts/types.ts';
+import type { Complaint, Department, GameState, MeetingResponse, OwnerId, Task } from '../src/contracts/types.ts';
+import { randomFrom } from '../src/rules/random.ts';
 import { makeTask, makeWorker } from '../src/testing/make.ts';
 import { makeMeeting, makeSample } from '../src/testing/samples.ts';
 import { bestResponse, createBot, isCoping } from './bot.ts';
+import { applyOverrides } from './overrides.ts';
 import { playGame, realEngine } from './play.ts';
 import { STRATEGIES, strategyByName } from './strategies.ts';
 
@@ -113,7 +115,7 @@ describe('the strategies', () => {
 describe('the human pause', () => {
   it('comes before everything the player does, after a task as well as after a click', () => {
     for (const name of ['solo', 'mixed']) {
-      const { pauses } = watch(name, 5, 8);
+      const { pauses } = watch(name, 5, 12);
       expect(pauses.length).toBeGreaterThan(100);
       // 1.5 s at 10 ticks a second. Longer ones are times without work.
       expect(Math.min(...pauses)).toBe(15);
@@ -180,8 +182,10 @@ describe('the counts of a game', () => {
   it('follow the events, in a company that has trouble', () => {
     const events: GameEvent[] = [];
     let firstHire = 0;
-    const result = playGame(realEngine(), strategyByName('rush-cleaning'), 1, 30, (state, commands, happened) => {
+    let dismissals = 0;
+    const result = playGame(realEngine(), strategyByName('rush-cleaning'), 7, 30, (state, commands, happened) => {
       events.push(...happened);
+      dismissals += commands.filter(({ type }) => type === 'dismiss').length;
       if (!firstHire && commands.some(({ type }) => type === 'hire')) firstHire = Math.floor((state.tick - 1) / WEEK) + 1;
     });
     const count = (test: (event: GameEvent) => boolean) => events.filter(test).length;
@@ -192,11 +196,26 @@ describe('the counts of a game', () => {
     expect(result.hires).toBeGreaterThan(1);
     expect(badlyAnswered).toBeGreaterThan(0);
     expect(won).toBeGreaterThan(0);
+    expect(dismissals).toBeGreaterThan(0);
 
+    expect(result.dismissals).toBe(dismissals);
     expect(result.meetings).toEqual({ called: count(({ type }) => type === 'meetingCalled'), won, lost });
     expect(result.buildingsLost).toBe(lost);
     expect(result.brokenPromises).toBe(count(({ type }) => type === 'promiseBroken'));
     expect(result.firstHireWeek).toBe(firstHire);
+  }, 20_000);
+});
+
+describe('the counts of a rich game', () => {
+  it('have its shops and vehicles', () => {
+    const bought: string[] = [];
+    const result = playGame(realEngine(), strategyByName('mixed'), 3, 30, (_state, commands) => void bought.push(...commands.map(({ type }) => type)));
+    const count = (type: Command['type']) => bought.filter((entry) => entry === type).length;
+    expect(count('buyShop')).toBeGreaterThan(0);
+    expect(result.shopsBought).toBe(count('buyShop'));
+    expect(result.weeks[29]!.shops).toBe(1 + result.shopsBought);
+    expect(result.vehicleLevel).toBe(count('upgradeVehicles'));
+    expect(result.upgrades).toBe(count('upgrade') + count('specialize'));
   }, 20_000);
 });
 
@@ -254,11 +273,152 @@ describe('growth', () => {
     })).toEqual([]);
   });
 
+  it('stops at the last building it would still cope with, sent offers counted', () => {
+    // Around 80 s each beside the shop, of 210: a third small building is one too many.
+    const small = (count: number, offers = 0) => morning((state) => {
+      const [building] = state.buildings;
+      const homes = state.town.districts[0]!.lots.filter(({ kind }) => kind === 'building');
+      state.buildings = Array.from({ length: count }, (_, i) => ({ ...building!, id: `building-${9000 + i}` }));
+      state.proposals = Array.from({ length: offers }, (_, i) => ({
+        id: `proposal-${9100 + i}`, clientNameIndex: 0, lotId: homes[i]!.id, size: 'S', features: [], status: 'sent',
+        expiresTick: 0, suggested: { management: 1, cleaning: 0, maintenance: 0, others: 0 },
+        lines: { management: 1, cleaning: 0, maintenance: 0, others: 0 }, answerTick: DAY,
+      }));
+    }).length > 0;
+    expect(small(1)).toBe(true);
+    expect(small(2)).toBe(false);
+    expect(small(1, 1)).toBe(false);
+  });
+
   it('asks for what nobody pays when office workers would answer them anyway', () => {
     expect(morning((state) => {
       state.buildings[0]!.anger = 30;
       state.workers = [makeWorker({ departments: ['office', 'cleaning'], stars: { office: 1, cleaning: 1, maintenance: 0 } })];
     })).toEqual([{ type: 'setAutoPrice', percent: 300 }]);
+  });
+});
+
+describe('the next task', () => {
+  const HERE = 'building-9001';
+  const THERE = 'building-9002';
+
+  /** What the player starts first, standing at two buildings on one lot. Give what must lose first. */
+  function chosen(tasks: Task[], change: (state: GameState) => void = () => {}): string | undefined {
+    const engine = realEngine();
+    const state = engine.create(4);
+    engine.advance(state, [{ type: 'chooseFirstShop', lotId: state.town.districts[0]!.lots.find(({ kind }) => kind === 'shop')!.id }]);
+    const [building] = state.buildings;
+    state.buildings = [{ ...building!, id: HERE }, { ...building!, id: THERE }];
+    state.player.pos = { ...state.town.districts[0]!.lots.find(({ id }) => id === building!.lotId)!.access };
+    state.tick = 8 * DAY + 50;
+    state.cashCents = 0;
+    state.tasks = tasks;
+    change(state);
+    const bot = createBot(strategyByName('mixed'), 4);
+    for (const end = state.tick + 100; state.tick < end; state.tick += 1) {
+      const start = bot.act(state).find((command) => command.type === 'startTask');
+      if (start) return start.taskId;
+    }
+    return undefined;
+  }
+
+  const task = (id: number, more: Partial<Task> & Pick<Task, 'kind'>) =>
+    makeTask({ id: `task-${id}`, buildingId: HERE, dueTick: 7 * DAY, ...more });
+
+  it('is the quicker of two that hurt the same', () => {
+    // 8 s against 6 s, 2 anger a day each.
+    expect(chosen([task(1, { kind: 'issue', issue: 'stuckDoor' }), task(2, { kind: 'issue', issue: 'deadLight' })])).toBe('task-2');
+  });
+
+  it('is what hurts more, if the time is not much longer', () => {
+    // 6 s for 2 anger a day against 35 s for 15.
+    expect(chosen([task(1, { kind: 'issue', issue: 'deadLight' }), task(2, { kind: 'issue', issue: 'powerFailure' })])).toBe('task-2');
+  });
+
+  it('is for the angrier of two buildings', () => {
+    const list = [task(1, { kind: 'email' }), task(2, { kind: 'email', buildingId: THERE })];
+    expect(chosen(list, (state) => { state.buildings[1]!.anger = 20; })).toBe('task-2');
+  });
+
+  it('is the one that is due sooner', () => {
+    expect(chosen([task(1, { kind: 'email', dueTick: 11 * DAY }), task(2, { kind: 'email', dueTick: 10 * DAY })])).toBe('task-2');
+  });
+
+  it('is left to the staff if they cover it and there is time', () => {
+    const soon = 10 * DAY;
+    const list = (dueTick: number) => [
+      task(1, { kind: 'issue', issue: 'leakingPipe', dueTick }), task(2, { kind: 'email', dueTick, buildingId: THERE }),
+    ];
+    const repairer = (state: GameState) => {
+      state.workers = [makeWorker({ departments: ['maintenance'], stars: { office: 0, cleaning: 0, maintenance: 2 } })];
+    };
+    const away = (state: GameState) => {
+      repairer(state);
+      state.workers[0]!.absentToday = true;
+    };
+    // 5 anger in 18 s against 3 in 4 s and the way to the shop, weighed by the anger there.
+    const angry = (more: (state: GameState) => void) => (state: GameState) => {
+      state.buildings[0]!.anger = 60;
+      state.buildings[1]!.anger = 0;
+      more(state);
+    };
+    expect(chosen(list(soon), angry(() => {}))).toBe('task-1');
+    expect(chosen(list(soon), angry(repairer))).toBe('task-2');
+    expect(chosen(list(soon), angry(away))).toBe('task-1');
+    // Late: no more waiting for them.
+    expect(chosen(list(8 * DAY), angry(repairer))).toBe('task-1');
+  });
+
+  it('is the one that was promised', () => {
+    const dueTick = 11 * DAY;
+    expect(chosen([task(1, { kind: 'email', dueTick }), task(2, { kind: 'email', dueTick })], (state) => {
+      state.promises = [{ buildingId: HERE, taskId: 'task-2', dueTick }];
+    })).toBe('task-2');
+  });
+
+  it('is the bill that brings the power back', () => {
+    const list = [
+      task(1, { kind: 'bill' }), task(2, { kind: 'bill', utility: 'power' }),
+      task(3, { kind: 'issue', issue: 'powerFailure', blockedBy: 'task-2' }),
+    ];
+    expect(chosen(list)).toBe('task-2');
+  });
+
+  it('is the meeting that is due first', () => {
+    expect(chosen([
+      task(1, { kind: 'meeting', dueTick: 10 * DAY }), task(2, { kind: 'meeting', dueTick: 9 * DAY, buildingId: THERE }),
+    ])).toBe('task-2');
+  });
+});
+
+describe('the bot has luck of its own', () => {
+  /** The pauses of a player who does one thing after another. */
+  function pauses(seed: number): number[] {
+    const engine = realEngine();
+    const state = engine.create(4);
+    engine.advance(state, [{ type: 'chooseFirstShop', lotId: state.town.districts[0]!.lots.find(({ kind }) => kind === 'shop')!.id }]);
+    state.cashCents = 0;
+    state.tasks = [makeTask({ kind: 'email', buildingId: state.buildings[0]!.id, dueTick: 90 * DAY })];
+    const bot = createBot(strategyByName('solo'), seed);
+    const starts: number[] = [];
+    // The engine does not run: each task is over at once.
+    for (; starts.length < 30; state.tick += 1) if (bot.act(state).length > 0) starts.push(state.tick);
+    return starts.slice(1).map((tick, i) => tick - starts[i]!);
+  }
+
+  it('that depends on the seed', () => {
+    expect(pauses(7)).toEqual(pauses(7));
+    expect(pauses(7)).not.toEqual(pauses(8));
+  });
+
+  it('and is not the luck of the game', () => {
+    for (const stream of [7, ~7]) {
+      const random = randomFrom(stream);
+      // 1.5 to 2 s, in ticks.
+      expect(pauses(7).slice(0, 29)).not.toEqual(Array.from({ length: 29 }, () => Math.round(15 + 5 * random()) + 1));
+      const again = randomFrom(stream);
+      expect(pauses(7).slice(0, 29)).not.toEqual(Array.from({ length: 29 }, () => Math.round(15 + 5 * again())));
+    }
   });
 });
 
@@ -324,6 +484,22 @@ describe('meetings', () => {
     expect(slips.length / answers.length).toBeLessThan(0.12);
     // Any of the three others.
     expect(new Set(slips).size).toBe(3);
+  });
+
+  it('go as badly as the number of slips says', () => {
+    const state = makeMeeting();
+    const best = bestResponse(state.meeting!.complaints[state.meeting!.current]!);
+    const answersWith = (meetingSlip: number) => {
+      applyOverrides({ HUMAN: { meetingSlip } });
+      const bot = createBot(strategyByName('solo'), 1);
+      return Array.from({ length: 50 }, () => bot.act(state)[0]).map((command) => (command as { response: MeetingResponse }).response === best);
+    };
+    try {
+      expect(answersWith(1)).not.toContain(true);
+      expect(answersWith(0)).not.toContain(false);
+    } finally {
+      applyOverrides({ HUMAN: { meetingSlip: 0.1 } });
+    }
   });
 
   it('come before any other task', () => {

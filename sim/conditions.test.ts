@@ -76,6 +76,11 @@ describe('the five conditions', () => {
     expect(failing({ solo: { buildings: (week) => (week < 24 ? 5 : week < 28 ? 4 : 3) } })).toEqual([2]);
   });
 
+  it('2: solo does not go up and down', () => {
+    expect(failing({ solo: { buildings: (week) => (week % 2 ? 3 : 5) } })).toEqual([2]);
+    expect(failing({ solo: { buildings: (week) => (week % 2 ? 3 : 4) } })).toEqual([]);
+  });
+
   it('2: a game that is over has no buildings', () => {
     expect(failing({ solo: (seed) => ({ over: seed <= 3 ? 10 : null }) })).toEqual([2]);
     expect(failing({ solo: (seed) => ({ over: seed <= 2 ? 10 : null }) })).toEqual([]);
@@ -86,6 +91,9 @@ describe('the five conditions', () => {
     expect(failing({ mixed: { hire: 3 } })).toEqual([]);
     expect(failing({ mixed: { hire: 6 } })).toEqual([]);
     expect(failing({ mixed: { hire: 7 } })).toEqual([3]);
+    // Medians of 2.5 and 6.5 are outside.
+    expect(failing({ mixed: (seed) => ({ hire: seed <= 2 ? 2 : 3 }) }, 4)).toEqual([3]);
+    expect(failing({ mixed: (seed) => ({ hire: seed <= 2 ? 6 : 7 }) }, 4)).toEqual([3]);
   });
 
   it('3: never hiring counts as too late', () => {

@@ -1,15 +1,15 @@
 /**
  * A person playing: looks at the state, sends commands, and needs time between two things.
  *
- * - Every command except a meeting answer is followed by the human pause, and so is every finished
+ * - Every command except the first shop and a meeting answer is followed by the human pause, and so is every finished
  *   task. The clock runs on meanwhile. (The clock stands still in a meeting, so answers cost none.)
  * - Each morning, at the first free moment, the bot looks after the company, one decision at a time:
  *   whether to grow, who has to go, what to buy. The rest of the day it does tasks.
- * - Growth: new buildings are wanted while the company can cope, which means that the work left to
- *   the player fits in a week and no more than one building in ten is upset (anger 30 or more).
+ * - Growth: a new building is wanted if the company would still cope with it: the work left to the
+ *   player would fit in a week, and no more than one building in ten is upset now (anger 30 or more).
  *   Otherwise the player prepares no proposals, and, since office workers prepare them by
  *   themselves, the price goes up to what nobody accepts. The game has no way to turn a request down.
- * - Money: when the work left to the player does not fit in a week, it goes to whatever frees most
+ * - Money: when the company would not cope with one building more, by the same test, it goes to whatever frees most
  *   time for the least of it and pays off in about 8 weeks: a person, an upgrade, vehicles or a shop.
  *
  * It must not read what the windows do not show: the random state, seeds and coming relapses.
@@ -23,7 +23,7 @@ import { dayOf, toTicks, weekdayOf } from '../src/rules/time.ts';
 import { isOnDuty, workTicks } from '../src/rules/work.ts';
 import { roadDistance } from '../src/town/roads.ts';
 import { HUMAN } from './human.ts';
-import { bestFirstShop, bestInvestment, fitsOwnWeek, leastUseful, weeklyMarginCents } from './plan.ts';
+import { bestFirstShop, bestInvestment, copesWithOneMore, leastUseful, weeklyMarginCents } from './plan.ts';
 import type { Strategy } from './strategies.ts';
 
 const NOTHING: Command[] = [];
@@ -166,7 +166,7 @@ export function createBot(strategy: Strategy, seed: number): Bot {
         today = day;
         morningWork = true;
         coping = isCoping(state);
-        growing = coping && fitsOwnWeek(state);
+        growing = coping && copesWithOneMore(state);
       }
       if (morningWork) {
         const command = manage(state);

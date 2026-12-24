@@ -5,7 +5,7 @@
  *   npm run sim:full           200 seeds: the one that counts
  *   npm run sim -- --help      the options
  *
- * Exit code 1 if a condition fails, 2 for wrong options.
+ * Exit code 1 if a condition fails, 2 for wrong options or if the program itself fails.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -16,7 +16,8 @@ import { report, verdictLines } from './report.ts';
 import { STRATEGIES, strategyByName } from './strategies.ts';
 
 const HELP = `Options
-  --seeds <n>             seeds 1 to n (20)
+  --seeds <n>             how many seeds (20)
+  --first-seed <n>        the first of them (1)
   --weeks <n>             length of a game (30)
   --strategies <a,b>      ${STRATEGIES.map((strategy) => strategy.name).join(', ')}
   --threads <n>           all processor cores but one
@@ -34,6 +35,7 @@ function readOptions() {
   const { values } = parseArgs({
     options: {
       seeds: { type: 'string', default: '20' },
+      'first-seed': { type: 'string', default: '1' },
       weeks: { type: 'string', default: '30' },
       strategies: { type: 'string' },
       threads: { type: 'string', default: String(defaultThreads()) },
@@ -52,7 +54,8 @@ function readOptions() {
   return {
     help: values.help, json: values.json,
     run: {
-      strategies, overrides, seeds: count('seeds', values.seeds), weeks: count('weeks', values.weeks),
+      strategies, overrides, seeds: count('seeds', values.seeds),
+      firstSeed: count('first-seed', values['first-seed']), weeks: count('weeks', values.weeks),
       threads: count('threads', values.threads),
     },
   };
@@ -74,11 +77,14 @@ const { run, json } = options;
 const started = performance.now();
 const games = await playAll(run, (done, all) => {
   if (process.stderr.isTTY) process.stderr.write(`\r${done} of ${all} games `);
+}).catch((error: unknown) => {
+  console.error(error);
+  process.exit(2);
 });
 if (process.stderr.isTTY) process.stderr.write('\r');
 const verdicts = checkConditions(games, run.weeks);
 
-console.log(`${run.seeds} seeds, ${run.weeks} weeks, ${run.threads} threads, ${((performance.now() - started) / 1000).toFixed(0)} s`);
+console.log(`${run.seeds} seeds from ${run.firstSeed}, ${run.weeks} weeks, ${run.threads} threads, ${((performance.now() - started) / 1000).toFixed(0)} s`);
 if (Object.keys(run.overrides).length > 0) console.log(`Changed: ${JSON.stringify(run.overrides)}`);
 console.log(`\n${report(games, run.weeks)}\n\n${verdictLines(verdicts)}`);
 if (json) writeFileSync(json, `${JSON.stringify({ run, verdicts, games })}\n`);

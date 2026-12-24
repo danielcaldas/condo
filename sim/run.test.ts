@@ -9,6 +9,7 @@ import { HUMAN } from './human.ts';
 import { addSetting, applyOverrides, type Overrides } from './overrides.ts';
 import { playGame, realEngine } from './play.ts';
 import { playAll, type Run } from './pool.ts';
+import { report } from './report.ts';
 import type { GameResult } from './results.ts';
 import { strategyByName } from './strategies.ts';
 
@@ -53,11 +54,11 @@ describe('other balance numbers', () => {
 });
 
 describe('games in threads', () => {
-  const run: Run = { strategies: ['solo', 'mixed'], seeds: 2, weeks: 2, threads: 3, overrides: {} };
+  const run: Run = { strategies: ['solo', 'mixed'], seeds: 2, firstSeed: 5, weeks: 2, threads: 3, overrides: {} };
 
   it('are those played here, in the order of the seeds', async () => {
     const engine = realEngine();
-    const here = [1, 2].flatMap((seed) => ['solo', 'mixed'].map((name) => playGame(engine, strategyByName(name), seed, 2)));
+    const here = [5, 6].flatMap((seed) => ['solo', 'mixed'].map((name) => playGame(engine, strategyByName(name), seed, 2)));
     expect(await playAll(run)).toEqual(here);
   }, 30_000);
 
@@ -66,6 +67,20 @@ describe('games in threads', () => {
     const usual = await playAll({ ...run, strategies: ['solo'] });
     expect(poor.map((game, i) => game.cashCents - usual[i]!.cashCents)).toEqual([1_184_500, 1_184_500]);
   }, 30_000);
+});
+
+describe('the report', () => {
+  it('shows quartiles, and no profit for a company that is gone', () => {
+    const usual = playGame(realEngine(), strategyByName('solo'), 1, 1);
+    const games = [1, 2, 3, 4, 5].map((n): GameResult => ({
+      ...usual, netWorthCents: n * 100_000, weeks: usual.weeks.map((week) => ({ ...week, profitCents: 7_700 })),
+    }));
+    const row = (list: GameResult[]) => report(list, 1).split('\n').find((line) => line.startsWith('solo'))!.split(/ {2,}/);
+    // Name, games, lower quarter, median, upper quarter, cash, profit.
+    expect(row(games).slice(1, 5)).toEqual(['5', '2,000', '3,000', '4,000']);
+    expect(row(games)[6]).toBe('77');
+    expect(row(games.map((game) => ({ ...game, gameOverWeek: 1 }))).slice(6, 8)).toEqual(['0', '100%']);
+  });
 });
 
 describe('the command', () => {
@@ -80,12 +95,12 @@ describe('the command', () => {
   it('ends with 1 and says why when a condition fails, and writes the games down', () => {
     const file = join(folder, 'games.json');
     // Nobody has 3 buildings after a day-one start and one week without a request.
-    const { status, stdout } = sim('--seeds', '2', '--weeks', '1', '--strategies', 'solo', '--set', 'PROPOSALS.maxOpen=0', '--json', file);
+    const { status, stdout } = sim('--seeds', '2', '--weeks', '1', '--strategies', 'solo', '--set', 'PROPOSALS.maxOpen=0', '--json', file, '--first-seed', '31');
     expect(stdout).toMatch(/FAIL {2}2\. Solo levels off.*weeks 1 to 1: 1,/);
     expect(stdout).toMatch(/SKIP {2}1\. .*not played: mixed/);
     expect(status).toBe(1);
     const raw = JSON.parse(readFileSync(file, 'utf8')) as { games: GameResult[]; run: Run };
-    expect(raw.games.map(({ strategy, seed }) => [strategy, seed])).toEqual([['solo', 1], ['solo', 2]]);
+    expect(raw.games.map(({ strategy, seed }) => [strategy, seed])).toEqual([['solo', 31], ['solo', 32]]);
     expect(raw.run.overrides).toEqual({ PROPOSALS: { maxOpen: 0 } });
   }, 30_000);
 
@@ -98,7 +113,13 @@ describe('the command', () => {
     expect(status).toBe(0);
   }, 30_000);
 
-  it.each([['--seeds', 'many'], ['--strategies', 'rush-everything'], ['--set', 'PRICING.nothing=1'], ['--speed', '3']])(
+  it('ends with 2 when a game breaks down, not as if a condition had failed', () => {
+    const { status, stderr } = sim('--seeds', '1', '--weeks', '1', '--strategies', 'solo', '--set', 'START.buildingSize=X');
+    expect(status).toBe(2);
+    expect(stderr).toContain('Error');
+  }, 30_000);
+
+  it.each([['--seeds', 'many'], ['--first-seed', '0'], ['--strategies', 'rush-everything'], ['--set', 'PRICING.nothing=1'], ['--speed', '3']])(
     'ends with 2 for %s %s', (...options) => {
       const { status, stderr } = sim(...options);
       expect(status).toBe(2);

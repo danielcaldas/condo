@@ -7,8 +7,9 @@
  * 1. Mixed is ahead: median net worth of mixed >= 1.15 x the highest median of the three rushes,
  *    and above zero.
  * 2. Solo levels off: take the median number of buildings at each payday of the last third of the
- *    run (weeks 21 to 30 of 30). All of them are from 3 to 5, and the last differs from the first by
- *    at most 1.
+ *    run (weeks 21 to 30 of 30). All of them are from 3 to 5, and the highest and the lowest differ
+ *    by at most 1. The medians hide a company that keeps losing and regaining buildings, so the text
+ *    also gives what an average game lost.
  * 3. First hire: the median week of mixed's first hire is from 3 to 6. Weeks count from 1, so a hire
  *    on the first day is in week 1. A game without a hire counts as later than all others.
  * 4. Prices: the lowest of the medians at 90%, 100% and 110% is above the higher of those at 60% and
@@ -76,8 +77,9 @@ export function checkConditions(games: readonly GameResult[], weeks: number): Ve
     judge('2. Solo levels off at 3 to 5 buildings', ['solo'], () => {
       const from = weeks - Math.ceil(weeks / 3) + 1;
       const line = Array.from({ length: weeks - from + 1 }, (_, i) => median(of('solo').map((game) => buildingsAt(game, from + i))));
-      const pass = line.every((count) => count >= 3 && count <= 5) && Math.abs(line.at(-1)! - line[0]!) <= 1;
-      return [pass, `median buildings in weeks ${from} to ${weeks}: ${line.join(' ')}, needs 3 to 5 and a change of at most 1`];
+      const pass = line.every((count) => count >= 3 && count <= 5) && Math.max(...line) - Math.min(...line) <= 1;
+      const lost = of('solo').reduce((sum, game) => sum + game.buildingsLost, 0) / of('solo').length;
+      return [pass, `median buildings in weeks ${from} to ${weeks}: ${line.join(' ')}, needs 3 to 5 and a change of at most 1; ${lost.toFixed(1)} buildings lost a game`];
     }),
     judge('3. Mixed hires first in weeks 3 to 6', ['mixed'], () => {
       const hires = of('mixed').map((game) => game.firstHireWeek ?? Infinity);

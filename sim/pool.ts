@@ -7,8 +7,9 @@ import type { GameOrder, WorkerSetup } from './worker.ts';
 
 export interface Run {
   strategies: readonly string[];
-  /** Seeds 1 to this. */
+  /** This many, from `firstSeed` on. */
   seeds: number;
+  firstSeed: number;
   weeks: number;
   threads: number;
   overrides: Overrides;
@@ -20,7 +21,7 @@ export const defaultThreads = (): number => Math.max(1, availableParallelism() -
 export async function playAll(run: Run, onProgress: (done: number, all: number) => void = () => {}): Promise<GameResult[]> {
   // Seed by seed, so that long and short games are spread evenly to the end.
   const orders: GameOrder[] = [];
-  for (let seed = 1; seed <= run.seeds; seed += 1) {
+  for (let seed = run.firstSeed; seed < run.firstSeed + run.seeds; seed += 1) {
     for (const strategy of run.strategies) orders.push({ index: orders.length, strategy, seed });
   }
   const results = new Array<GameResult>(orders.length);

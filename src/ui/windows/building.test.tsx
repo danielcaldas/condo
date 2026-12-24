@@ -68,6 +68,17 @@ it('lists first what cannot wait: the meeting, then severe, promised or behind a
   expect(window).toHaveTextContent(t('ui.building.called', { limit: 100 }));
 });
 
+it('starts afresh with another building, even with the pointer on the list', async () => {
+  const { state, task, show } = setUp();
+  task('email', 4, { place: 'mid' });
+  const bill = task('bill', 5, { place: 'near' });
+  const { window, lists, user, clickOnMap } = show();
+  await user.hover(within(window).getAllByRole('listitem')[0]!);
+  clickOnMap(state.buildings.find(({ lotId }) => lotId === 'near')!.id);
+  expect(lists()).toEqual([['Por tratar', [bill.id]]]);
+  expect(window).not.toHaveTextContent('Responder a email');
+});
+
 it('puts what workers have below what still needs somebody, with whatever waits for it', () => {
   const { task, show, worker, assign, start } = setUp();
   const mid = { place: 'mid' } as const;

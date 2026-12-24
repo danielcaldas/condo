@@ -113,23 +113,25 @@ describe('trouble', () => {
   it('can be listed alone once there are too many buildings to see at once', async () => {
     const game = renderUi({ start: 'busy' });
     const state = game.store.getState();
-    const [a, b] = state.buildings;
+    const [a, b, c] = state.buildings;
     const like = state.tasks[0]!;
     game.change(() => {
       const base = { ...like, assignee: null, blockedBy: null, utility: null, issue: null, dueTick: state.tick + 900 };
       state.workers = [];
       state.tasks = [
         { ...base, id: 'x', kind: 'issue', issue: 'fire', buildingId: a!.id }, { ...base, id: 'y', kind: 'email', buildingId: b!.id, dueTick: state.tick },
+        { ...base, id: 'z', kind: 'meeting', buildingId: c!.id },
       ];
       state.player.job = null;
       state.player.movement = null;
       a!.nameIndex = 0;
       b!.nameIndex = 1;
+      c!.nameIndex = 2;
     });
     const list = await game.open('ui.buildings.title');
     expect(rowsOf(list)).toHaveLength(8);
-    await game.user.click(screen.getByRole('tab', { name: 'Urgentes1' }));
-    expect(namesOf(list)).toEqual([buildingNames[0]]);
+    await game.user.click(screen.getByRole('tab', { name: 'Urgentes2' }));
+    expect(namesOf(list)).toEqual([buildingNames[2], buildingNames[0]]);
     await game.user.click(screen.getByRole('tab', { name: 'Com atrasos1' }));
     expect(namesOf(list)).toEqual([buildingNames[1]]);
     game.change(() => { state.tasks = []; });

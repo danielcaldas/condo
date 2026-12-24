@@ -3,7 +3,7 @@ import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Worker } from '../../contracts/types.ts';
 import { nameAt, t } from '../../copy/index.ts';
-import { peopleNames } from '../../copy/names.ts';
+import { buildingNames, peopleNames } from '../../copy/names.ts';
 import { game as straightRoad } from '../../engine/core/fixture.ts';
 import { renderUi } from '../testing/render.tsx';
 
@@ -43,7 +43,9 @@ describe('who can go', () => {
     const best = worker(0, stars(3));
     assign(busy, task('cleaning', 40, { place: 'end' }));
     expect(state.workers).toHaveLength(5);
-    const { names, rows } = await open();
+    state.buildings.find(({ lotId }) => lotId === 'end')!.nameIndex = 5;
+    const { names, rows, dialog } = await open();
+    expect(within(dialog).getByText(buildingNames[5]!)).toBeVisible();
     expect(names()).toEqual([best, far, slow, busy, away].map(nameOf));
     // 1.5 s of road after the jump, and 18 s of work: 0.8 of that with 3 stars, twice with none.
     expect(rows()[0]).toHaveTextContent('Livre');

@@ -207,4 +207,8 @@ it('shows 30 at a time', async () => {
   expect(ids()).toHaveLength(43);
   expect(screen.queryByRole('button', { name: /^Mostrar mais/ })).toBeNull();
   expect(inbox).toHaveFocus();
+  // And again after a look at another tab.
+  await user.click(screen.getByRole('tab', { name: /^Contas/ }));
+  await user.click(screen.getByRole('tab', { name: /^Tudo/ }));
+  expect(ids()).toHaveLength(30);
 });

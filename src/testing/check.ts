@@ -8,10 +8,25 @@ import {
 import type {
   Actor, Candidate, Feature, GameState, Lot, Size, Task, Tile, DistrictType,
 } from '../contracts/types.ts';
+import { businessModule } from '../engine/business/index.ts';
+import { coreModule } from '../engine/core/index.ts';
+import { createEngine } from '../engine/engine.ts';
 import { featuresFor } from '../engine/helpers.ts';
+import { troubleModule } from '../engine/trouble/index.ts';
 import { dayOf } from '../rules/time.ts';
+import { generateDistrict } from '../town/generator.ts';
 
 type Report = (problem: string) => void;
+
+// Generating a district costs about as much as the rest of a small check, and tests check often.
+const generated = new Map<string, string>();
+
+function districtJson(seed: number, index: number): string {
+  const name = `${seed} ${index}`;
+  let json = generated.get(name);
+  if (json === undefined) generated.set(name, json = JSON.stringify(generateDistrict(seed, index)));
+  return json;
+}
 
 const key = ({ x, y }: Tile) => `${x},${y}`;
 const whole = (value: number, min: number, max = Number.MAX_SAFE_INTEGER) =>
@@ -144,9 +159,24 @@ export function checkState(state: GameState): void {
   /** Districts are added in order, each generated from the state's seed, and never removed. */
   function checkTown(): void {
     if (state.town.seed !== state.seed) report(`the town has seed ${state.town.seed}, the state ${state.seed}`);
-    state.town.districts.forEach(({ index }, i) => {
-      if (index !== i) report(`district ${i} is numbered ${index}`);
+    state.town.districts.forEach((district, i) => {
+      if (district.index !== i) report(`district ${i} is numbered ${district.index}`);
+      if (JSON.stringify(district) !== districtJson(state.seed, i)) report(`district ${i} is not the one of the seed`);
     });
+  }
+
+  /** Nothing of an old company, and nothing missing: what the engine would create now. */
+  function checkNewCompany(): void {
+    const { seed, cashCents } = state;
+    if (cashCents < 0) report(`choosing a shop: cashCents is not 0 or more, but ${cashCents}`);
+    // Through the real modules, for whatever their create hooks add.
+    const fresh = createEngine([coreModule, troubleModule, businessModule]).create(seed, cashCents);
+    const fields = new Set([...Object.keys(fresh), ...Object.keys(state)]) as Set<keyof GameState>;
+    for (const field of fields) {
+      if (JSON.stringify(state[field]) !== JSON.stringify(fresh[field])) {
+        report(`choosing a shop: ${field} is not as in a new company`);
+      }
+    }
   }
 
   function checkPhase(): void {
@@ -157,10 +187,7 @@ export function checkState(state: GameState): void {
     if (phase === 'gameOver' && !nothingLeft) {
       report(`the game is over with ${held.length} buildings and ${cashCents} cents`);
     }
-    if (phase !== 'choosingShop') return;
-    const old = state.shops.length + state.workers.length + state.proposals.length
-      + state.weeklyProfitCents.length + (state.town.districts.length - 1);
-    if (old > 0 || cashCents < 0) report('choosing a shop with something of an old company');
+    if (phase === 'choosingShop') checkNewCompany();
   }
 
   function checkIds(): void {

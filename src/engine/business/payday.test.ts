@@ -176,6 +176,66 @@ describe('payday', () => {
     expect(state.cashCents).toBe(360_000);
   });
 
+  it('pays the full wage of a worker who is absent', () => {
+    const game = company();
+    const { state } = game;
+    setFee(state, 0, 11_500);
+    for (let i = 0; i < 100; i += 1) addWorker(state, { stars: FOUR_STARS });
+    state.cashCents = 2_000_000;
+    const events = startDay(game, 7);
+    // Some of the hundred stay away that Monday.
+    expect(state.workers.some((worker) => worker.absentToday)).toBe(true);
+    // 11,500 - 100 x 18,000 - 5,000
+    expect(moneyEvents(events)).toEqual([{ type: 'payday', profitCents: -1_793_500 }]);
+  });
+
+  it('takes the fee of a building that has called a meeting', () => {
+    const game = company();
+    const { state } = game;
+    const building = setFee(state, 0, 11_500);
+    state.buildings[0]!.anger = 100;
+    addTask({ state, emit: () => {} }, { kind: 'meeting', buildingId: building, baseSeconds: 0, dueTick: 100_000 });
+    expect(moneyEvents(startDay(game, 7))).toEqual([{ type: 'payday', profitCents: 6_500 }]);
+  });
+
+  it('adds reputation for calm buildings even when cash ends below zero', () => {
+    const game = company();
+    addWorker(game.state, { stars: FOUR_STARS });
+    game.state.cashCents = 0;
+    expect(moneyEvents(startDay(game, 7)).map(({ type }) => type)).toEqual(['payday', 'workersQuit']);
+    expect(game.state.reputation).toBe(50.5);
+  });
+
+  it('opens a district on the day after the payday that earns the reputation for it', () => {
+    const game = company();
+    const { state } = game;
+    manage(state, 4);
+    state.reputation = 54.5;
+    expect(startDay(game, 7).map(({ type }) => type)).not.toContain('districtOpened');
+    expect(state.reputation).toBe(56.5);
+    expect(startDay(game, 8)).toContainEqual({ type: 'districtOpened', index: 1 });
+  });
+
+  it('comes after the day’s districts, absences and marketplace', () => {
+    const game = company();
+    const { state } = game;
+    manage(state, 4);
+    state.reputation = 55;
+    // They hold 34 of the 40 names, and will all quit.
+    for (let nameIndex = 0; nameIndex < 34; nameIndex += 1) addWorker(state, { nameIndex, absentToday: true });
+    state.cashCents = 0;
+    const staff = state.workers;
+    const types = startDay(game, 7).map(({ type }) => type);
+
+    expect(types).toContain('workersQuit');
+    expect(types.indexOf('districtOpened')).toBeGreaterThan(-1);
+    expect(types.indexOf('districtOpened')).toBeLessThan(types.indexOf('payday'));
+    // Monday's draw reached them while they were still employed.
+    expect(staff.some((worker) => !worker.absentToday)).toBe(true);
+    // And the marketplace kept clear of their names: the six that were free.
+    expect(state.candidates.map(({ nameIndex }) => nameIndex).sort()).toEqual([34, 35, 36, 37, 38, 39]);
+  });
+
   it('does not take reputation above 100', () => {
     const game = company();
     manage(game.state, 3);

@@ -108,6 +108,8 @@ describe('marketplace', () => {
     const made = company();
     const { state } = made;
     for (let nameIndex = 0; nameIndex < employed; nameIndex += 1) addWorker(state, { nameIndex });
+    // Twenty paydays, and nobody may quit.
+    state.cashCents = 100_000_000;
     for (let week = 1; week <= 20; week += 1) {
       startDay(made, week * 7);
       const names = state.candidates.map((entry) => entry.nameIndex);

@@ -62,6 +62,8 @@ function play(seed: number) {
   for (let i = 0; i < HELPERS; i += 1) {
     state.workers.push(makeWorker({ id: `helper-${i}`, pos: { ...state.player.pos }, speedLevel: 3 }));
   }
+  // Their wages come to more than these fees, and this is not about money: none may quit.
+  state.cashCents = 1_000_000;
 
   const seen = new Set<string>();
   const events: GameEvent[] = [];
@@ -108,6 +110,7 @@ describe('weeks of the whole engine', () => {
   it.each([1, 2, 3])('keeps most buildings through meetings and promises, seed %i', (seed) => {
     const { state, seen } = play(seed);
     expect([...seen]).toEqual(expect.arrayContaining(OUTCOMES));
+    expect(state.workers).toHaveLength(HELPERS);
     // Six at the start, and one meeting is thrown away.
     expect(state.buildings.length).toBeGreaterThanOrEqual(5);
   }, 60_000);

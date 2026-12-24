@@ -301,6 +301,8 @@ describe('absence', () => {
     const made = company();
     const { state } = made;
     for (let i = 0; i < 200; i += 1) addWorker(state);
+    // Twenty paydays, and nobody may quit.
+    state.cashCents = 1_000_000_000;
     const perWeekday = [0, 0, 0, 0, 0, 0, 0];
     for (let day = 1; day <= 140; day += 1) {
       startDay(made, day);

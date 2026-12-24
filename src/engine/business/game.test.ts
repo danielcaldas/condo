@@ -46,27 +46,31 @@ function play(seed: number, weeks: number) {
   const events: GameEvent[] = engine.advance(state, [
     { type: 'chooseFirstShop', lotId: lotsOf(state, 'shop')[0]!.id },
   ]);
-  // Payday is not written yet; this pays for the hiring.
+  // Plenty, so that nobody quits: this is about what people do.
   state.cashCents = 1_000_000;
   let absences = 0;
+  let weekendPay = 0;
   while (state.tick < weeks * WEEK) {
     const commands = state.tick % DAY === 1 ? management(state) : [];
     events.push(...engine.advance(state, [...commands, ...playerChoice(state)]));
     if (state.tick % DAY === 0) absences += state.workers.filter((worker) => worker.absentToday).length;
+    // What is owed on the last tick before payday.
+    if (state.tick % WEEK === WEEK - 1) weekendPay += state.overtimeCents;
     if (state.tick % 97 === 0) checkState(state);
   }
   checkState(state);
-  return { state, events, absences };
+  return { state, events, absences, weekendPay };
 }
 
 describe('several weeks of core, trouble and business', () => {
   it('keeps the state sound while people are hired, called in and dismissed, the same way for one seed', () => {
-    const { state, events, absences } = play(7, 4);
+    const { state, events, absences, weekendPay } = play(7, 4);
     expect(events.filter((event) => event.type === 'commandRejected')).toEqual([]);
     // 6 hired and 1 dismissed.
     expect(state.workers).toHaveLength(5);
     expect(state.candidates).toHaveLength(6);
-    expect(state.overtimeCents).toBeGreaterThan(0);
+    expect(weekendPay).toBeGreaterThan(0);
+    expect(events.filter((event) => event.type === 'payday')).toHaveLength(4);
     expect(absences).toBeGreaterThan(0);
     // No command assigns a worker: whatever they finished, they took by themselves.
     const byStaff = events.filter((event) => event.type === 'taskCompleted' && event.actorId !== 'player');

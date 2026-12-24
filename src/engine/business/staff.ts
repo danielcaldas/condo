@@ -3,9 +3,9 @@ import { HIRING, SPECIALIZATION, TRAITS, UPGRADES, type UpgradeLevel } from '../
 import type { Command, CommandResult, Ctx } from '../../contracts/api.ts';
 import type { Candidate, Department, GameState, Id, Specialty, Worker } from '../../contracts/types.ts';
 import { weeklyWageCents } from '../../rules/money.ts';
-import { dayOf, isWeekend } from '../../rules/time.ts';
+import { isWeekend } from '../../rules/time.ts';
 import { nearestShopAccess } from '../core/routes.ts';
-import { newId, stopActor } from '../helpers.ts';
+import { newId, stopActor, tileOf } from '../helpers.ts';
 import { DEPARTMENTS } from './departments.ts';
 import { OK, rejected } from './result.ts';
 import { chargeToday } from './weekend.ts';
@@ -21,7 +21,7 @@ function makeWorker(state: GameState, { nameIndex, stars, trait }: Candidate): W
     nameIndex,
     stars: { ...stars },
     trait,
-    pos: { ...nearestShopAccess(state, state.player.pos)! },
+    pos: { ...nearestShopAccess(state, tileOf(state.player))! },
     movement: null,
     job: null,
     speedLevel: 1,

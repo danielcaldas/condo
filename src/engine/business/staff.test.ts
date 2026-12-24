@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Command } from '../../contracts/api.ts';
-import type { Department, GameState, Task, Trait } from '../../contracts/types.ts';
+import type { Department, GameState, Lot, Task, Trait } from '../../contracts/types.ts';
 import { addTask, lotById } from '../helpers.ts';
-import { coreModule } from '../core/index.ts';
+import { coreModule, workModule } from '../core/index.ts';
+import { roadDistance } from '../../town/roads.ts';
 import {
   addWorker, candidate, company, expectRejected, lotsOf, startDay,
 } from './testing.ts';
@@ -95,9 +96,47 @@ describe('hire', () => {
       state.candidates = [candidate(1, 0, 0)];
       send(hire);
       expect(state.workers[index]!.pos).toEqual(access);
-      expect(state.workers[index]!.pos).not.toBe(state.player.pos);
+      // A copy: the town's own tile must not move with the worker.
+      expect(state.workers[index]!.pos).not.toBe(access);
     }
     expect(state.workers[0]!.pos).not.toEqual(state.workers[1]!.pos);
+  });
+
+  it.each([
+    { when: 'just after leaving', done: 0.1, shop: 0 },
+    { when: 'nearly there', done: 0.9, shop: 1 },
+  ])('starts at the shop nearest the tile the player has reached, $when', ({ done, shop }) => {
+    const { state, send } = company(1, workModule);
+    state.cashCents = 1_000_000;
+    send({ type: 'buyShop', lotId: lotsOf(state, 'shop')[1]!.id });
+    const [home, far] = state.shops.map((entry) => lotById(state, entry.lotId).access);
+    // The building goes next to the second shop, and the player sets out for it from the first.
+    const fromFar = (lot: Lot) => roadDistance(state.town, lot.access, far!);
+    state.buildings[0]!.lotId = lotsOf(state, 'building').sort((a, b) => fromFar(a) - fromFar(b))[0]!.id;
+    state.player.pos = { ...home! };
+    const task = cleaningTask(state);
+    send({ type: 'startTask', taskId: task.id });
+    const movement = state.player.movement!;
+    while (movement.elapsedTicks < done * movement.totalTicks) send();
+    const walked = movement.elapsedTicks;
+
+    state.candidates = [candidate(1, 0, 0)];
+    send(hire);
+    expect(state.workers[0]!.pos).toEqual([home, far][shop]);
+    // The player goes on as before.
+    expect(state.player.pos).toEqual(home);
+    expect(state.player.job!.taskId).toBe(task.id);
+    expect(state.player.movement!.elapsedTicks).toBe(walked + 1);
+    expect(state.tasks.find(({ id }) => id === task.id)!.assignee).toBe('player');
+  });
+
+  it('gives the worker stars of their own', () => {
+    const { state, send } = company();
+    const offered = candidate(1, 2, 0);
+    state.candidates = [offered];
+    send(hire);
+    expect(state.workers[0]!.stars).toEqual(offered.stars);
+    expect(state.workers[0]!.stars).not.toBe(offered.stars);
   });
 
   it('starts someone hired on a Monday as present', () => {

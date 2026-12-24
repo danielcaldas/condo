@@ -505,6 +505,57 @@ describe('two tabs', () => {
   });
 });
 
+describe('going faster', () => {
+  /** Nothing to do, on a Wednesday morning. */
+  const idle = () => {
+    const state = makeSample('early');
+    Object.assign(state, { tasks: [], workers: [], tick: 2 * 300 + 10 });
+    Object.assign(state.player, { job: null, movement: null });
+    return state;
+  };
+  const faster = () => screen.getByRole('button', { name: t('ui.fast') });
+
+  it('makes five seconds of game time in one, until something needs the player', async () => {
+    const game = setUp({ storage: withSave(idle()) });
+    await game.mapComes(4);
+    const { tick } = game.state();
+    await game.user.keyboard('a');
+    game.seconds(1);
+    expect(game.state().tick).toBe(tick + 50);
+    let seconds = 0;
+    for (; faster().getAttribute('aria-pressed') === 'true' && seconds < 100; seconds += 1) game.seconds(1);
+    expect(seconds).toBeLessThan(100);
+    expect(faster()).toHaveAccessibleDescription(t('ui.fast.work'));
+    const slow = game.state().tick;
+    game.seconds(1);
+    expect(game.state().tick).toBe(slow + 10);
+  });
+
+  it('is over once the tab was hidden, and after a reload', async () => {
+    const storage = withSave(idle());
+    const game = setUp({ storage });
+    await game.mapComes(4);
+    await game.user.click(faster());
+    game.seconds(1);
+    act(() => setHidden(true));
+    const { tick } = game.saved();
+    game.seconds(5);
+    expect(game.state().tick).toBe(tick);
+    act(() => setHidden(false));
+    expect(faster()).toHaveAttribute('aria-pressed', 'false');
+    // A reload in the middle of it.
+    await game.user.click(faster());
+    expect(faster()).toHaveAttribute('aria-pressed', 'true');
+    game.unmount();
+    const again = setUp({ storage });
+    await again.mapComes(4);
+    expect(again.state().tick).toBe(tick);
+    expect(faster()).toHaveAttribute('aria-pressed', 'false');
+    again.seconds(1);
+    expect(again.state().tick).toBe(tick + 10);
+  });
+});
+
 describe('starting and stopping', () => {
   it('leaves nothing behind when it is taken off the page', async () => {
     const game = setUp({ storage: withSave(makeSample('early')) });

@@ -13,10 +13,14 @@ export interface ButtonProps {
   describedBy?: string | undefined;
   /** Only when the visible text is not enough on its own. */
   label?: string | undefined;
+  /** For a button that stays down: whether it is. */
+  pressed?: boolean;
+  /** A key that does the same. Listening to it is not done here. */
+  shortcut?: string;
 }
 
 /** Stays focusable while disabled, so the keyboard keeps its place and can say why. */
-export function Button({ children, onClick, tone = 'normal', small, icon, disabled = false, title, label, describedBy }: ButtonProps) {
+export function Button({ children, onClick, tone = 'normal', small, icon, disabled = false, title, label, describedBy, pressed, shortcut }: ButtonProps) {
   return (
     <button
       type="button"
@@ -24,6 +28,8 @@ export function Button({ children, onClick, tone = 'normal', small, icon, disabl
       aria-disabled={disabled}
       aria-label={label}
       aria-describedby={describedBy}
+      aria-pressed={pressed}
+      aria-keyshortcuts={shortcut}
       title={title}
       // A key held down is one press, not many.
       onKeyDown={(event) => { if (event.repeat && event.key === 'Enter') event.preventDefault(); }}

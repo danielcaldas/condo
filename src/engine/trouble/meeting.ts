@@ -1,9 +1,11 @@
 /** The owners' meeting: what is complained about, who complains and how the answers score. */
 import { MEETING } from '../../config/balance.ts';
 import type { Command, CommandResult, Ctx } from '../../contracts/api.ts';
-import type { AngerEntry, Building, Complaint, Id, MeetingResponse, OwnerId } from '../../contracts/types.ts';
+import type { Building, Complaint, Id, MeetingResponse, OwnerId } from '../../contracts/types.ts';
 import { randomInt } from '../../rules/random.ts';
+import { worstCauses } from '../../rules/tasks.ts';
 import { loseBuilding } from '../helpers.ts';
+import { OK, rejected } from '../result.ts';
 import { makePromise } from './promises.ts';
 
 const OWNERS = Object.keys(MEETING.scores) as OwnerId[];
@@ -32,21 +34,6 @@ function seatings(count: number, seated: OwnerId[] = []): OwnerId[][] {
     .flatMap((owner) => seatings(count, [...seated, owner]));
 }
 
-/** Task ids are numbered in the order the tasks were created. */
-const taskNumber = (id: Id) => Number(id.slice(id.lastIndexOf('-') + 1));
-
-/** The log entries of the tasks that added the most, one per task: ties go to the older task. */
-function worstTasks(log: readonly AngerEntry[]): AngerEntry[] {
-  const totals = new Map<Id, AngerEntry>();
-  for (const entry of log) {
-    const sum = totals.get(entry.taskId)?.amount ?? 0;
-    totals.set(entry.taskId, { ...entry, amount: sum + entry.amount });
-  }
-  return [...totals.values()]
-    .sort((a, b) => b.amount - a.amount || taskNumber(a.taskId) - taskNumber(b.taskId))
-    .slice(0, MEETING.maxComplaints);
-}
-
 function endMeeting(ctx: Ctx, building: Building, won: boolean, score: number): void {
   if (won) building.anger = MEETING.angerAfterWin;
   else loseBuilding(ctx, building.id);
@@ -59,7 +46,7 @@ export function openMeeting(ctx: Ctx, buildingId: Id): void {
   const { state } = ctx;
   const building = state.buildings.find(({ id }) => id === buildingId);
   if (!building) return;
-  const worst = worstTasks(building.angerLog);
+  const worst = worstCauses(building.angerLog);
   if (worst.length === 0) return endMeeting(ctx, building, true, 0);
 
   const open = new Set(state.tasks.map((task) => task.id));
@@ -78,13 +65,13 @@ export function openMeeting(ctx: Ctx, buildingId: Id): void {
 export function meetingCommand(ctx: Ctx, command: Command): CommandResult | undefined {
   if (command.type !== 'answerComplaint' && command.type !== 'meetingTimeout') return undefined;
   const { meeting, buildings } = ctx.state;
-  if (!meeting) return { ok: false, reason: 'notNow' };
+  if (!meeting) return rejected('notNow');
   const complaint = meeting.complaints[meeting.current]!;
 
   if (command.type === 'meetingTimeout') {
     meeting.score += MEETING.timeoutScore;
   } else {
-    if (!RESPONSES.includes(command.response)) return { ok: false, reason: 'invalidValue' };
+    if (!RESPONSES.includes(command.response)) return rejected('invalidValue');
     meeting.score += scoreOf(complaint, command.response);
     if (command.response === 'promise') makePromise(ctx, meeting.buildingId, complaint.taskId);
   }
@@ -94,7 +81,7 @@ export function meetingCommand(ctx: Ctx, command: Command): CommandResult | unde
     const building = buildings.find(({ id }) => id === meeting.buildingId)!;
     endMeeting(ctx, building, meeting.score >= passingScore(count), meeting.score);
   }
-  return { ok: true };
+  return OK;
 }
 
 /**

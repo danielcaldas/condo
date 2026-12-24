@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { at, game } from './fixture.ts';
-import { nearestShopAccess, routeTo, travelTicks } from './routes.ts';
+import { makeSample } from '../../testing/samples.ts';
+import { lotById } from '../helpers.ts';
+import { nearestShopAccess, routeMeasure, routeTo, travelTicks } from './routes.ts';
 
 const xs = (path: { x: number }[]) => path.map(({ x }) => x);
 
@@ -44,6 +46,35 @@ describe('routeTo', () => {
     state.shops = [];
     expect(routeTo(state, worker(2), at(33))).toMatchObject({ teleportAfter: null, distance: 31 });
     expect(nearestShopAccess(state, at(2))).toBeNull();
+  });
+});
+
+describe('routeMeasure', () => {
+  // The windows and the choice of who goes measure trips; the walk itself is a route.
+  it('measures what routeTo walks, for everybody and every place of a real town', () => {
+    const state = makeSample('busy');
+    const measure = routeMeasure(state);
+    let teleported = 0;
+    for (const actor of [state.player, ...state.workers]) {
+      const isPlayer = actor.id === 'player';
+      const measured = measure(actor.pos, !isPlayer);
+      for (const task of state.tasks) {
+        const target = task.place === 'shop' ? nearestShopAccess(state, actor.pos)!
+          : lotById(state, state.buildings.find(({ id }) => id === task.buildingId)!.lotId).access;
+        const route = routeTo(state, actor, target);
+        expect(measured(task), `${actor.id} to ${task.id}`).toBe(route.distance);
+        teleported += Number(route.teleportAfter !== null);
+      }
+    }
+    expect(teleported).toBeGreaterThan(0);
+  });
+
+  it('keeps the player on the road where a worker would teleport', () => {
+    const { state, task } = game();
+    const far = task('cleaning', 10, { place: 'far' });
+    const from = routeMeasure(state)(at(2), false);
+    expect(from(far)).toBe(31);
+    expect(routeMeasure(state)(at(2))(far)).toBe(5);
   });
 });
 

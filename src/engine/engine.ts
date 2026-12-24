@@ -16,7 +16,7 @@ import { TIME } from '../config/balance.ts';
 import type { Command, Ctx, Engine, EngineModule, GameEvent, RejectReason } from '../contracts/api.ts';
 import type { GameState, Id, Task } from '../contracts/types.ts';
 import { nextRandom } from '../rules/random.ts';
-import { dayOf, weekdayOf } from '../rules/time.ts';
+import { dayOf, isClockRunning, weekdayOf } from '../rules/time.ts';
 import { createBaseState, removeTasks } from './helpers.ts';
 
 /** As counted by weekdayOf. */
@@ -29,10 +29,6 @@ function isAllowed(state: GameState, type: Command['type']): boolean {
   if (state.paused) return type === 'setPaused';
   if (state.meeting) return type === 'answerComplaint' || type === 'meetingTimeout';
   return type !== 'chooseFirstShop' && type !== 'answerComplaint' && type !== 'meetingTimeout';
-}
-
-function isClockRunning(state: GameState): boolean {
-  return state.phase === 'running' && !state.paused && !state.meeting;
 }
 
 /**

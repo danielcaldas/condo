@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from 'react';
-import { SHOPS, TOWN, TRAVEL } from '../../config/balance.ts';
+import { TOWN, TRAVEL } from '../../config/balance.ts';
 import type { District, GameState, Lot, Tile } from '../../contracts/types.ts';
 import { t } from '../../copy/index.ts';
+import { firstShopLots } from '../../rules/shops.ts';
 import { roadDistance } from '../../town/roads.ts';
 import { Icon } from '../clay/index.ts';
 import { formatNumber } from '../clay/number.ts';
@@ -12,11 +13,10 @@ interface Choice { lot: Lot; toFirst: number; toOthers: number }
 /** How long the walks from each lot take. Nothing changes until the choice is made, so once is enough. */
 function choicesOf(state: GameState): Choice[] {
   const { town, buildings } = state;
-  const lots = town.districts[0]!.lots;
-  const homes = lots.filter(({ kind }) => kind === 'building');
+  const homes = town.districts[0]!.lots.filter(({ kind }) => kind === 'building');
   const first = homes.find(({ id }) => id === buildings[0]?.lotId);
   const seconds = (from: Lot, to: Lot) => roadDistance(town, from.access, to.access) / TRAVEL.tilesPerSecond;
-  return lots.filter(({ kind }) => kind === 'shop').slice(0, SHOPS.firstShopChoices).map((lot) => ({
+  return firstShopLots(town).map((lot) => ({
     lot,
     toFirst: first ? seconds(lot, first) : 0,
     toOthers: homes.reduce((sum, home) => sum + seconds(lot, home), 0) / homes.length,

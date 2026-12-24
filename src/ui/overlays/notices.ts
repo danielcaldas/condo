@@ -1,9 +1,10 @@
 /** What the notices say and which come first. No React here. */
-import { ISSUES, MEETING, REPUTATION } from '../../config/balance.ts';
+import { MEETING, REPUTATION } from '../../config/balance.ts';
 import type { GameEvent, RejectReason } from '../../contracts/api.ts';
 import type { GameState, Id, Task } from '../../contracts/types.ts';
 import { formatMoney, nameAt, t } from '../../copy/index.ts';
 import { districtNames, peopleNames } from '../../copy/names.ts';
+import { isSevere } from '../../rules/tasks.ts';
 import type { IconName } from '../clay/index.ts';
 import { buildingName, dueText, taskName } from '../format.ts';
 import type { WindowId } from '../windows/types.ts';
@@ -56,7 +57,7 @@ function itemsFrom(event: GameEvent, events: readonly GameEvent[], state: GameSt
       if (event.kind !== 'issue') return [];
       const task = state.tasks.find(({ id }) => id === event.taskId);
       // What waits for something else is not news: the bill or the power behind it is.
-      if (!task?.issue || !task.buildingId || task.blockedBy || ISSUES[task.issue].severity !== 'severe') return [];
+      if (!task?.buildingId || task.blockedBy || !isSevere(task)) return [];
       const text = t('ui.alert.severe', { issue: taskName(task), building: names.get(task.buildingId)! });
       return [{ kind: 'severe', text, place: { building: task.buildingId }, taskId: task.id }];
     }

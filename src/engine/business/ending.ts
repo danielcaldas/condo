@@ -2,7 +2,7 @@
 import { CASH, SELLING } from '../../config/balance.ts';
 import type { Command, CommandResult, Ctx } from '../../contracts/api.ts';
 import type { GameState } from '../../contracts/types.ts';
-import { OK, rejected } from './result.ts';
+import { OK, rejected } from '../result.ts';
 
 /** A multiple of the average stored weekly profit, in whole cents. */
 function valueCents({ weeklyProfitCents: profits }: GameState): number {

@@ -2,6 +2,7 @@ import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'reac
 import { ANGER } from '../../config/balance.ts';
 import type { GameState, Id, Size, Task } from '../../contracts/types.ts';
 import { formatMoney, t } from '../../copy/index.ts';
+import { isSevere } from '../../rules/tasks.ts';
 import { isOverdue } from '../../rules/time.ts';
 import type { Face } from '../../town/view/recipe.ts';
 import { frontOf } from '../../town/view/scene.ts';
@@ -9,7 +10,7 @@ import { Badge, EmptyState, List, ListRow, ProgressBar, Tabs, type Tone, useKept
 import { angerTone, buildingName, taskName } from '../format.ts';
 import { useGame, useGameAccess } from '../game.tsx';
 import { BuildingPicture } from '../pictures/index.ts';
-import { inSeconds, isHanded, isSevere, urgency } from './taskFacts.ts';
+import { inSeconds, isHanded, urgency } from './taskFacts.ts';
 import type { WindowDef } from './types.ts';
 import { useStill } from './useStill.ts';
 import './buildings.css';

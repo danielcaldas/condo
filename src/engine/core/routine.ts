@@ -1,7 +1,8 @@
 // The tasks that appear by routine: bills, cleanings, emails and major repairs.
 import { TASKS, TIME } from '../../config/balance.ts';
 import type { Ctx } from '../../contracts/api.ts';
-import type { Building, Id, Task } from '../../contracts/types.ts';
+import type { Building, Task } from '../../contracts/types.ts';
+import { numberOf } from '../../rules/tasks.ts';
 import { days, weekdayOf } from '../../rules/time.ts';
 import { addTask } from '../helpers.ts';
 
@@ -13,9 +14,6 @@ function add(
   const dueTick = ctx.state.tick + days(TASKS[kind].dueDays);
   addTask(ctx, { kind, baseSeconds, dueTick, buildingId: building.id, utility });
 }
-
-/** The number at the end of an id, which spreads the buildings over the days of a period. */
-const numberOf = (id: Id): number => Number(id.slice(id.lastIndexOf('-') + 1));
 
 /** What this day brings to every building. Call it from dayStart. */
 export function dailyTasks(ctx: Ctx, day: number): void {
@@ -31,6 +29,7 @@ export function dailyTasks(ctx: Ctx, day: number): void {
       }
     }
     if (cleaningDay) add(ctx, building, 'cleaning', cleaning.seconds[building.size]);
+    // The number of the building spreads them over the days of a period.
     const drawDay = day % majorRepair.periodDays === numberOf(building.id) % majorRepair.periodDays;
     if (drawDay && ctx.random() < majorRepair.chancePerPeriod) {
       add(ctx, building, 'majorRepair', majorRepair.seconds);
@@ -40,7 +39,7 @@ export function dailyTasks(ctx: Ctx, day: number): void {
 
 /** One tick of emails: each building has its own chance, so that a week brings its average. */
 export function emailArrivals(ctx: Ctx): void {
-  const ticksPerWeek = TIME.ticksPerDay * TIME.daysPerWeek;
+  const ticksPerWeek = days(TIME.daysPerWeek);
   for (const building of ctx.state.buildings) {
     if (ctx.random() < TASKS.email.perWeek[building.size] / ticksPerWeek) {
       add(ctx, building, 'email', TASKS.email.seconds);

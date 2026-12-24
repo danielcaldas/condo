@@ -17,6 +17,7 @@ import { coreModule } from '../engine/core/index.ts';
 import { createEngine } from '../engine/engine.ts';
 import { endsHurry, isTravelling, whyNotFast } from '../engine/forward.ts';
 import { troubleModule } from '../engine/trouble/index.ts';
+import { isClockRunning } from '../rules/time.ts';
 
 const createGameEngine = () => createEngine([coreModule, troubleModule, businessModule]);
 
@@ -32,8 +33,6 @@ export interface AppStore extends GameStore {
   /** What broke the engine, or null. The state can no longer be trusted, so nothing runs after it. */
   getCrash(): { error: unknown } | null;
 }
-
-const clockRuns = ({ phase, paused, meeting }: GameState): boolean => phase === 'running' && !paused && !meeting;
 
 export function createGameStore(first: GameState): AppStore {
   const engine = createGameEngine();
@@ -117,7 +116,7 @@ export function createGameStore(first: GameState): AppStore {
       waiting.push(command);
       // With the clock running the next step is less than 100 ms away, and an extra one would be game time
       // for free. Otherwise it runs at once, but after whoever is sending has finished.
-      if (!clockRuns(state)) queueMicrotask(flush);
+      if (!isClockRunning(state)) queueMicrotask(flush);
     },
     tick,
     flush,

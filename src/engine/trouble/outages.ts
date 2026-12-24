@@ -2,8 +2,9 @@
 import { TASKS } from '../../config/balance.ts';
 import type { Ctx } from '../../contracts/api.ts';
 import type { IssueType, Task } from '../../contracts/types.ts';
+import { isIssue } from '../../rules/tasks.ts';
 import { days } from '../../rules/time.ts';
-import { addIssue, isIssue, openIssue } from './issues.ts';
+import { addIssue, openIssue } from './issues.ts';
 
 const OUTAGES: Record<NonNullable<Task['utility']>, IssueType> = {
   power: 'powerFailure',

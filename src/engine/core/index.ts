@@ -8,12 +8,10 @@ import type { Command, CommandResult, Ctx, EngineModule, RejectReason } from '..
 import type { Id, Task, Worker } from '../../contracts/types.ts';
 import { isOnDuty } from '../../rules/work.ts';
 import { stopActor } from '../helpers.ts';
+import { OK, rejected } from '../result.ts';
 import { assignAndReturn } from './assign.ts';
 import { advanceActor, startJob } from './jobs.ts';
 import { dailyTasks, emailArrivals } from './routine.ts';
-
-const OK: CommandResult = { ok: true };
-const reject = (reason: RejectReason): CommandResult => ({ ok: false, reason });
 
 /** The task with this id if someone may take it now, or why not. `worker` is null for the player. */
 function takeable(ctx: Ctx, taskId: Id, worker: Worker | null): Task | RejectReason {
@@ -31,19 +29,19 @@ function command(ctx: Ctx, sent: Command): CommandResult | undefined {
   switch (sent.type) {
     case 'startTask': {
       const task = takeable(ctx, sent.taskId, null);
-      if (typeof task === 'string') return reject(task);
+      if (typeof task === 'string') return rejected(task);
       startJob(ctx, state.player, task);
       return OK;
     }
     case 'abandonTask':
-      if (!state.player.job) return reject('notFound');
+      if (!state.player.job) return rejected('notFound');
       stopActor(state, state.player);
       return OK;
     case 'assignWorker': {
       const worker = state.workers.find(({ id }) => id === sent.workerId);
-      if (!worker) return reject('notFound');
+      if (!worker) return rejected('notFound');
       const task = takeable(ctx, sent.taskId, worker);
-      if (typeof task === 'string') return reject(task);
+      if (typeof task === 'string') return rejected(task);
       startJob(ctx, worker, task);
       return OK;
     }

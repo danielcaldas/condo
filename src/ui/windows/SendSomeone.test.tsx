@@ -131,7 +131,7 @@ describe('sending', () => {
     const busy = worker(0);
     assign(busy, task('cleaning', 10, { place: 'far' }));
     const { rows } = await open();
-    const button = within(rows()[0]!).getByRole('button', { name: `Tirar ${nameOf(busy)} de Limpeza das escadas e enviar` });
+    const button = within(rows()[0]!).getByRole('button', { name: `Enviar ${nameOf(busy)}, que larga: Limpeza das escadas` });
     expect(button).toHaveTextContent('e larga a outra');
     expect(rows()[0]).toHaveTextContent('A caminho: Limpeza das escadas');
   });

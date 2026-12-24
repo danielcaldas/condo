@@ -11,7 +11,7 @@ function watchSize(listener: () => void): () => void {
   return () => window.removeEventListener('resize', listener);
 }
 
-export function useViewport(): Viewport {
+function useViewport(): Viewport {
   const width = useSyncExternalStore(watchSize, () => window.innerWidth);
   const height = useSyncExternalStore(watchSize, () => window.innerHeight);
   return { width, height };

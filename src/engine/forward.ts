@@ -3,10 +3,11 @@
  * game knows about it. Here is when it is allowed and what ends it, so that it never costs the player
  * something they would have handled at the normal speed.
  */
-import { ISSUES, TIME } from '../config/balance.ts';
+import { CASH } from '../config/balance.ts';
 import type { GameEvent } from '../contracts/api.ts';
 import type { GameState } from '../contracts/types.ts';
-import { dayOf, weekdayOf } from '../rules/time.ts';
+import { isSevere } from '../rules/tasks.ts';
+import { dayOf, isClockRunning, weekdayOf } from '../rules/time.ts';
 import { weekSums } from './business/payday.ts';
 
 /** How many times faster. */
@@ -16,12 +17,12 @@ export const FAST_TIMES = 5;
 export type SlowReason = 'stopped' | 'work' | 'wages';
 
 /** The last day the player can still do something about the wages. */
-const isPayday = (tick: number): boolean => weekdayOf(dayOf(tick)) === TIME.daysPerWeek - 1;
+const isPayday = (tick: number): boolean => weekdayOf(dayOf(tick)) === CASH.paydayWeekday;
 
 /** Why the game may not go faster now, or null when nothing waits for the player. */
 export function whyNotFast(state: GameState): SlowReason | null {
-  const { phase, paused, meeting, tasks, workers, tick, cashCents } = state;
-  if (phase !== 'running' || paused || meeting) return 'stopped';
+  const { tasks, workers, tick, cashCents } = state;
+  if (!isClockRunning(state)) return 'stopped';
   if (tasks.some(({ assignee, blockedBy }) => !assignee && !blockedBy)) return 'work';
   if (workers.length > 0 && isPayday(tick) && cashCents + weekSums(state).due < 0) return 'wages';
   return null;
@@ -56,7 +57,7 @@ function isNews(events: readonly GameEvent[], state: GameState): boolean {
     if (event.type !== 'taskCreated') return NEWS[event.type];
     // One that a worker took at once is their business, unless it is severe.
     const task = state.tasks.find(({ id }) => id === event.taskId);
-    return !!task?.issue && ISSUES[task.issue].severity === 'severe';
+    return !!task && isSevere(task);
   });
 }
 

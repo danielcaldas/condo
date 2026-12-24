@@ -6,14 +6,14 @@ import { businessModule } from '../src/engine/business/index.ts';
 import { coreModule } from '../src/engine/core/index.ts';
 import { createEngine } from '../src/engine/engine.ts';
 import { troubleModule } from '../src/engine/trouble/index.ts';
-import { isOverdue } from '../src/rules/time.ts';
+import { days, isOverdue } from '../src/rules/time.ts';
 import { netWorthCents } from './conditions.ts';
 import { createBot } from './bot.ts';
 import { HUMAN } from './human.ts';
 import type { GameResult, WeekRecord } from './results.ts';
 import type { Strategy } from './strategies.ts';
 
-const TICKS_PER_WEEK = TIME.ticksPerDay * TIME.daysPerWeek;
+const TICKS_PER_WEEK = days(TIME.daysPerWeek);
 
 /** Sees every tick, for tests and for looking at one game closely. */
 export type Watcher = (state: GameState, commands: readonly Command[], events: readonly GameEvent[]) => void;

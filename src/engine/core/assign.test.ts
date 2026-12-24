@@ -580,6 +580,6 @@ describe('the same seed', () => {
     expect(play(3)).toEqual(first);
     expect(play(3, true)).toEqual(first);
     expect(play(4)).not.toEqual(first);
-  }, 30_000);
+  });
 });
 

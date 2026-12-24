@@ -4,7 +4,9 @@
 - **Status:** approved by Daniel on 2026-12-23
 - **Sources:** the owner's design notes (private), the AdVenture Capitalist reference, and the design Q&A
 
-All numbers are starting values from arithmetic, not from simulation or playtesting. They live in one config file and package 7 tunes them.
+All numbers are starting values from arithmetic, not from simulation or playtesting. They live in one config file, `src/config/balance.ts`.
+
+**Since then, some numbers were tuned**, among them walking speed, how often emails, issues and requests come, severe anger and, as a result, the suggested fees in section 9. Where this document and [docs/balance.md](../../balance.md) differ, the balance record is right.
 
 ## 1. The game
 
@@ -183,7 +185,7 @@ travelSeconds = (2 + issueRate) × distanceToNearestShop / 4
 suggestedFee  = round to €5 ( €2 × (workSeconds + travelSeconds) × sizeFactor )
 ```
 
-`averageIssueTime` uses the building's own features and district weights. The table uses unmodified weights and a building 12 tiles from a shop.
+`averageIssueTime` uses the building's own features and district weights. The table uses unmodified weights and a building 12 tiles from a shop. After tuning, the fees are €85, €265 and €550: see [docs/balance.md](../../balance.md).
 
 | Size | Work | Travel | Factor | Suggested weekly fee |
 |---|---|---|---|---|

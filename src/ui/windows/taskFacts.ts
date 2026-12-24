@@ -1,9 +1,10 @@
 /** What the windows say about a task, and which task comes first. The rules stay in the engine. */
-import { ISSUES, MEETING, REPUTATION, SEVERITIES, TASKS, TIME } from '../../config/balance.ts';
+import { MEETING, REPUTATION, TASKS, TIME } from '../../config/balance.ts';
 import type { Actor, GameState, Id, Task } from '../../contracts/types.ts';
 import { formatMoney, nameAt, t } from '../../copy/index.ts';
 import { peopleNames } from '../../copy/names.ts';
 import { actorById } from '../../engine/helpers.ts';
+import { dailyAnger, isSevere, rootOf } from '../../rules/tasks.ts';
 import { days, isOverdue } from '../../rules/time.ts';
 import { workTicks } from '../../rules/work.ts';
 import type { Tone } from '../clay/index.ts';
@@ -12,30 +13,9 @@ import { dueText, taskName } from '../format.ts';
 /** Whole seconds, never promising less than it takes. */
 export const inSeconds = (ticks: number): number => Math.ceil(ticks / TIME.ticksPerSecond);
 
-export const isSevere = ({ kind, issue }: Pick<Task, 'kind' | 'issue'>): boolean =>
-  kind === 'issue' && issue !== null && ISSUES[issue].severity === 'severe';
-
-/** What each late day adds. The engine's own rule, in trouble/anger.ts, is not exported. */
-function dailyAnger({ kind, issue }: Task): number {
-  if (kind === 'issue') return SEVERITIES[ISSUES[issue!].severity].angerPerDayLate;
-  const rule = TASKS[kind];
-  return 'angerPerDayLate' in rule ? rule.angerPerDayLate : 0;
-}
-
-/** What to do first: the task itself, or the last of those it waits for. */
-export function firstOf(state: GameState, task: Task): Task {
-  let first = task;
-  while (first.blockedBy) {
-    const blocker = state.tasks.find(({ id }) => id === first.blockedBy);
-    if (!blocker) break;
-    first = blocker;
-  }
-  return first;
-}
-
 /** True when a worker has it, or has what it waits for: it needs nothing more from the player. */
 export function isHanded(state: GameState, task: Task): boolean {
-  const { assignee } = firstOf(state, task);
+  const { assignee } = rootOf(state, task);
   return assignee !== null && assignee !== state.player.id;
 }
 
@@ -104,7 +84,7 @@ function commissionOf({ buildings }: GameState, { kind, buildingId }: Task): str
 /** Everything a row shows, as plain values. `travel` is how long the player takes to get to a task. */
 export function taskRowProps(state: GameState, task: Task, travel: (task: Task) => number, building = '') {
   const { tick, player } = state;
-  const first = firstOf(state, task);
+  const first = rootOf(state, task);
   const actor = first.assignee === null ? undefined : actorById(state, first.assignee);
   const promise = state.promises.find(({ taskId }) => taskId === task.id);
   const severe = isSevere(task);

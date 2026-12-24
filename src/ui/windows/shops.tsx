@@ -12,8 +12,8 @@ import { placedLots } from './shops.town.ts';
 import type { WindowDef } from './types.ts';
 import './shops.css';
 
-function ChoiceRow({ choice, number, now, cost, short, possible, onBuy }: {
-  choice: Choice; number: number; now: number; cost: number; short: number; possible: boolean; onBuy(): void;
+function ChoiceRow({ choice, number, now, short, possible, onBuy }: {
+  choice: Choice; number: number; now: number; short: number; possible: boolean; onBuy(): void;
 }) {
   const { focusOn } = useGameAccess();
   const name = t('ui.shops.lot', { number, district: nameAt(districtNames, choice.district) });
@@ -84,7 +84,7 @@ function NextShop({ owned, cash, possible }: { owned: number; cash: number; poss
         <ul aria-label={t('ui.shops.choices')}>
           {open.choices.map((choice, i) => (
             <ChoiceRow
-              key={choice.lotId} choice={choice} number={i + 1} now={open.now} cost={cost} short={short}
+              key={choice.lotId} choice={choice} number={i + 1} now={open.now} short={short}
               possible={possible} onBuy={() => setAsking(choice)}
             />
           ))}

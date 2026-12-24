@@ -114,7 +114,7 @@ describe('request arrival', () => {
       const share = picked.filter((other) => other === size).length / picked.length;
       expect(Math.abs(share - 1 / sizes.length)).toBeLessThan(0.045);
     }
-  }, 30_000);
+  });
 
   it('unlocks sizes by buildings alone, whatever else the company has', () => {
     const made = company();
@@ -149,12 +149,12 @@ describe('request arrival', () => {
       const share = picked.filter((other) => other === id).length / picked.length;
       expect(Math.abs(share - 1 / free.length)).toBeLessThan(0.07);
     }
-  }, 30_000);
+  });
 
   it('names clients from the whole list of people, and nothing outside it', () => {
     const picked = sample(company(), 600).map((proposal) => proposal.clientNameIndex);
     expect([...new Set(picked)].sort((a, b) => a - b)).toEqual(peopleNames.map((_, index) => index));
-  }, 30_000);
+  });
 
   // Old quarter, 25 tiles from the shop, at 2 euros a second, rounded to 5 euros:
   //   S: 36.054 s of work + 0.54 x 25 = 49.554 s, x 1.0 = 99.11, so 100 euros.
@@ -496,7 +496,7 @@ describe('the moment of the answer', () => {
       wins += state.buildings.length - 1;
     }
     expect(Math.abs(wins / 2000 - 0.535)).toBeLessThan(0.04);
-  }, 30_000);
+  });
 
   it('settles two expiries and two answers that fall due in one tick', () => {
     const { state, send } = company();

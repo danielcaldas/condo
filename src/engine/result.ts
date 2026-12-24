@@ -1,5 +1,5 @@
-/** What the business command handlers answer with. */
-import type { CommandResult, RejectReason } from '../../contracts/api.ts';
+/** What the command handlers answer with. */
+import type { CommandResult, RejectReason } from '../contracts/api.ts';
 
 export const OK: CommandResult = { ok: true };
 

@@ -37,7 +37,7 @@ it('lists the bills and emails of every building, most urgent first, and starts 
   expect(within(inbox).getAllByRole('listitem')[0]).toHaveTextContent('Em atraso');
   await user.click(button(second.id));
   expect(store.sent).toEqual([{ type: 'startTask', taskId: second.id }]);
-}, 20_000);
+});
 
 it('shows bills or emails alone, with how many there are', async () => {
   const { state, first, second, third } = setUp();
@@ -154,7 +154,7 @@ describe('while the pointer is on the list', () => {
     expect(ids()).toEqual([urgent.id, third.id]);
     expect(ids(t('ui.tasks.handed', { count: 1 }))).toEqual([second.id]);
     expect(placed(list).join()).not.toContain('Resolvido');
-  }, 20_000);
+  });
 
   it('does not call the mail of a lost building solved', async () => {
     const { state, second } = setUp();

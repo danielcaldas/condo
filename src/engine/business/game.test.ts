@@ -82,5 +82,5 @@ describe('several weeks of core, trouble and business', () => {
     const again = play(7, 4);
     expect(again.state).toEqual(state);
     expect(again.events).toEqual(events);
-  }, 30_000);
+  });
 });

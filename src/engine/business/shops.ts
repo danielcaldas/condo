@@ -1,19 +1,10 @@
 /** Shops and company vehicles. */
 import { VEHICLES } from '../../config/balance.ts';
 import type { Command, CommandResult, Ctx } from '../../contracts/api.ts';
-import type { GameState, Id, Lot } from '../../contracts/types.ts';
+import type { GameState, Id } from '../../contracts/types.ts';
 import { nextShopCents } from '../../rules/money.ts';
-import { isLotFree, newId } from '../helpers.ts';
-import { OK, rejected } from './result.ts';
-
-/** The lot and its district, or undefined for a lot that is not in an open district. */
-function findLot(state: GameState, lotId: Id): { lot: Lot; district: number } | undefined {
-  for (const district of state.town.districts) {
-    const lot = district.lots.find(({ id }) => id === lotId);
-    if (lot) return { lot, district: district.index };
-  }
-  return undefined;
-}
+import { findLot, isLotFree, newId } from '../helpers.ts';
+import { OK, rejected } from '../result.ts';
 
 function addShop(state: GameState, lotId: Id): void {
   state.shops.push({ id: newId(state, 'shop'), lotId });
@@ -23,7 +14,7 @@ function addShop(state: GameState, lotId: Id): void {
 function chooseFirstShop(state: GameState, lotId: Id): CommandResult {
   const found = findLot(state, lotId);
   if (!found) return rejected('notFound');
-  if (found.lot.kind !== 'shop' || found.district !== 0) return rejected('invalidValue');
+  if (found.lot.kind !== 'shop' || found.district.index !== 0) return rejected('invalidValue');
   if (!isLotFree(state, lotId)) return rejected('lotTaken');
   addShop(state, lotId);
   state.player.pos = { ...found.lot.access };

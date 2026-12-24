@@ -39,7 +39,7 @@ it('shows the contract and anger, and finds the building on the map', async () =
   expect(within(shown).getByText('Elevador e alarme')).toBeVisible();
   await game.user.click(within(shown).getByRole('button', { name: t('ui.building.show') }));
   expect(game.focusOn.mock.calls).toEqual([[lotById(state, building.lotId).tile]]);
-}, 20_000);
+});
 
 it('lists first what cannot wait: the meeting, then severe, promised or behind an outage, then the rest by deadline', () => {
   const { state, task, show, building } = setUp();

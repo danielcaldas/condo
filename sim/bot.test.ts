@@ -94,7 +94,7 @@ describe('the strategies', () => {
       for (const departments of game.departments) expect(departments).toBe(department);
     }
     expect(hired).toBeGreaterThan(0);
-  }, 30_000);
+  });
 
   it('mixed hires for every department and improves its people', () => {
     const game = games.get('mixed')!;
@@ -158,7 +158,7 @@ describe('one game', () => {
     expect(playGame(engine, mixed, 7, 8)).toEqual(first);
     expect(playGame(realEngine(), mixed, 7, 8)).toEqual(first);
     expect({ ...other, seed: 7 }).not.toEqual(first);
-  }, 20_000);
+  });
 
   it('writes down every week and what happened', () => {
     const events: GameEvent[] = [];
@@ -176,7 +176,7 @@ describe('one game', () => {
     expect(result.weeks[9]!.workers).toBe(result.hires - result.dismissals - result.workersQuit);
     expect(result.firstHireWeek).toBeLessThanOrEqual(10);
     expect(result.cashCents).toBe(result.weeks[9]!.cashCents);
-  }, 20_000);
+  });
 });
 
 describe('the counts of a game', () => {
@@ -207,7 +207,7 @@ describe('the counts of a game', () => {
     expect(result.weeks.some(({ late }) => late > 0)).toBe(true);
     expect(result.brokenPromises).toBe(count(({ type }) => type === 'promiseBroken'));
     expect(result.firstHireWeek).toBe(firstHire);
-  }, 20_000);
+  });
 });
 
 describe('the counts of rich games', () => {

@@ -7,7 +7,7 @@ import { isWeekend } from '../../rules/time.ts';
 import { nearestShopAccess } from '../core/routes.ts';
 import { newId, stopActor, tileOf } from '../helpers.ts';
 import { DEPARTMENTS } from './departments.ts';
-import { OK, rejected } from './result.ts';
+import { OK, rejected } from '../result.ts';
 import { chargeToday } from './weekend.ts';
 
 const SPECIALTIES: readonly Specialty[] = ['electricity', 'water'];

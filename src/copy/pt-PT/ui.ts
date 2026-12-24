@@ -286,7 +286,6 @@ const workers = {
 const jobs = {
   'ui.jobs.title': 'Bolsa de emprego',
   'ui.jobs.empty': 'Ninguém à procura de emprego',
-  'ui.jobs.emptyDetail': 'Há caras novas todas as segundas-feiras.',
   'ui.jobs.hire': 'Contratar',
   'ui.jobs.now': '{amount} já',
   'ui.jobs.perWeek': 'por semana',

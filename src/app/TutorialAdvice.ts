@@ -2,11 +2,12 @@
  * What the guide says now. It is worked out from the game each time and remembers nothing, so it is
  * right as well after a reload, a task that was dropped, or a player who does things in another order.
  */
-import { ANGER, ISSUES, SEVERITIES, TASKS } from '../config/balance.ts';
+import { ANGER, TASKS } from '../config/balance.ts';
 import type { GameState, Id, Task } from '../contracts/types.ts';
 import { type CopyKey, type CopyParams, t } from '../copy/index.ts';
 import { inBuilding, theBuilding } from '../copy/names.ts';
 import { totalOf } from '../rules/money.ts';
+import { dailyAnger, isSevere, rootOf } from '../rules/tasks.ts';
 import { buildingName, midSentence, taskName, weekdayName } from '../ui/format.ts';
 import type { Mood } from '../ui/pictures/index.ts';
 import { type Learnt, type Lesson, LESSONS } from './TutorialMemory.ts';
@@ -54,20 +55,7 @@ const KIND_OF = { bill: 'bill', cleaning: 'cleaning', issue: 'issue', proposal: 
 type TaskLesson = keyof typeof KIND_OF;
 const isTaskLesson = (lesson: Lesson): lesson is TaskLesson => lesson !== 'shop';
 
-const isSevere = ({ kind, issue }: Task): boolean => kind === 'issue' && issue !== null && ISSUES[issue].severity === 'severe';
-
 const byDeadline = (a: Task, b: Task): number => a.dueTick - b.dueTick;
-
-/** What has to be done first for a task that waits for another. */
-function rootOf({ tasks }: GameState, task: Task): Task {
-  let root = task;
-  while (root.blockedBy) {
-    const blocker = tasks.find(({ id }) => id === root.blockedBy);
-    if (!blocker) break;
-    root = blocker;
-  }
-  return root;
-}
 
 const rowOf = ({ id }: Task): Spot => ({ css: `[data-task="${id}"] .primary` });
 
@@ -133,7 +121,7 @@ function fixIssue(state: GameState, task: Task): Advice {
     severe ? { row: 'tutorial.severe.row', way: 'tutorial.severe.way' } : { row: 'tutorial.issue.row', way: 'tutorial.issue.way' },
     severe ? 'cross' : 'grumpy',
   );
-  return { ...advice, params: { ...advice.params, anger: SEVERITIES[ISSUES[root.issue!].severity].angerPerDayLate } };
+  return { ...advice, params: { ...advice.params, anger: dailyAnger(root) } };
 }
 
 function teach(state: GameState, lesson: TaskLesson, task: Task): Advice {

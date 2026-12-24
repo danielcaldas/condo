@@ -13,7 +13,7 @@ import {
   addBuilding, addTask, distanceToNearestShop, districtTypeOfLot, featuresFor, isLotFree, newId,
   removeTasks,
 } from '../helpers.ts';
-import { OK, rejected } from './result.ts';
+import { OK, rejected } from '../result.ts';
 
 const LINE_KEYS = ['management', 'cleaning', 'maintenance', 'others'] as const;
 

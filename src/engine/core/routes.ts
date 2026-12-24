@@ -1,6 +1,6 @@
 // How people get from one road tile to another.
 import { TRAVEL, VEHICLES } from '../../config/balance.ts';
-import type { Actor, Building, GameState, Route, Shop, Tile } from '../../contracts/types.ts';
+import type { Actor, Building, GameState, Route, Shop, Task, Tile } from '../../contracts/types.ts';
 import { toTicks } from '../../rules/time.ts';
 import { roadDistance, roadPath } from '../../town/roads.ts';
 import { lotById } from '../helpers.ts';
@@ -54,6 +54,36 @@ export function routeTo(state: GameState, actor: Actor, target: Tile): Route {
     path: [...first, ...second],
     teleportAfter: first.length - 1,
     distance: first.length - 1 + second.length - 1,
+  };
+}
+
+/**
+ * Road tiles from a tile to a task, as `routeTo` would walk them, without working out the path. What
+ * it looks up about shops and buildings is kept, so make a new one whenever they may have changed.
+ */
+export function routeMeasure(state: GameState) {
+  const { town } = state;
+  const shops = shopAccesses(state);
+  const toShop = (tile: Tile) =>
+    shops.reduce((nearest, shop) => Math.min(nearest, roadDistance(town, tile, shop)), Infinity);
+  const buildings = new Map(state.buildings.map((building) => [building.id, building]));
+  const siteOf = (task: Task) => accessOf(state, buildings.get(task.buildingId!)!);
+  const fromSites = new Map<Tile, number>();
+  function fromShopTo(site: Tile): number {
+    let tiles = fromSites.get(site);
+    if (tiles === undefined) fromSites.set(site, tiles = toShop(site));
+    return tiles;
+  }
+
+  /** `teleports` is false for the player, who always takes the road. */
+  return (from: Tile, teleports = true) => {
+    if (!teleports) return (task: Task) => (task.place === 'shop' ? toShop(from) : roadDistance(town, from, siteOf(task)));
+    const toFirstShop = toShop(from);
+    return (task: Task) => {
+      if (task.place === 'shop') return toFirstShop;
+      const site = siteOf(task);
+      return Math.min(roadDistance(town, from, site), toFirstShop + fromShopTo(site));
+    };
   };
 }
 

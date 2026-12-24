@@ -158,7 +158,7 @@ describe('the team', () => {
     } finally {
       request.mockRestore();
     }
-  }, 20_000);
+  });
 });
 
 describe('one person', () => {

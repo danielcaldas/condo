@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayOf, days, isOverdue, isWeekend, toTicks, weekdayOf } from './time.ts';
+import { dayOf, days, isClockRunning, isOverdue, isWeekend, toTicks, weekdayOf } from './time.ts';
 
 describe('dayOf', () => {
   it('counts 0-based days of 300 ticks', () => {
@@ -54,5 +54,23 @@ describe('isOverdue', () => {
     expect(isOverdue(task, 599)).toBe(false);
     expect(isOverdue(task, 600)).toBe(true);
     expect(isOverdue(task, 601)).toBe(true);
+  });
+});
+
+describe('isClockRunning', () => {
+  const running = { phase: 'running', paused: false, meeting: null } as const;
+  const meeting = { buildingId: 'building-1', complaints: [], current: 0, score: 0 };
+
+  it('is true in a running game', () => {
+    expect(isClockRunning(running)).toBe(true);
+  });
+
+  it.each([
+    ['before the first shop', { phase: 'choosingShop' }],
+    ['after the end', { phase: 'gameOver' }],
+    ['while paused', { paused: true }],
+    ['in a meeting', { meeting }],
+  ] as const)('is false %s', (_, change) => {
+    expect(isClockRunning({ ...running, ...change })).toBe(false);
   });
 });

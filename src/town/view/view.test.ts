@@ -122,7 +122,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('the town view', { timeout: 20_000 }, () => {
+describe('the town view', () => {
   it('starts on the street of the first building', async () => {
     const view = await createTownView(host, options);
     const state = makeState();
@@ -179,12 +179,14 @@ describe('the town view', { timeout: 20_000 }, () => {
     const view = await createTownView(host, options);
     frames(view, state);
     expect(images().length).toBeLessThan(all);
-    for (let i = 0; i < 2_000 && images().length < all; i += 1) {
-      const [{ draws }, before] = [last(), images().length];
+    let built = images().length;
+    for (let i = 0; i < 2_000 && built < all; i += 1) {
+      const [{ draws }, before] = [last(), built];
       frames(view, state);
-      expect([images().length > before, last().draws]).toEqual([true, draws + 1]);
+      built = images().length;
+      expect([built > before, last().draws]).toEqual([true, draws + 1]);
     }
-    expect(images().length).toBe(all);
+    expect(built).toBe(all);
     frames(view, state, 5);
     const { draws } = last();
     frames(view, state, 50);

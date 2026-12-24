@@ -13,7 +13,7 @@ type Puff = readonly [x: number, y: number, z: number, radius: number];
 const crown = (puffs: readonly Puff[], hue: string, squash = 0.92): Clay[] =>
   puffs.map(([x, y, z, r], i) => clay(ball(r, [1, squash, 1], 0.07, i * 1.7 + r * 9), hue, [x, y, z], LEAF));
 
-export const trees: Record<string, Clay[]> = {
+const trees: Record<string, Clay[]> = {
   'tree-round': [trunk(0.2), ...crown([[0, 0.36, 0, 0.19], [0.02, 0.5, -0.01, 0.145]], '#7f9a55')],
   'tree-cloud': [trunk(0.24, 0.04), ...crown([[-0.11, 0.37, 0.05, 0.15], [0.12, 0.38, 0.02, 0.15], [0.0, 0.36, 0.12, 0.14], [0, 0.51, 0, 0.16]], '#5f7d5c')],
   'tree-tall': [trunk(0.16), ...crown([[0, 0.28, 0, 0.15], [0, 0.45, 0, 0.13], [0, 0.6, 0, 0.095]], '#95a95a', 0.85)],
@@ -29,7 +29,7 @@ export const trees: Record<string, Clay[]> = {
   'tree-lilac': [trunk(0.24, 0.032), ...crown([[-0.1, 0.36, 0.03, 0.13], [0.1, 0.38, 0.04, 0.135], [0, 0.49, -0.01, 0.14]], '#b29cc6')],
 };
 
-export const bushes: Record<string, Clay[]> = {
+const bushes: Record<string, Clay[]> = {
   'bush-round': crown([[-0.05, 0.06, 0, 0.075], [0.055, 0.055, 0.02, 0.065], [0, 0.09, -0.02, 0.07]], '#6f9c4d'),
   'bush-flower': [
     ...crown([[-0.04, 0.055, 0, 0.07], [0.05, 0.05, 0.01, 0.06]], '#5f8c4f'),

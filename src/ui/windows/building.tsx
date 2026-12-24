@@ -1,8 +1,9 @@
 import { type Ref, useLayoutEffect, useRef } from 'react';
 import { ANGER } from '../../config/balance.ts';
-import type { AngerEntry, Building, GameState, Id, IssueType, Task } from '../../contracts/types.ts';
+import type { Building, GameState, IssueType, Task } from '../../contracts/types.ts';
 import { type CopyKey, formatMoney, t } from '../../copy/index.ts';
 import { lotById } from '../../engine/helpers.ts';
+import { worstCauses } from '../../rules/tasks.ts';
 import { frontOf } from '../../town/view/scene.ts';
 import { Badge, Button, EmptyState, ProgressBar } from '../clay/index.ts';
 import { angerTone, buildingName, taskName } from '../format.ts';
@@ -16,7 +17,6 @@ import './building.css';
 const OUTAGES: Partial<Record<IssueType, CopyKey>> = {
   powerFailure: 'ui.building.noPower', waterFailure: 'ui.building.noWater',
 };
-const CAUSES = 3;
 
 function Title() {
   const { selectedBuildingId } = useGameAccess();
@@ -24,16 +24,6 @@ function Title() {
     const building = state.buildings.find(({ id }) => id === selectedBuildingId);
     return building ? buildingName(building) : t('ui.building.title');
   });
-}
-
-/** The tasks behind most of the anger, worst first and the older of two equals: as in a meeting. */
-function worstCauses(log: readonly AngerEntry[]): AngerEntry[] {
-  const totals = new Map<Id, AngerEntry>();
-  for (const entry of log) {
-    totals.set(entry.taskId, { ...entry, amount: entry.amount + (totals.get(entry.taskId)?.amount ?? 0) });
-  }
-  return [...totals.values()].sort((a, b) => b.amount - a.amount || a.taskId.localeCompare(b.taskId, 'en', { numeric: true }))
-    .slice(0, CAUSES);
 }
 
 function Causes({ building, tasks }: { building: Building; tasks: readonly Task[] }) {

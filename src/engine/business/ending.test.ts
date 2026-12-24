@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { EngineModule, GameEvent } from '../../contracts/api.ts';
-import type { GameState } from '../../contracts/types.ts';
 import { createEngine } from '../engine.ts';
 import { loseBuilding } from '../helpers.ts';
 import { businessModule } from './index.ts';

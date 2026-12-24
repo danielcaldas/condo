@@ -1,24 +1,26 @@
 // Sample games for the windows, the map and the speed tests, built with the real town generator,
-// helpers and formulas. There is no engine module yet, so tasks, workers and proposals are set
-// directly. Everything random comes from the state's own generator: same call, same result.
+// helpers and formulas. No engine runs: tasks, workers and proposals are set directly, to have every
+// kind of situation at once. Everything random comes from the state's own generator: same call, same result.
 import {
-  ANGER, HIRING, ISSUES, MEETING, SEVERITIES, SHOPS, TASKS, TRAITS, TRAVEL, VEHICLES,
+  ANGER, HIRING, MEETING, SEVERITIES, SHOPS, TASKS, TRAITS, VEHICLES,
 } from '../config/balance.ts';
 import type {
-  Actor, Building, Candidate, Department, GameState, Id, IssueType, Job, Lot, Proposal, Route, Size, Task,
+  Actor, Building, Candidate, Department, GameState, Id, IssueType, Job, Lot, Proposal, Size, Task,
   TaskKind, Tile, Trait, Worker,
 } from '../contracts/types.ts';
 import {
   addBuilding, addTask, createBaseState, distanceToNearestShop, districtTypeOfLot, featuresFor, isLotFree,
   lotById, newId, removeTasks, stopActor,
 } from '../engine/helpers.ts';
+import { nearestShopAccess, routeTo, travelTicks } from '../engine/core/routes.ts';
 import { issueWeights, suggestedLines, totalOf, weeklyWageCents } from '../rules/money.ts';
 import { nextRandom, pickWeighted, randomInt } from '../rules/random.ts';
+import { dailyAnger, worstCauses } from '../rules/tasks.ts';
 import { dayOf, days, weekdayOf } from '../rules/time.ts';
 import { accuracyOf, workTicks } from '../rules/work.ts';
 import { generateDistrict } from '../town/generator.ts';
-import { roadDistance, roadPath } from '../town/roads.ts';
-import { makeWorker, taskTiming, travelTicks } from './make.ts';
+import { roadDistance } from '../town/roads.ts';
+import { makeWorker, taskTiming } from './make.ts';
 
 export type SampleName = 'early' | 'busy' | 'huge';
 
@@ -82,12 +84,6 @@ function fresh(state: GameState, building: Building, kind: TaskKind, options: Ta
   return task(state, building, kind, state.tick - between(state, 0, Math.min(span - 1, state.tick)), options);
 }
 
-function angerPerDay(kind: TaskKind, issue: IssueType | null): number {
-  if (issue) return SEVERITIES[ISSUES[issue].severity].angerPerDayLate;
-  const rule = TASKS[kind];
-  return 'angerPerDayLate' in rule ? rule.angerPerDayLate : 0;
-}
-
 /** Today's Monday. Bills and cleanings appear only at the rollovers counted from it. */
 function thisMonday(state: GameState): number {
   return dayOf(state.tick) - weekdayOf(dayOf(state.tick));
@@ -95,7 +91,7 @@ function thisMonday(state: GameState): number {
 
 /** The anger log entry each rollover since the deadline left, and the anger to match. */
 function logLateness(state: GameState, building: Building, late: Task): void {
-  const amount = angerPerDay(late.kind, late.issue);
+  const amount = dailyAnger(late);
   for (let day = Math.ceil(late.dueTick / days(1)); day <= dayOf(state.tick); day += 1) {
     building.angerLog.push({ day, taskId: late.id, kind: late.kind, issue: late.issue, amount });
     building.anger = Math.min(100, building.anger + amount);
@@ -189,7 +185,7 @@ function wonMeeting(state: GameState, building: Building, heldTick: number): voi
   const finished = [['stuckElevator', today - 8], ['waterFailure', today - 4]] as const;
   for (const [issue, firstDay] of finished) {
     const taskId = newId(state, 'task');
-    const amount = angerPerDay('issue', issue);
+    const amount = dailyAnger({ kind: 'issue', issue });
     for (let day = firstDay; day < dayOf(heldTick); day += 1) {
       building.angerLog.push({ day, taskId, kind: 'issue', issue, amount });
     }
@@ -234,41 +230,17 @@ function hire(state: GameState, spec: Partial<Worker>): Worker {
 
 // Travel and work
 
-function nearestShop(state: GameState, from: Tile): Tile {
-  const shops = state.shops.map((shop) => lotById(state, shop.lotId).access);
-  return shops.reduce((best, shop) =>
-    roadDistance(state.town, from, shop) < roadDistance(state.town, from, best) ? shop : best);
-}
-
-/** The road, or for workers the way through the shops when that is shorter. */
-function routeBetween(state: GameState, from: Tile, to: Tile, canTeleport: boolean): Route {
-  const direct = roadDistance(state.town, from, to);
-  if (canTeleport) {
-    const enter = nearestShop(state, from);
-    const leave = nearestShop(state, to);
-    const viaShops = roadDistance(state.town, from, enter) + roadDistance(state.town, to, leave);
-    if (enter !== leave && viaShops < direct) {
-      const first = roadPath(state.town, from, enter)!;
-      return { path: [...first, ...roadPath(state.town, leave, to)!], teleportAfter: first.length - 1, distance: viaShops };
-    }
-  }
-  return { path: roadPath(state.town, from, to)!, teleportAfter: null, distance: direct };
-}
-
 /** Sends someone walking, `done` of the way there (0 to 1). */
 function walk(state: GameState, actor: Actor, to: Tile, done: number): boolean {
-  const route = routeBetween(state, actor.pos, to, actor.id !== state.player.id);
+  const route = routeTo(state, actor, to);
   if (route.distance === 0) return false;
-  const speed = TRAVEL.tilesPerSecond * VEHICLES.levels
-    .slice(0, state.vehicleLevel)
-    .reduce((factor, level) => factor + level.speedBonus, 1);
-  const totalTicks = travelTicks(route.distance, speed);
+  const totalTicks = travelTicks(state, route.distance);
   actor.movement = { route, elapsedTicks: Math.floor(totalTicks * done), totalTicks };
   return true;
 }
 
 function placeOf(state: GameState, actor: Actor, job: Task): Tile {
-  if (job.place === 'shop') return nearestShop(state, actor.pos);
+  if (job.place === 'shop') return nearestShopAccess(state, actor.pos)!;
   return lotById(state, state.buildings.find((building) => building.id === job.buildingId)!.lotId).access;
 }
 
@@ -439,7 +411,7 @@ function busy(): GameState {
 
   // The electrician is far from the first shop and needed near the second: through both shops.
   const start = oldQuarter.slice(4).find((lot) => {
-    const route = routeBetween(state, lot.access, lotById(state, riverside.lotId).access, true);
+    const route = routeTo(state, { ...electrician, pos: lot.access }, lotById(state, riverside.lotId).access);
     return route.teleportAfter !== null && route.teleportAfter >= 2 && route.distance - route.teleportAfter >= 2;
   })!;
   electrician.pos = { ...start.access };
@@ -452,7 +424,7 @@ function busy(): GameState {
 
   workOn(state, clerk, email, 0.5);
   walker.pos = { ...lotById(state, calm.lotId).access };
-  walk(state, walker, nearestShop(state, walker.pos), 0.3);
+  walk(state, walker, nearestShopAccess(state, walker.pos)!, 0.3);
   travelTo(state, state.player, toClean, 0.6);
   standDown(state);
 
@@ -496,7 +468,7 @@ function annoy(state: GameState, building: Building, room: number): boolean {
   }
   for (const [kind, issue] of [['email', null], ['issue', freeIssue(state, building)]] as const) {
     if (kind === 'issue' && !issue) continue;
-    const most = Math.min(6, Math.floor(room / angerPerDay(kind, issue)));
+    const most = Math.min(6, Math.floor(room / dailyAnger({ kind, issue })));
     if (most >= 1) offer(0, 3, () => overdue(state, building, kind, between(state, 1, most), issue ? { issue } : {}));
   }
   if (!options.length) return false;
@@ -580,12 +552,12 @@ function manyWorkers(state: GameState): void {
       accuracyLevel: between(state, 1, 5),
       specialty: stars.maintenance >= 2 && i % 3 === 0 ? (i % 2 ? 'water' : 'electricity') : null,
       absentToday: doing === 'absent',
-      pos: { ...nearestShop(state, anywhere()) },
+      pos: { ...nearestShopAccess(state, anywhere())! },
     });
     if (doing === 'absent' || doing === 'idle') continue;
     if (doing === 'returning') {
       worker.pos = anywhere();
-      walk(state, worker, nearestShop(state, worker.pos), nextRandom(state) * 0.9);
+      walk(state, worker, nearestShopAccess(state, worker.pos)!, nextRandom(state) * 0.9);
       continue;
     }
     const place = doing.endsWith('Shop') ? 'shop' : 'site';
@@ -660,12 +632,9 @@ export function makeMeeting(): GameState {
   const called = state.tasks.find((t) => t.kind === 'meeting')!;
   const building = state.buildings.find((b) => b.id === called.buildingId)!;
 
-  // The complaints are the overdue tasks that added most anger.
-  const totals = new Map<Id, number>();
-  for (const { taskId, amount } of building.angerLog) totals.set(taskId, (totals.get(taskId) ?? 0) + amount);
-  const worst = [...totals].sort(([, a], [, b]) => b - a).slice(0, 3).map(([taskId]) => taskId);
+  const worst = worstCauses(building.angerLog);
   // Paying the bill also ended the cut it caused. The third problem is still open.
-  const done = worst.slice(0, 2);
+  const done = worst.slice(0, 2).map(({ taskId }) => taskId);
   removeTasks(state, [called.id, ...done]);
 
   stopActor(state, state.player);
@@ -674,10 +643,9 @@ export function makeMeeting(): GameState {
   const owners = ['amelia', 'fonseca', 'vasconcelos'] as const;
   state.meeting = {
     buildingId: building.id,
-    complaints: worst.map((taskId, i) => {
-      const { kind, issue } = building.angerLog.find((entry) => entry.taskId === taskId)!;
-      return { taskId, kind, issue, owner: owners[i]!, resolved: done.includes(taskId) };
-    }),
+    complaints: worst.map(({ taskId, kind, issue }, i) => (
+      { taskId, kind, issue, owner: owners[i]!, resolved: done.includes(taskId) }
+    )),
     current: 0,
     score: 0,
   };

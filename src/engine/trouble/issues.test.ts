@@ -45,7 +45,7 @@ describe('issue arrivals', () => {
     const expected = perWeek * 100 * weeks;
     expect(arrived.length).toBeGreaterThan(expected * 0.93);
     expect(arrived.length).toBeLessThan(expected * 1.07);
-  }, 30_000);
+  });
 
   it('come to each building on its own', () => {
     const play = game();
@@ -58,7 +58,7 @@ describe('issue arrivals', () => {
       expect(mine).toBeLessThan(95);
     }
     expect(arrived.every((task) => task.kind === 'issue')).toBe(true);
-  }, 30_000);
+  });
 
   it.each([
     ['oldQuarter', 'L', { ...BASIC, leakingPipe: 20, stuckElevator: 8, elevatorCrash: 1, alarmFault: 8, pumpFailure: 3 }],
@@ -94,7 +94,7 @@ describe('issue arrivals', () => {
     const large = { ...BASIC, stuckElevator: 8, elevatorCrash: 1, alarmFault: 8, pumpFailure: 3 };
     expectShares(inBuildings(old), { ...large, leakingPipe: 20 });
     expectShares(inBuildings(high), { ...large, stuckElevator: 16, elevatorCrash: 2, alarmFault: 16 });
-  }, 30_000);
+  });
 
   it('leave out an open type, keeping the rate and the other weights', () => {
     const play = game();
@@ -107,7 +107,7 @@ describe('issue arrivals', () => {
     // 100 buildings, 6 a week for 33 and a third weeks: the open type's share is not lost.
     expect(arrived.length).toBeGreaterThan(19_400);
     expect(arrived.length).toBeLessThan(20_600);
-  }, 30_000);
+  });
 
   it('have the work time and deadline of their type', () => {
     const play = game();
@@ -124,7 +124,7 @@ describe('issue arrivals', () => {
     for (const task of arrived) {
       expect([task.baseSeconds, task.dueTick - task.createdTick], task.issue!).toEqual(expected[task.issue!]);
     }
-  }, 30_000);
+  });
 
   it('never open the same type twice in a building', () => {
     const play = game();
@@ -138,5 +138,5 @@ describe('issue arrivals', () => {
     for (const { id } of [first!, second!]) {
       expect(issuesOf(play.state, id).sort()).toEqual(Object.keys(BASIC).sort());
     }
-  }, 30_000);
+  });
 });

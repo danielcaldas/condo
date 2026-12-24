@@ -7,7 +7,7 @@ import {
 } from '../config/balance.ts';
 import type { Ctx } from '../contracts/api.ts';
 import type {
-  Actor, Building, DistrictType, Feature, GameState, Id, Lot, Size, Task, Tile, Worker,
+  Actor, Building, District, DistrictType, Feature, GameState, Id, Lot, Size, Task, Tile, Worker,
 } from '../contracts/types.ts';
 import { suggestedLines, totalOf } from '../rules/money.ts';
 import { nextRandom, randomInt } from '../rules/random.ts';
@@ -37,23 +37,29 @@ export function actorById(state: GameState, id: Id): Actor | Worker | undefined 
   return state.workers.find((worker) => worker.id === id);
 }
 
-function findLot(state: GameState, lotId: Id): { lot: Lot; district: DistrictType } {
-  for (const district of state.town.districts) {
-    for (const lot of district.lots) {
-      if (lot.id === lotId) return { lot, district: district.type };
-    }
+/** The lot and its district, or undefined for a lot that is not in an open district. */
+export function findLot({ town }: GameState, lotId: Id): { lot: Lot; district: District } | undefined {
+  for (const district of town.districts) {
+    const lot = district.lots.find(({ id }) => id === lotId);
+    if (lot) return { lot, district };
   }
-  throw new Error(`No lot "${lotId}" in the town`);
+  return undefined;
+}
+
+function openLot(state: GameState, lotId: Id) {
+  const found = findLot(state, lotId);
+  if (!found) throw new Error(`No lot "${lotId}" in the town`);
+  return found;
 }
 
 /** Throws for a lot that is not in an open district. */
 export function lotById(state: GameState, lotId: Id): Lot {
-  return findLot(state, lotId).lot;
+  return openLot(state, lotId).lot;
 }
 
 /** Throws for a lot that is not in an open district. */
 export function districtTypeOfLot(state: GameState, lotId: Id): DistrictType {
-  return findLot(state, lotId).district;
+  return openLot(state, lotId).district.type;
 }
 
 /** The features of a building of this size in this district, as a new array. */

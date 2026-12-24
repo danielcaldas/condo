@@ -4,7 +4,7 @@ import * as b from './balance.ts';
 describe('balance: time, travel, shops and town (spec 4 and 5)', () => {
   it('keeps the clock', () => {
     expect(b.TIME).toEqual({
-      secondsPerDay: 30, ticksPerSecond: 10, ticksPerDay: 300, daysPerWeek: 7, daysPerMonth: 28, firstWeekday: 0,
+      secondsPerDay: 30, ticksPerSecond: 10, ticksPerDay: 300, daysPerWeek: 7, firstWeekday: 0,
     });
     expect(b.TIME.ticksPerDay).toBe(b.TIME.secondsPerDay * b.TIME.ticksPerSecond);
   });
@@ -144,7 +144,7 @@ describe('balance: workers (spec 10)', () => {
   it('keeps hiring', () => {
     expect(b.HIRING).toEqual({
       candidates: 6, refreshWeekday: 0, starsPerDepartment: { min: 0, max: 3 }, totalStars: { min: 1, max: 5 },
-      maxTraits: 1, baseWageCents: 6_000, wagePerStarCents: 3_000, hiringCostWeeks: 1, dismissalCostCents: 0,
+      baseWageCents: 6_000, wagePerStarCents: 3_000, hiringCostWeeks: 1,
       absenceChance: 0.05, traitChance: 0.3,
     });
   });

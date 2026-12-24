@@ -12,6 +12,7 @@ import type { Command } from '../contracts/api.ts';
 import type { GameState, Id, Tile } from '../contracts/types.ts';
 import type { GameStore } from '../contracts/view.ts';
 import { t } from '../copy/index.ts';
+import { isClockRunning } from '../rules/time.ts';
 import { Button, type ButtonProps } from './clay/index.ts';
 import type { WindowId } from './windows/types.ts';
 
@@ -58,10 +59,8 @@ export function useGameValue<T extends Plain>(select: (state: GameState) => T): 
   return useSyncExternalStore(subscribe, () => select(store.getState()));
 }
 
-/** False while paused, in a meeting, before the first shop and after the end. */
-export function canAct(state: GameState): boolean {
-  return state.phase === 'running' && !state.paused && !state.meeting;
-}
+/** False while paused, in a meeting, before the first shop and after the end: commands wait for the clock. */
+export const canAct = isClockRunning;
 
 /** A button that sends one command, and explains itself while the clock is stopped. */
 export function CommandButton({ command, disabled, ...rest }: Omit<ButtonProps, 'onClick'> & { command: Command }) {

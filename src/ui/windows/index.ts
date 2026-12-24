@@ -1,4 +1,4 @@
-/** Every window, in the order of the computer's programs. Each worker edits only their own window files. */
+/** Every window, in the order of the computer's programs. */
 import { building } from './building.tsx';
 import { buildings } from './buildings.tsx';
 import { finances } from './finances.tsx';

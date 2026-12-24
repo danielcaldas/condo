@@ -14,11 +14,12 @@
  *
  * It must not read what the windows do not show: the random state, seeds and coming relapses.
  */
-import { ISSUES, MEETING, SEVERITIES, TASKS, TIME } from '../src/config/balance.ts';
+import { MEETING, TIME } from '../src/config/balance.ts';
 import type { Command } from '../src/contracts/api.ts';
 import type { Building, Complaint, Department, GameState, Id, MeetingResponse, Task } from '../src/contracts/types.ts';
 import { accessOf, nearestShopAccess, travelTicks } from '../src/engine/core/routes.ts';
 import { randomFrom } from '../src/rules/random.ts';
+import { dailyAnger } from '../src/rules/tasks.ts';
 import { dayOf, toTicks, weekdayOf } from '../src/rules/time.ts';
 import { isOnDuty, workTicks } from '../src/rules/work.ts';
 import { roadDistance } from '../src/town/roads.ts';
@@ -42,13 +43,11 @@ export function isCoping(state: GameState): boolean {
 
 /** What a day's delay costs, in anger points a day. */
 function weightOf(task: Task): number {
-  if (task.kind === 'issue') return SEVERITIES[ISSUES[task.issue!].severity].angerPerDayLate;
   // Neither makes anybody angry, but both bring money.
   if (task.kind === 'proposal') return 5;
-  if (task.kind === 'majorRepair') return TASKS.majorRepair.angerPerDayLate + 3;
+  if (task.kind === 'majorRepair') return dailyAnger(task) + 3;
   if (task.kind === 'inspection') return MEETING.brokenPromiseAnger;
-  if (task.kind === 'meeting') return 0;
-  return TASKS[task.kind].angerPerDayLate;
+  return dailyAnger(task);
 }
 
 /** The best answer for this owner and problem. */

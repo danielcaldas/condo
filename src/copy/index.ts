@@ -1,16 +1,13 @@
 /** All player-facing text. Each area adds its keys to its own file in pt-PT/. */
 import { app } from './pt-PT/app.ts';
-import { business } from './pt-PT/business.ts';
 import { common } from './pt-PT/common.ts';
-import { core } from './pt-PT/core.ts';
 import { town } from './pt-PT/town.ts';
-import { trouble } from './pt-PT/trouble.ts';
 import { tutorial } from './pt-PT/tutorial.ts';
 import { ui } from './pt-PT/ui.ts';
 
-export const catalogues = { common, core, trouble, business, town, ui, tutorial, app };
+export const catalogues = { common, town, ui, tutorial, app };
 
-const texts = { ...common, ...core, ...trouble, ...business, ...town, ...ui, ...tutorial, ...app };
+const texts = { ...common, ...town, ...ui, ...tutorial, ...app };
 
 export type CopyKey = keyof typeof texts;
 export type CopyParams = Record<string, string | number>;

@@ -1,7 +1,7 @@
 /** Issues: creating them, and their random arrival. */
 import { ISSUES, SEVERITIES, TASKS, TIME } from '../../config/balance.ts';
 import type { Ctx } from '../../contracts/api.ts';
-import type { Building, GameState, Id, IssueType } from '../../contracts/types.ts';
+import type { Building, GameState, Id, IssueType, Task } from '../../contracts/types.ts';
 import { issueWeights } from '../../rules/money.ts';
 import { pickWeighted } from '../../rules/random.ts';
 import { days } from '../../rules/time.ts';
@@ -11,16 +11,28 @@ export function isIssueOpen(state: GameState, buildingId: Id, issue: IssueType):
   return state.tasks.some((task) => task.buildingId === buildingId && task.issue === issue);
 }
 
-/** Adds the issue's task. The caller checks that this type is not open in the building already. */
-export function openIssue(ctx: Ctx, building: Building, issue: IssueType): void {
+function addIssue(ctx: Ctx, building: Building, issue: IssueType, blockedBy: Id | null): Task {
   const { severity, seconds } = ISSUES[issue];
-  addTask(ctx, {
+  return addTask(ctx, {
     kind: 'issue',
     buildingId: building.id,
     issue,
     baseSeconds: seconds,
     dueTick: ctx.state.tick + days(SEVERITIES[severity].dueDays),
+    blockedBy,
   });
+}
+
+/**
+ * Adds the issue's task. The caller checks that this type is not open in the building already.
+ * With a pump, a power failure also cuts the water, unless that is off already. The water comes back
+ * with whatever brings the power back: `blockedBy` if given, or else fixing the power.
+ */
+export function openIssue(ctx: Ctx, building: Building, issue: IssueType, blockedBy: Id | null = null): void {
+  const task = addIssue(ctx, building, issue, blockedBy);
+  if (issue !== 'powerFailure' || !building.features.includes('pump')) return;
+  if (isIssueOpen(ctx.state, building.id, 'waterFailure')) return;
+  addIssue(ctx, building, 'waterFailure', blockedBy ?? task.id);
 }
 
 /** An independent chance per building and tick; what arrives is only worked out when it does. */

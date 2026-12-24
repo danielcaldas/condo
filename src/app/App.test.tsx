@@ -1,12 +1,337 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { t } from '../copy';
-import { App } from './App';
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GameState } from '../contracts/types.ts';
+import type { CreateTownView, TownView, TownViewOptions } from '../contracts/view.ts';
+import { t } from '../copy/index.ts';
+import { coreModule } from '../engine/core/index.ts';
+import { lotById } from '../engine/helpers.ts';
+import { makeSample } from '../testing/samples.ts';
+import { roadDistance } from '../town/roads.ts';
+import { App } from './App.tsx';
+import { BACKUP_KEY, createSaves, SAVE_KEY } from './saves.ts';
+import { newCompany } from './store.ts';
+import { fakeFrames, fakeStorage, setHidden } from './testing.ts';
 
-describe('App', () => {
-  it('shows only the title from the copy', () => {
-    const { container } = render(<App />);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('common.title'));
-    expect(container.textContent).toBe(t('common.title'));
+vi.mock('../town/roads.ts', { spy: true });
+
+const SEEDS = [101, 202, 303];
+
+function setUp({ sample, storage = fakeStorage(), strict = false, blocked = false }: {
+  sample?: GameState; storage?: ReturnType<typeof fakeStorage>; strict?: boolean; blocked?: boolean;
+} = {}) {
+  const frames = fakeFrames();
+  const user = userEvent.setup();
+  const views: { view: { [K in keyof TownView]: ReturnType<typeof vi.fn<TownView[K]>> }; options: TownViewOptions }[] = [];
+  const asked: { give(): void; refuse(): void }[] = [];
+  const createTownView: CreateTownView = (_, options) => new Promise((resolve, reject) => {
+    asked.push({
+      give() {
+        const view = { render: vi.fn<TownView['render']>(), highlightLots: vi.fn<TownView['highlightLots']>(), focusOn: vi.fn<TownView['focusOn']>(), destroy: vi.fn<TownView['destroy']>() };
+        views.push({ view, options });
+        resolve(view);
+      },
+      refuse: () => reject(new Error('no WebGL')),
+    });
+  });
+  const seeds = [...SEEDS];
+  const app = <App saves={createSaves(blocked ? null : storage)} sample={sample} newSeed={() => seeds.shift()!} createTownView={createTownView} />;
+  const { unmount } = render(strict ? <StrictMode>{app}</StrictMode> : app);
+  const seconds = (count: number) => act(() => {
+    for (let i = 0; i < count * 10; i += 1) frames.frame(100);
+  });
+  return {
+    user, storage, asked, views, unmount, frames, seconds,
+    map: () => views.at(-1)!,
+    /** The state the map was last asked to draw. */
+    state: () => views.at(-1)!.view.render.mock.lastCall![0],
+    saved: () => JSON.parse(storage.all.get(SAVE_KEY)!) as GameState,
+    /** Lets the map appear, and draws the first frames. */
+    async mapComes() {
+      await act(async () => asked.at(-1)!.give());
+      act(() => { frames.frame(16); });
+    },
+    async mapFails() {
+      await act(async () => asked.at(-1)!.refuse());
+      act(() => { frames.frame(16); });
+    },
+  };
+}
+type Game = ReturnType<typeof setUp>;
+
+const withSave = (state: unknown) => {
+  const storage = fakeStorage();
+  storage.all.set(SAVE_KEY, typeof state === 'string' ? state : JSON.stringify(state));
+  return storage;
+};
+const chooseFirst = (user: Game['user']) => user.click(screen.getAllByRole('button', { name: new RegExp(t('ui.firstShop.lot', { number: 1 })) })[0]!);
+const dayBar = () => screen.getByRole('progressbar', { name: t('ui.dayProgress') });
+const shopChoice = () => screen.queryByRole('region', { name: t('ui.firstShop.title') });
+
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  setHidden(false);
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('a first visit', () => {
+  it('starts a company with a seed of the app and saves it at once', async () => {
+    const { saved, mapComes, state } = setUp();
+    expect(saved()).toEqual(newCompany(101));
+    expect(shopChoice()).toBeVisible();
+    await mapComes();
+    expect(state()).toEqual(newCompany(101));
+  });
+
+  it('marks the lots on the map when it comes, and takes a click there as the choice', async () => {
+    const game = setUp();
+    await game.mapComes();
+    const lots = newCompany(101).town.districts[0]!.lots.filter(({ kind }) => kind === 'shop').map(({ id }) => id);
+    expect(game.map().view.highlightLots.mock.calls).toEqual([[lots]]);
+    await act(async () => game.map().options.onSelectLot(lots[1]!));
+    game.seconds(0.1);
+    expect(game.state().shops.map(({ lotId }) => lotId)).toEqual([lots[1]]);
+    expect(game.saved().shops).toEqual(game.state().shops);
+    expect(game.map().view.highlightLots).toHaveBeenLastCalledWith([]);
+  });
+
+  it('buys nothing when a lot is clicked later', async () => {
+    const game = setUp({ sample: makeSample('huge') });
+    await game.mapComes();
+    const { shops, cashCents } = structuredClone(game.state());
+    const free = game.state().town.districts.flatMap(({ lots }) => lots).find(({ id, kind }) => kind === 'shop' && !shops.some(({ lotId }) => lotId === id))!;
+    await act(async () => game.map().options.onSelectLot(free.id));
+    game.seconds(0.1);
+    expect(game.state()).toMatchObject({ shops, cashCents });
+  });
+});
+
+describe('a saved game', () => {
+  it('goes on where it was', async () => {
+    const early = makeSample('early');
+    const game = setUp({ storage: withSave(early) });
+    await game.mapComes();
+    expect(game.state()).toEqual(early);
+    game.seconds(3);
+    expect(game.state().tick).toBe(early.tick + 30);
+  });
+
+  it('is saved at the next day, and when the tab is hidden, which also stops the clock', async () => {
+    const early = makeSample('early');
+    early.tick = 300 * 12 - 5;
+    const game = setUp({ storage: withSave(early) });
+    await game.mapComes();
+    game.seconds(0.4);
+    expect(game.saved().tick).toBe(300 * 12 - 5);
+    game.seconds(0.6);
+    expect(game.saved().tick).toBe(300 * 12);
+    act(() => setHidden(true));
+    expect(game.saved()).toEqual(game.state());
+    expect(game.saved().tick).toBe(300 * 12 + 5);
+    game.seconds(5);
+    act(() => setHidden(false));
+    game.seconds(0.1);
+    expect(game.state().tick).toBe(300 * 12 + 5);
+  });
+});
+
+describe('a game that was only opened', () => {
+  it('does not write over what another tab saved', async () => {
+    const storage = withSave(makeSample('early'));
+    const write = vi.spyOn(storage, 'setItem');
+    const game = setUp({ storage });
+    await game.mapComes();
+    expect(write).not.toHaveBeenCalled();
+    storage.all.set(SAVE_KEY, 'from the other tab');
+    act(() => setHidden(true));
+    expect(storage.all.get(SAVE_KEY)).toBe('from the other tab');
+  });
+
+  it('looks for the ways to every place before the clock starts', () => {
+    const busy = makeSample('busy');
+    const game = setUp({ storage: withSave(busy) });
+    vi.mocked(roadDistance).mockClear();
+    act(() => {
+      for (let i = 0; i < busy.buildings.length + busy.shops.length; i += 1) game.frames.frame(16);
+    });
+    const places = [...busy.shops, ...busy.buildings].map(({ lotId }) => lotById(busy, lotId).access);
+    const searched = vi.mocked(roadDistance).mock.calls.map(([, , to]) => to);
+    expect(searched).toEqual(expect.arrayContaining(places));
+  });
+});
+
+describe('a save that cannot be used', () => {
+  it.each([
+    ['corrupt', '{"version":1,'], ['version', '{"version":7}'],
+  ] as const)('is explained, and a new game is offered: %s', async (problem, text) => {
+    const game = setUp({ storage: withSave(text) });
+    expect(screen.getByRole('main', { name: t('app.broken.title') })).toHaveFocus();
+    expect(screen.getByText(t(`app.broken.${problem}`))).toBeVisible();
+    expect(game.asked).toHaveLength(0);
+    expect(game.storage.all.get(BACKUP_KEY)).toBe(text);
+
+    await game.user.click(screen.getByRole('button', { name: t('app.broken.newGame') }));
+    expect(game.saved()).toEqual(newCompany(101));
+    expect(game.storage.all.get(BACKUP_KEY)).toBe(text);
+    expect(shopChoice()).toBeVisible();
+  });
+});
+
+describe('when nothing can be saved', () => {
+  it('says so once, and the game goes on', async () => {
+    const { user, mapComes, state, seconds } = setUp({ blocked: true });
+    const notice = screen.getByRole('alert');
+    expect(notice).toHaveTextContent(t('app.unsaved.title'));
+    await user.click(within(notice).getByRole('button', { name: t('app.unsaved.close') }));
+    await mapComes();
+    await chooseFirst(user);
+    seconds(31);
+    act(() => setHidden(true));
+    expect(state().tick).toBeGreaterThan(300);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says so when the room runs out in the middle', async () => {
+    const storage = withSave(makeSample('early'));
+    const game = setUp({ storage });
+    await game.mapComes();
+    expect(screen.queryByRole('alert')).toBeNull();
+    storage.room = 10;
+    game.seconds(1);
+    act(() => setHidden(true));
+    expect(screen.getByRole('alert')).toHaveTextContent(t('app.unsaved.title'));
+  });
+});
+
+describe('a sample', () => {
+  it('leaves the save of the player alone, and does not complain', async () => {
+    const storage = withSave(makeSample('early'));
+    const before = [...storage.all];
+    const game = setUp({ storage, sample: makeSample('busy') });
+    await game.mapComes();
+    expect(game.state().buildings).toHaveLength(makeSample('busy').buildings.length);
+    game.seconds(31);
+    act(() => setHidden(true));
+    window.dispatchEvent(new Event('pagehide'));
+    expect([...storage.all]).toEqual(before);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('the clock and the map', () => {
+  it('wait for each other: no time goes by before the town is there', async () => {
+    const early = makeSample('early');
+    const game = setUp({ storage: withSave(early) });
+    expect(screen.getByText(t('app.loading'))).toBeVisible();
+    game.seconds(4);
+    await game.mapComes();
+    expect(screen.queryByText(t('app.loading'))).toBeNull();
+    expect(game.state().tick).toBe(early.tick);
+    game.seconds(1);
+    expect(game.state().tick).toBe(early.tick + 10);
+  });
+
+  it('start without the map when it takes too long', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const early = makeSample('early');
+    early.tick = 300 * 12;
+    const { seconds } = setUp({ storage: withSave(early) });
+    act(() => vi.advanceTimersByTime(9_900));
+    seconds(3);
+    expect(dayBar()).toHaveAttribute('aria-valuenow', '0');
+    act(() => vi.advanceTimersByTime(200));
+    seconds(3);
+    expect(dayBar()).toHaveAttribute('aria-valuenow', '3');
+  });
+
+  it('are apart when the map fails: the game is played through the windows', async () => {
+    const game = setUp();
+    await game.mapFails();
+    expect(screen.getByRole('alert')).toHaveTextContent(t('app.map.failed'));
+    await game.user.click(screen.getByRole('button', { name: t('app.map.goOn') }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await chooseFirst(game.user);
+    game.seconds(3);
+    expect(dayBar()).toHaveAttribute('aria-valuenow', '3');
+    expect(screen.getByRole('button', { name: t('ui.computer') })).toBeVisible();
+  });
+
+  it('can be brought together again', async () => {
+    const game = setUp({ storage: withSave(makeSample('early')) });
+    await game.mapFails();
+    game.seconds(2);
+    await game.user.click(screen.getByRole('button', { name: t('app.map.retry') }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    // The clock does not stop a second time.
+    game.seconds(1);
+    await game.mapComes();
+    expect(game.state().tick).toBe(makeSample('early').tick + 30);
+  });
+});
+
+describe('the map and the windows', () => {
+  it('share the building that is selected', async () => {
+    const game = setUp({ storage: withSave(makeSample('busy')) });
+    await game.mapComes();
+    act(() => game.map().options.onSelectBuilding(game.state().buildings[1]!.id));
+    expect(screen.getByRole('dialog')).toBeVisible();
+  });
+
+  it('never load the map again, however much goes on', async () => {
+    const game = setUp({ storage: withSave(makeSample('busy')) });
+    await game.mapComes();
+    act(() => game.map().options.onSelectBuilding(game.state().buildings[1]!.id));
+    game.seconds(31);
+    expect(game.asked).toHaveLength(1);
+    expect(game.map().view.destroy).not.toHaveBeenCalled();
+  });
+});
+
+describe('a crash', () => {
+  it('stops the game, keeps the last good save and offers to reload', async () => {
+    const early = makeSample('early');
+    const game = setUp({ storage: withSave(early) });
+    await game.mapComes();
+    game.seconds(1);
+    vi.spyOn(coreModule, 'tick').mockImplementation(() => { throw new Error('bug'); });
+    await act(async () => game.frames.frame(100));
+    expect(screen.getByRole('main', { name: t('app.crash.title') })).toHaveFocus();
+    expect(screen.getByRole('button', { name: t('app.crash.reload') })).toBeVisible();
+    act(() => setHidden(true));
+    expect(game.saved()).toEqual(early);
+    expect(game.map().view.destroy).toHaveBeenCalledTimes(1);
+    expect(game.frames.waiting()).toBe(0);
+  });
+});
+
+describe('starting and stopping', () => {
+  it('leaves nothing behind when it is taken off the page', async () => {
+    const game = setUp({ storage: withSave(makeSample('early')) });
+    await game.mapComes();
+    game.seconds(1);
+    game.unmount();
+    expect(game.map().view.destroy).toHaveBeenCalledTimes(1);
+    expect(game.frames.waiting()).toBe(0);
+    act(() => setHidden(true));
+    expect(game.saved()).toEqual(makeSample('early'));
+  });
+
+  it('works when React starts everything twice to find mistakes', async () => {
+    const early = makeSample('early');
+    const game = setUp({ storage: withSave(early), strict: true });
+    expect(game.asked).toHaveLength(2);
+    await act(async () => game.asked[0]!.give());
+    await game.mapComes();
+    expect(game.views[0]!.view.destroy).toHaveBeenCalledTimes(1);
+    game.seconds(2);
+    expect(game.state().tick).toBe(early.tick + 20);
+    act(() => setHidden(true));
+    expect(game.saved()).toEqual(game.state());
   });
 });

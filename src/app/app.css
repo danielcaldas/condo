@@ -1,0 +1,25 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #b9c570; }
+.app-map { position: fixed; inset: 0; }
+
+.app-page {
+  position: absolute; left: 50%; top: 45%; translate: -50% -50%; display: grid; justify-items: center; gap: 18px;
+  width: 560px; padding: 34px 40px 36px; text-align: center; pointer-events: auto;
+  border-radius: var(--round-l); background: var(--grain) var(--cream);
+}
+/* It has the focus so that it is read out. The ring is for its button. */
+.clay-root .app-page, .clay-root .app-page:focus-visible { outline: 0; box-shadow: var(--raised), 0 10px 28px rgb(40 20 10 / .3); }
+.app-page h1 { margin: 0; font-size: 30px; font-weight: 650; line-height: 1.1; }
+.app-page p { font-size: 18px; }
+
+.app-notices { position: absolute; z-index: 1; left: 50%; top: 92px; translate: -50%; display: grid; justify-items: center; gap: 12px; }
+.app-notice {
+  display: flex; align-items: center; gap: 20px; width: 720px; padding: 12px 18px 16px 24px; pointer-events: auto;
+  border-radius: var(--round-l); background: var(--grain) var(--cream-light); box-shadow: var(--raised), 0 10px 28px rgb(40 20 10 / .3);
+}
+.app-notice > div:first-child { flex: 1; }
+.app-notice strong { font-size: 18px; font-weight: 650; }
+.app-notice-buttons { display: flex; gap: 10px; }
+.app-notices .app-loading {
+  padding: 8px 22px 10px; font-size: 18px; font-weight: 600;
+  border-radius: var(--round-l); background: var(--grain) var(--cream); box-shadow: var(--raised);
+}

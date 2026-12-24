@@ -102,7 +102,7 @@ export function createGameStore(first: GameState): AppStore {
       waiting.push(command);
       // With the clock running the next step is less than 100 ms away, and an extra one would be game time
       // for free. Otherwise it runs at once, but after whoever is sending has finished.
-      if (!clockRuns(state)) queueMicrotask(() => { if (!clockRuns(state)) flush(); });
+      if (!clockRuns(state)) queueMicrotask(flush);
     },
     tick,
     flush,

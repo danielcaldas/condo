@@ -67,6 +67,13 @@ describe('saving by itself', () => {
     expect(written).toHaveLength(1);
   });
 
+  it('saves nothing when the tab is shown', () => {
+    const store = begin();
+    store.tick();
+    setHidden(false);
+    expect(written).toEqual([]);
+  });
+
   it('saves when the page goes away', () => {
     const store = begin();
     store.tick();

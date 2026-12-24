@@ -13,7 +13,7 @@ export const app = {
 
   'app.broken.title': 'O teu jogo guardado não abre',
   'app.broken.corrupt': 'O ficheiro está estragado e não há fita-cola que lhe valha. Fica guardado à parte, mas o melhor é começar de novo.',
-  'app.broken.version': 'Foi guardado por outra versão do jogo. Recarrega a página, que pode ser que passe. Se não passar, ele fica guardado à parte e tu começas de novo.',
+  'app.broken.version': 'Foi guardado por outra versão do jogo. Experimenta recarregar a página. Se não resultar, ele fica guardado à parte e tu começas de novo.',
   'app.broken.newGame': 'Começar um jogo novo',
 
   'app.crash.title': 'O jogo tropeçou',

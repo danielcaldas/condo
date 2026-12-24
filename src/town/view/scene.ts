@@ -5,7 +5,7 @@ import { depthAt } from './depth.ts';
 import { project } from './iso.ts';
 import { piece, type Piece } from './parts.ts';
 import { buildingPieces, buildingShadow, type Face } from './recipe.ts';
-import { dressDistrict, dressMeadow, type Prop } from './scenery.ts';
+import { dressDistrict, dressMeadow, type Dressing, type Prop } from './scenery.ts';
 import { roadMap } from './streets.ts';
 
 /** Something standing on the map. `x`, `y` are world pixels of its middle on the ground. */
@@ -26,6 +26,15 @@ export interface Scene {
   things: Thing[];
 }
 
+/** A piece of the town that is drawn, and drawn again, on its own. */
+export interface ScenePart {
+  /** Changes exactly when the part must be built again. */
+  signature: string;
+  build(): Scene;
+}
+/** By a key that stays the same for the same place. */
+export type SceneParts = Map<string, ScenePart>;
+
 /** Meadow drawn around the open districts, so the town never ends in a hard edge. */
 const OUTSKIRTS = 8;
 /** Tiles covered by one image of lawn. */
@@ -34,53 +43,126 @@ export const SHADOW_STRENGTH = 0.8;
 
 export interface SceneInput { seed: number; districts: readonly District[]; buildings: readonly Building[]; shops: readonly Shop[] }
 
-export function buildScene({ seed, districts, buildings, shops }: SceneInput): Scene {
+/** Lawn, roads, gardens and the meadow around. A road tile changes when a neighbouring district joins it. */
+export function landParts({ seed, districts }: Pick<SceneInput, 'seed' | 'districts'>): SceneParts {
   const size = TOWN.districtTiles;
   const roads = roadMap(districts);
+  const parts: SceneParts = new Map();
+  const outside = outskirts(districts, size);
+  const lawn = (x: number, y: number): void => {
+    parts.set(`lawn ${x},${y}`, { signature: '', build: () => collect(({ lay }) => lay('grass', x + LAWN / 2, y + LAWN / 2)) });
+  };
+  for (const { origin } of districts) {
+    for (let y = 0; y < size; y += LAWN) for (let x = 0; x < size; x += LAWN) lawn(origin.x + x, origin.y + y);
+  }
+  for (const { origin } of outside) lawn(origin.x, origin.y);
+  for (const { origin } of outside) {
+    parts.set(`meadow ${origin.x},${origin.y}`, {
+      signature: `${seed}`,
+      build: () => collect(({ place }) => {
+        for (const { tile, props } of dressMeadow(seed, origin, LAWN)) for (const prop of props) place(tile, prop);
+      }),
+    });
+  }
+  for (const district of districts) {
+    const { origin, type } = district;
+    const lots = new Set(district.lots.map(({ tile }) => `${tile.x},${tile.y}`));
+    // A whole district is dressed at once, and only when one of its tiles is needed.
+    let dressed: Map<string, Dressing> | undefined;
+    const dressing = (key: string): Dressing | undefined => {
+      dressed ??= new Map(dressDistrict(seed, district, roads, size).map((made) => [`${made.tile.x},${made.tile.y}`, made]));
+      return dressed.get(key);
+    };
+    for (let y = origin.y; y < origin.y + size; y += 1) {
+      for (let x = origin.x; x < origin.x + size; x += 1) {
+        const key = `${x},${y}`;
+        if (lots.has(key)) continue;
+        const road = roads.has(x, y) ? `road-${roads.mask(x, y)}` : null;
+        parts.set(`tile ${key}`, {
+          signature: `${seed} ${type} ${road}`,
+          build: () => collect(({ lay, place }) => {
+            const { ground = null, props = [] } = dressing(key) ?? {};
+            const surface = road ?? ground;
+            if (surface) lay(surface, x + 0.5, y + 0.5);
+            for (const prop of props) place({ x, y }, prop);
+          }),
+        });
+      }
+    }
+  }
+  return parts;
+}
+
+/** Every lot: a building, a shop or an empty plot. */
+export function lotParts({ districts, buildings, shops }: Omit<SceneInput, 'seed'>): SceneParts {
+  const buildingOn = new Map(buildings.map((building) => [building.lotId, building]));
+  const shopOn = new Set(shops.map(({ lotId }) => lotId));
+  const parts: SceneParts = new Map();
+  for (const lot of districts.flatMap((district) => district.lots)) {
+    const [x, y] = [lot.tile.x + 0.5, lot.tile.y + 0.5];
+    const building = buildingOn.get(lot.id);
+    const use = building ? `building ${building.size} ${building.id}` : shopOn.has(lot.id) ? 'shop' : 'vacant';
+    parts.set(lot.id, {
+      signature: `${x},${y} ${frontOf(lot)} ${use}`,
+      build: () => collect(({ scene, lay, shade, stand }) => {
+        if (building) {
+          lay('plot', x, y);
+          scene.shadows.push({ ...at(buildingShadow(building.id, building.size), x, y), alpha: SHADOW_STRENGTH });
+          stand(x, y, buildingPieces(building.id, building.size, frontOf(lot)), { lotId: lot.id, buildingId: building.id });
+        } else if (use === 'shop') {
+          lay('plot', x, y);
+          shade('shop-shadow', x, y);
+          stand(x, y, [piece('shop')], { lotId: lot.id });
+        } else {
+          stand(x, y, [piece('vacant')], { lotId: lot.id });
+        }
+      }),
+    });
+  }
+  return parts;
+}
+
+/** What to take away and what to build so that a drawn town, given by its signatures, becomes `wanted`. */
+export function comparePlans(drawn: ReadonlyMap<string, string>, wanted: SceneParts): { remove: string[]; build: string[] } {
+  const remove = [...drawn].filter(([key, signature]) => wanted.get(key)?.signature !== signature).map(([key]) => key);
+  const build = [...wanted].filter(([key, { signature }]) => drawn.get(key) !== signature).map(([key]) => key);
+  return { remove, build };
+}
+
+/** The whole town at once. */
+export function buildScene(input: SceneInput): Scene {
+  const whole: Scene = { ground: [], shadows: [], things: [] };
+  for (const { build } of [...landParts(input).values(), ...lotParts(input).values()]) {
+    const { ground, shadows, things } = build();
+    whole.ground.push(...ground);
+    whole.shadows.push(...shadows);
+    whole.things.push(...things);
+  }
+  whole.things.sort((a, b) => a.depth - b.depth);
+  return whole;
+}
+
+interface Collector {
+  scene: Scene;
+  lay(name: string, x: number, y: number): void;
+  shade(name: string, x: number, y: number): void;
+  stand(x: number, y: number, pieces: Piece[], extra?: Partial<Thing>): void;
+  place(tile: Tile, prop: Prop): void;
+}
+
+function collect(fill: (collector: Collector) => void): Scene {
   const scene: Scene = { ground: [], shadows: [], things: [] };
   const lay = (name: string, x: number, y: number): void => { scene.ground.push(piece(name, x, y)); };
   const shade = (name: string, x: number, y: number): void => { scene.shadows.push({ ...piece(name, x, y), alpha: SHADOW_STRENGTH }); };
   const stand = (x: number, y: number, pieces: Piece[], extra: Partial<Thing> = {}): void => {
     scene.things.push({ ...project(x, y), depth: depthAt(x, y), pieces, ...extra });
   };
-  const place = (tile: { x: number; y: number }, { name, u, v, depth }: Prop): void => {
+  const place = (tile: Tile, { name, u, v, depth }: Prop): void => {
     const [x, y] = [tile.x + u, tile.y + v];
     shade(`${name}-shadow`, x, y);
     stand(x, y, [piece(name)], depth === undefined ? {} : { depth: tile.x + tile.y + depth });
   };
-
-  for (const { origin } of districts) {
-    for (let y = 0; y < size; y += LAWN) for (let x = 0; x < size; x += LAWN) lay('grass', origin.x + x + LAWN / 2, origin.y + y + LAWN / 2);
-  }
-  for (const { origin } of outskirts(districts, size)) {
-    lay('grass', origin.x + LAWN / 2, origin.y + LAWN / 2);
-    for (const { tile, props } of dressMeadow(seed, origin, LAWN)) for (const prop of props) place(tile, prop);
-  }
-  const buildingOn = new Map(buildings.map((building) => [building.lotId, building]));
-  const shopOn = new Set(shops.map(({ lotId }) => lotId));
-  for (const district of districts) {
-    for (const { x, y } of district.roads) lay(`road-${roads.mask(x, y)}`, x + 0.5, y + 0.5);
-    for (const { tile, ground, props } of dressDistrict(seed, district, roads, size)) {
-      if (ground) lay(ground, tile.x + 0.5, tile.y + 0.5);
-      for (const prop of props) place(tile, prop);
-    }
-    for (const lot of district.lots) {
-      const [x, y] = [lot.tile.x + 0.5, lot.tile.y + 0.5];
-      const building = buildingOn.get(lot.id);
-      if (building) {
-        lay('plot', x, y);
-        scene.shadows.push({ ...at(buildingShadow(building.id, building.size), x, y), alpha: SHADOW_STRENGTH });
-        stand(x, y, buildingPieces(building.id, building.size, frontOf(lot)), { lotId: lot.id, buildingId: building.id });
-      } else if (shopOn.has(lot.id)) {
-        lay('plot', x, y);
-        shade('shop-shadow', x, y);
-        stand(x, y, [piece('shop')], { lotId: lot.id });
-      } else {
-        stand(x, y, [piece('vacant')], { lotId: lot.id });
-      }
-    }
-  }
-  scene.things.sort((a, b) => a.depth - b.depth);
+  fill({ scene, lay, shade, stand, place });
   return scene;
 }
 

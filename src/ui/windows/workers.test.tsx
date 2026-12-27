@@ -93,6 +93,24 @@ describe('the team', () => {
     expect(returning).toHaveTextContent(t('ui.workers.free'));
   });
 
+  it('names the departments each one handles alone, and none where the badge already says it', async () => {
+    const { rows, change } = await withTeam([{ departments: ['cleaning', 'office'] }, { departments: [] }]);
+    const [both, none] = rows();
+    expect(both).toHaveTextContent(t('team.handles', { departments: `${t('ui.department.office')}, ${t('ui.department.cleaning')}` }));
+    expect(none).not.toHaveTextContent(t('team.handles', { departments: '' }).trim());
+    expect(none).toHaveTextContent(t('ui.workers.noDepartment'));
+    change((state) => { state.workers[0]!.departments = ['maintenance']; });
+    expect(both).toHaveTextContent(t('team.handles', { departments: t('ui.department.maintenance') }));
+  });
+
+  it('has filters from five people on', async () => {
+    const { window: team, change } = await withTeam([{}, {}, {}, {}]);
+    expect(within(team).queryByRole('tab')).toBeNull();
+    change((state) => { state.workers.push(makeWorker({ id: 'w4', nameIndex: 4 })); });
+    expect(within(team).getAllByRole('tab')).toHaveLength(4);
+    expect(within(team).getByRole('group', { name: t('ui.workers.showOnly') })).toBeVisible();
+  });
+
   it('is filtered by department and by who is free, absent or off duty, once it is long', async () => {
     const cleaner = { departments: ['cleaning' as const] };
     const { window: team, rows, user, change } = await withTeam([
@@ -105,8 +123,6 @@ describe('the team', () => {
     const people = (...indexes: number[]) => indexes.map((i) => peopleNames[i]);
     const tab = (key: CopyKey, count: number) => within(team).getByRole('tab', { name: t(key) + count });
     const only = (duty: 'free' | 'absent' | 'off', count: number) => within(team).getByRole('button', { name: t(`ui.workers.only.${duty}`) + count });
-    expect(within(team).queryByRole('tab')).toBeNull();
-    expect(within(team).queryByRole('group')).toBeNull();
     change((state) => { state.workers.push(makeWorker({ id: 'w7', nameIndex: 7, departments: ['office'] })); });
     expect(names()).toEqual(people(0, 1, 2, 3, 4, 5, 6, 7));
 

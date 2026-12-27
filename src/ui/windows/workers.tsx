@@ -14,20 +14,25 @@ import type { WindowDef } from './types.ts';
 import './workers.css';
 
 /** Fewer than this fit on the screen, and filters would only be in the way. */
-const FILTERS_FROM = 8;
+const FILTERS_FROM = 5;
 /** Rows added per frame: a team of 100 at once would make the window late. */
 const ROWS_PER_FRAME = 8;
 
-const Row = memo(({ id, nameIndex, trait, duty, task, place, idle, onOpen, office, cleaning, maintenance }: {
-  id: Id; nameIndex: number; trait: Trait | null; idle: boolean; onOpen(id: Id): void;
+/** What someone does without being told, in words; empty when nothing. */
+export const handledBy = (departments: readonly Department[]): string =>
+  DEPARTMENTS.filter((one) => departments.includes(one)).map((one) => t(`ui.department.${one}`)).join(', ');
+
+const Row = memo(({ id, nameIndex, trait, duty, task, place, handles, onOpen, office, cleaning, maintenance }: {
+  id: Id; nameIndex: number; trait: Trait | null; handles: string; onOpen(id: Id): void;
 } & Doing & Record<Department, number>) => (
   <ListRow
     picture={<Portrait nameIndex={nameIndex} size={48} />} title={nameAt(peopleNames, nameIndex)} onSelect={() => onOpen(id)}
     detail={(
       <>
         <DutyBadge duty={duty} />
-        {idle && <Badge tone="warning">{t('ui.workers.noDepartment')}</Badge>}
+        {!handles && <Badge tone="warning">{t('ui.workers.noDepartment')}</Badge>}
         <span>{whatAndWhere({ duty, task, place })}</span>
+        {handles && <span className="handles">{t('team.handles', { departments: handles })}</span>}
       </>
     )}
     end={<><Skills office={office} cleaning={cleaning} maintenance={maintenance} />{trait && <TraitLine trait={trait} nameIndex={nameIndex} />}</>}
@@ -95,7 +100,7 @@ function Team({ last }: { last: RefObject<Id | null> }) {
         {rows.slice(0, room).map(({ worker, now }) => (
           <Row
             key={worker.id} id={worker.id} nameIndex={worker.nameIndex} trait={worker.trait} {...now}
-            idle={worker.departments.length === 0} onOpen={selectWorker} {...worker.stars}
+            handles={handledBy(worker.departments)} onOpen={selectWorker} {...worker.stars}
           />
         ))}
       </List>

@@ -1,19 +1,31 @@
 .player-status {
-  position: absolute; z-index: 2; right: 18px; bottom: 14px; display: flex; align-items: center; gap: 12px; width: 400px; height: 102px; padding: 7px 16px 10px 14px;
+  position: absolute; z-index: 2; right: 18px; bottom: 14px; display: flex; align-items: center; gap: 10px; width: 400px; height: 102px; padding: 7px 16px 10px 14px;
   border-radius: var(--round-l); background: var(--grain) var(--cream); box-shadow: var(--raised); pointer-events: auto; font-size: 14px; line-height: 1.2;
 }
-.player-status.idle { width: auto; max-width: 400px; height: 46px; font-size: 16px; }
-.player-free { display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; }
-.player-free > .clay-badge { overflow: hidden; text-overflow: ellipsis; }
+.clay-root .player-picture { flex: none; display: grid; justify-items: center; gap: 2px; width: 52px; padding: 4px 0; border-radius: var(--round-m); font-size: 13px; font-weight: 600; line-height: 1.1; white-space: nowrap; }
+.clay-root .player-picture:hover { background: var(--cream-light); }
+.clay-root .player-picture:active { box-shadow: var(--pressed); }
+.player-skill { width: 44px; height: 7px; padding: 1px; border-radius: 5px; background: #dcc196; box-shadow: var(--hollow); }
+.player-skill > span { display: block; height: 100%; border-radius: 4px; background: var(--leaf); }
+.player-free { flex: 1; min-width: 0; display: grid; justify-items: start; gap: 3px; font-size: 16px; white-space: nowrap; }
+.player-free > .clay-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.player-task > .clay-badge { justify-self: start; max-width: 100%; padding-block: 0; }
+.player-heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .player-homeless { flex: 1; min-width: 0; display: grid; justify-items: start; gap: 3px; }
 .player-homeless > strong { font-size: 17px; font-weight: 600; }
 .player-homeless > .clay-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .player-task { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .player-task > :is(strong, span:not(.clay-progress)) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player-task > strong { font-size: 17px; font-weight: 600; }
-.player-stop { display: grid; justify-items: center; gap: 8px; width: 112px; text-align: center; color: var(--ink-soft); }
+.player-stop { display: grid; justify-items: center; gap: 8px; width: 104px; text-align: center; color: var(--ink-soft); }
 @media (max-width: 1279px) {
-  .player-status { right: 12px; width: 350px; }
-  .player-status.idle { max-width: 350px; }
-  .player-status:has(.player-homeless) > .clay-icon { display: none; }
+  .player-status { right: 12px; width: 350px; gap: 8px; }
+  .clay-root .player-picture { width: 46px; }
+  .player-stop { width: 96px; }
+  /* Little room beside the button for a new company: the picture alone, and smaller words. */
+  .player-status:has(.player-homeless) .player-picture { width: 36px; }
+  .player-status:has(.player-homeless) .player-picture > :not(.clay-icon) { display: none; }
+  .player-status:has(.player-homeless) .player-picture > .clay-icon { width: 32px; height: 32px; }
+  .player-homeless { font-size: 13px; }
+  .player-homeless > strong { font-size: 15px; }
 }

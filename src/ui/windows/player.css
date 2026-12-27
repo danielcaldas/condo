@@ -1,0 +1,4 @@
+.player-window .player-part { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 12px; margin-bottom: 8px; }
+.player-window .player-part h3 { margin: 0; }
+.player-window .player-part > :is(.clay-progress, p) { grid-column: 1 / -1; }
+.player-window .player-part p { font-size: 15px; color: var(--ink-soft); }

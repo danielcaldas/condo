@@ -5,6 +5,7 @@ import { useGameAccess, useGameValue } from '../game.tsx';
 import { windows } from '../windows/index.ts';
 import type { WindowDef, WindowId } from '../windows/types.ts';
 import { COMPUTER_BUTTON } from './useDesk.ts';
+import './Computer.css';
 
 const NONE = () => 0;
 
@@ -27,8 +28,12 @@ function Program({ def, open, front }: { def: WindowDef; open: boolean; front: b
   );
 }
 
-/** The building has no program: it is here while its window is open, at the end, so that the others stay in their place. */
-const programs = [...windows.filter(({ id }) => id !== 'building'), ...windows.filter(({ id }) => id === 'building')];
+/**
+ * The building and the player have no program of their own: each is here while its window is open, at the end
+ * and in the order of opening, so that the others stay in their place.
+ */
+const WHILE_OPEN: readonly WindowId[] = ['building', 'player'];
+const programs = windows.filter(({ id }) => !WHILE_OPEN.includes(id));
 
 /** The computer on the desk, and its programs once it is switched on, with what is open and what is in front. */
 export function Computer({ on, onToggle, open, front }: {
@@ -48,7 +53,7 @@ export function Computer({ on, onToggle, open, front }: {
       {on && (
         <nav ref={box} id="programs" className="programs" aria-label={t('ui.programs')} {...kept}>
           <ul>
-            {programs.filter(({ id }) => id !== 'building' || open.includes(id)).map((def) => (
+            {[...programs, ...open.filter((id) => WHILE_OPEN.includes(id)).map((id) => windows.find((def) => def.id === id)!)].map((def) => (
               <Program key={def.id} def={def} open={open.includes(def.id)} front={def.id === front} />
             ))}
           </ul>

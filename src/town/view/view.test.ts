@@ -379,6 +379,52 @@ describe('the town view', () => {
     expect(last().draws).toBe(jumped);
   });
 
+  it('brings a place to the middle of the part that is free, and never zooms out for it', async () => {
+    reduced = true;
+    const view = await createTownView(host, options);
+    const state = makeState();
+    frames(view, state);
+    const left = { left: 0, top: 90, right: 700, bottom: 600 };
+    const fromMiddle = (tile: { x: number; y: number }): number => {
+      const { clientX, clientY } = onScreen(tile);
+      return Math.hypot(clientX - 350, clientY - 345);
+    };
+    view.focusOn({ x: 12, y: 12 }, left);
+    frames(view, state);
+    expect(fromMiddle({ x: 12, y: 12 })).toBeLessThan(2);
+    expect(last().world!.scale.x).toBe(0.45);
+    // Closer than the street stays as close.
+    last().canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -30, ctrlKey: true, clientX: 640, clientY: 360 }));
+    frames(view, state);
+    const close = last().world!.scale.x;
+    expect(close).toBeGreaterThan(0.5);
+    view.focusOn({ x: 10, y: 14 }, left);
+    frames(view, state);
+    expect(fromMiddle({ x: 10, y: 14 })).toBeLessThan(2);
+    expect(last().world!.scale.x).toBe(close);
+    // From far away it comes in to the street.
+    for (let i = 0; i < 20; i += 1) zoomOut();
+    frames(view, state);
+    view.focusOn({ x: 12, y: 12 }, left);
+    frames(view, state);
+    expect(fromMiddle({ x: 12, y: 12 })).toBeLessThan(2);
+    expect(last().world!.scale.x).toBe(0.45);
+  });
+
+  it('brings a place in a new town into the free part at once, and stays put when nothing is free', async () => {
+    const view = await createTownView(host, options);
+    view.focusOn({ x: 12, y: 12 }, { left: 0, top: 90, right: 700, bottom: 600 });
+    const state = makeState();
+    frames(view, state);
+    expect(onScreen({ x: 12, y: 12 }).clientX).toBeCloseTo(350, 0);
+    expect(onScreen({ x: 12, y: 12 }).clientY).toBeCloseTo(345, 0);
+    reduced = true;
+    view.focusOn({ x: 12, y: 12 }, { left: 0, top: 0, right: 0, bottom: 0 });
+    frames(view, state);
+    expect(onScreen({ x: 12, y: 12 }).clientX).toBeCloseTo(640, 0);
+    expect(onScreen({ x: 12, y: 12 }).clientY).toBeCloseTo(360, 0);
+  });
+
   /** What the first shop's panel and the tutorial leave free on a small screen. */
   const free = { left: 420, top: 90, right: 1270, bottom: 520 };
   const inFree = ({ clientX, clientY }: { clientX: number; clientY: number }): boolean =>

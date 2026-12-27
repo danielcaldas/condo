@@ -37,8 +37,8 @@ export interface Motion {
   zoomBy(factor: number, around: Point, smooth: boolean): void;
   /** Direction of the arrow keys held, each part -1, 0 or 1. */
   steer(x: number, y: number): void;
-  /** Goes to a world point, close enough to see the street. */
-  focus(target: Point): void;
+  /** Goes to a world point, close enough to see the street. `off`: view pixels from the middle of the view to where it shall be. */
+  focus(target: Point, off?: Point): void;
   /** Goes to exactly this camera, as far as the limits allow. */
   show(camera: Camera): void;
   /** Advances by seconds. Returns whether the camera moved since the last step, for whatever reason. */
@@ -155,9 +155,10 @@ export function createMotion(start: Camera, firstLimits: Limits): Motion {
       }
       steering = { x, y };
     },
-    focus(target) {
+    focus(target, off = { x: 0, y: 0 }) {
       // From far away the camera also comes closer: the whole town fills the view, so moving alone shows nothing.
-      show({ ...target, zoom: allowed(Math.max(camera.zoom, STREET_ZOOM)) });
+      const zoom = allowed(Math.max(camera.zoom, STREET_ZOOM));
+      show({ x: target.x - off.x / zoom, y: target.y - off.y / zoom, zoom });
     },
     show,
     step(seconds) {

@@ -100,9 +100,12 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
 
   let motion: Motion | null = null;
   let stopListening = (): void => {};
-  /** Asked for since the last frame. It waits for the next one, which may bring the town it is in. */
-  let asked: { tiles: readonly Tile[]; room: Box | null } | null = null;
-  /** Where places were framed. Until the player moves on, only this part has to stay within the town. */
+  /**
+   * Asked for since the last frame. It waits for the next one, which may bring the town it is in. With `framing`,
+   * all of the places show at once; otherwise the camera goes to the one place, into the middle of `room`.
+   */
+  let asked: { tiles: readonly Tile[]; room: Box | null; framing: boolean } | null = null;
+  /** Where places were shown. Until the player moves on, only this part has to stay within the town. */
   let room: Box | null = null;
 
   /** Somebody walked or drove, or a pin moved, since the last picture, and when that may be drawn from far away, in seconds. */
@@ -253,11 +256,17 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       motion ??= start(state);
       motion.setStill(reducedMotion.matches);
       const places = asked?.tiles.map(middleOf) ?? [];
-      const framed = asked?.room ? cameraShowing(home ? [...places, home] : places, size, asked.room) : null;
+      const framed = asked?.framing ? cameraShowing(home ? [...places, home] : places, size, asked.room!) : null;
+      /** From the middle of the view to the middle of the part asked for, in view pixels. */
+      const off = asked?.room
+        ? { x: (asked.room.left + asked.room.right - size.width) / 2, y: (asked.room.top + asked.room.bottom - size.height) / 2 }
+        : { x: 0, y: 0 };
       // A new town, also that of a new company, is shown at once: there is nothing to glide over.
-      if (change.town) motion.jump(framed ?? (places[0] ? { ...places[0], zoom: STREET_ZOOM } : firstCamera(state)));
-      else if (framed) motion.show(framed);
-      else if (places[0]) motion.focus(places[0]);
+      if (change.town) {
+        const near = places[0] && { x: places[0].x - off.x / STREET_ZOOM, y: places[0].y - off.y / STREET_ZOOM, zoom: STREET_ZOOM };
+        motion.jump(framed ?? near ?? firstCamera(state));
+      } else if (framed) motion.show(framed);
+      else if (places[0]) motion.focus(places[0], off);
       asked = null;
       const moved = motion.step(passed);
       if (room && !moved) forgetRoom(state, motion);
@@ -325,14 +334,16 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
     point(tile) {
       if (!destroyed) pointed = tile;
     },
-    focusOn(tile) {
-      asked = { tiles: [tile], room: null };
+    focusOn(tile, free) {
+      // `free` is about the window as it is now, and the observer reports a new size only after the next frame.
+      measure();
+      const some = free.right > free.left && free.bottom > free.top;
+      asked = { tiles: [tile], room: some ? free : null, framing: false };
     },
     frame(tiles, free) {
       if (tiles.length === 0) return;
-      // `free` is about the window as it is now, and the observer reports a new size only after the next frame.
       measure();
-      asked = { tiles, room: roomIn(free) };
+      asked = { tiles, room: roomIn(free), framing: true };
     },
     boxOf(buildingId) {
       const outline = motion && buildingTargets.find(({ id }) => id === buildingId)?.outline;

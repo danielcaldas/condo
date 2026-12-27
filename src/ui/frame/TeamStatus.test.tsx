@@ -6,7 +6,7 @@ import { t } from '../../copy/index.ts';
 import { buildingNames, peopleNames } from '../../copy/names.ts';
 import { makeIssue, makeTask, makeWorker } from '../../testing/make.ts';
 import { type GameAccess, GameProvider } from '../game.tsx';
-import { createFakeStore } from '../testing/fakeStore.ts';
+import { createFakeStore, type Start } from '../testing/fakeStore.ts';
 import { renderUi } from '../testing/render.tsx';
 import { TeamStatus } from './TeamStatus.tsx';
 
@@ -112,6 +112,23 @@ it('shows the totals from the first employee on a narrow screen, and follows a r
   expect(pills()).toHaveLength(2);
 });
 
+/** Without the rest of the interface, which would render it again for reasons of its own. */
+function renderAlone(start: Start) {
+  const store = createFakeStore(start);
+  const access = { store, subscribe: (listener: () => void) => store.subscribe(listener) } as unknown as GameAccess;
+  const rendered = vi.fn();
+  render(<GameProvider value={access}><Profiler id="team" onRender={rendered}><TeamStatus /></Profiler></GameProvider>);
+  return { store, rendered };
+}
+
+it('follows a resize on its own', () => {
+  const { store } = renderAlone('early');
+  act(() => store.change((state) => { state.workers = [makeWorker(), makeWorker({ id: 'w1', nameIndex: 1 })]; }));
+  expect(pills()).toHaveLength(2);
+  resize(1279);
+  expect(pills()).toHaveLength(1);
+});
+
 it('opens the person that was clicked, also from another one, and the whole team from the totals', async () => {
   const { user, change } = setUp([{}, {}]);
   await user.click(pills()[1]!);
@@ -147,10 +164,7 @@ it('hides while choosing a shop, during a meeting and after a game over', () => 
 });
 
 it('with a huge team renders only when a number of the totals changes', () => {
-  const store = createFakeStore('huge');
-  const access = { store, subscribe: (listener: () => void) => store.subscribe(listener) } as unknown as GameAccess;
-  const rendered = vi.fn();
-  render(<GameProvider value={access}><Profiler id="team" onRender={rendered}><TeamStatus /></Profiler></GameProvider>);
+  const { store, rendered } = renderAlone('huge');
   expect(store.getState().workers).toHaveLength(100);
   expect(pills()).toHaveLength(1);
   rendered.mockClear();

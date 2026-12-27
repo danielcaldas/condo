@@ -477,6 +477,13 @@ describe('the first hire', () => {
     expect(notices()).toEqual([words(2, `${office}, ${cleaning}`)]);
   });
 
+  it('is not said when two were hired before the news arrived', () => {
+    const game = calm();
+    game.change((state) => { state.workers = [makeWorker({ id: 'w0' }), makeWorker({ id: 'w1', nameIndex: 1 })]; });
+    game.emit({ type: 'workerHired', workerId: 'w0' }, { type: 'workerHired', workerId: 'w1' });
+    expect(notices()).toEqual([]);
+  });
+
   it('is not said of a game that is opened with one employee', () => {
     calm((state) => { state.workers = [makeWorker()]; });
     expect(notices()).toEqual([]);

@@ -71,7 +71,7 @@ function Reputation() {
       <Icon name="medal" size={40} />
       <div>
         <span>
-          {t('ui.reputation')} <Help about={t('ui.reputation')} text={t('help.reputation', { loss: REPUTATION.lossPerLostBuilding })} />
+          {t('ui.reputation')}<Help about={t('ui.reputation')} text={t('help.reputation', { loss: REPUTATION.lossPerLostBuilding })} />
           <strong>{reputation}</strong>
         </span>
         <ProgressBar label={t('ui.reputation')} value={reputation} />

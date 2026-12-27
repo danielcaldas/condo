@@ -5,3 +5,6 @@
   color: var(--ink); background: var(--cream); box-shadow: var(--raised);
 }
 .clay-root .clay-help:hover > span { filter: brightness(1.05); }
+/* At 150 % zoom the reputation's plaque is narrow: it widens a little, so that word, "?" and number stay on one line. */
+.clay-root .reputation > div { min-width: 120px; }
+.clay-root .reputation > div > span { white-space: nowrap; }

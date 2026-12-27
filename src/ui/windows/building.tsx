@@ -6,7 +6,7 @@ import { peopleNames } from '../../copy/names.ts';
 import { lotById } from '../../engine/helpers.ts';
 import { worstCauses } from '../../rules/tasks.ts';
 import { frontOf } from '../../town/view/scene.ts';
-import { Badge, Button, EmptyState, ProgressBar, useKeptFocus } from '../clay/index.ts';
+import { Badge, Button, EmptyState, Help, ProgressBar, useKeptFocus } from '../clay/index.ts';
 import { angerTone, buildingName, taskName } from '../format.ts';
 import { useGame, useGameAccess, useGameValue } from '../game.tsx';
 import { BuildingPicture, Portrait } from '../pictures/index.ts';
@@ -101,7 +101,10 @@ function Hero({ state, building, tasks, top }: { state: GameState; building: Bui
           <Button small icon="pin" onClick={() => focusOn(lot.tile)}>{t('ui.building.show')}</Button>
         </div>
         <div className="anger">
-          <span>{t('ui.building.anger')} <strong>{building.anger} / {ANGER.max}</strong></span>
+          <span>
+            {t('ui.building.anger')} <strong>{building.anger} / {ANGER.max}</strong>{' '}
+            <Help about={t('ui.building.anger')} text={t('help.anger', { cool: ANGER.coolPerCalmDay })} />
+          </span>
           <span className="outages">{outages.map((outage) => <Badge key={outage} tone="bad">{t(outage)}</Badge>)}</span>
         </div>
         <ProgressBar label={t('ui.building.anger')} value={building.anger} max={ANGER.max} tone={angerTone(building.anger)} />

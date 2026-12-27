@@ -4,7 +4,7 @@ import { TRAITS } from '../../config/balance.ts';
 import type { Department, Trait } from '../../contracts/types.ts';
 import { t } from '../../copy/index.ts';
 import { DEPARTMENTS } from '../../engine/business/departments.ts';
-import { Stars } from '../clay/index.ts';
+import { Help, Stars } from '../clay/index.ts';
 import { isWoman } from '../pictures/index.ts';
 import './Skills.css';
 
@@ -13,10 +13,16 @@ export const percent = (share: number): string => `${Math.round(share * 100)}%`;
 /** What the trait adds, as copy parameters. */
 export const traitParams = (trait: Trait) => ({ percent: percent(TRAITS[trait].speedBonus + TRAITS[trait].accuracyBonus) });
 
-/** The names of the departments, over the columns of `Skills`. */
+/** What stars are worth. */
+export const StarsHelp = () => <Help about={t('help.stars.about')} text={t('help.stars')} />;
+
+/** The names of the departments, over the columns of `Skills`, and the "?" about them, which screen readers do reach. */
 export const SkillsHead = () => (
-  <span className="skills skills-head" aria-hidden="true">
-    {DEPARTMENTS.map((department) => <span key={department}>{t(`ui.department.${department}`)}</span>)}
+  <span className="skills-title">
+    <StarsHelp />
+    <span className="skills skills-head" aria-hidden="true">
+      {DEPARTMENTS.map((department) => <span key={department}>{t(`ui.department.${department}`)}</span>)}
+    </span>
   </span>
 );
 

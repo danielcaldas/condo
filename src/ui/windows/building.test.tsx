@@ -1,11 +1,13 @@
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { ANGER } from '../../config/balance.ts';
 import type { AngerEntry } from '../../contracts/types.ts';
 import { formatMoney, nameAt, t } from '../../copy/index.ts';
 import { peopleNames } from '../../copy/names.ts';
 import { game as straightRoad } from '../../engine/core/fixture.ts';
 import { lotById } from '../../engine/helpers.ts';
 import { taskName } from '../format.ts';
+import { readHelp } from '../testing/help.ts';
 import { renderUi } from '../testing/render.tsx';
 
 const TODAY = 3_000;
@@ -282,4 +284,15 @@ describe('who is in this building', () => {
     change((state) => { state.workers[1]!.job = null; });
     expect(window).toHaveFocus();
   });
+});
+
+it('explains anger next to it, with the cooling that balance.ts has', async () => {
+  const cooling = ANGER as { coolPerCalmDay: number };
+  const before = cooling.coolPerCalmDay;
+  cooling.coolPerCalmDay = 7;
+  const { show } = setUp();
+  const { user, window } = show();
+  await readHelp(user, window, t('ui.building.anger'), t('help.anger', { cool: 7 }));
+  cooling.coolPerCalmDay = before;
+  expect(t('help.anger', { cool: 7 })).toContain('7');
 });

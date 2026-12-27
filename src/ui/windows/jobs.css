@@ -4,6 +4,8 @@
 .jobs-window .clay-list { grid-template-columns: repeat(3, 1fr); gap: 12px; }
 @media (max-width: 939px) { .jobs-window .clay-list { grid-template-columns: 1fr 1fr; } }
 
+.jobs-window .jobs-stars { float: right; margin-left: 12px; }
+
 /* One person: a card with their face, what they can do, what they say and what they cost. */
 .jobs-window .candidate {
   position: relative; display: grid; grid-template-columns: 84px 1fr; gap: 0 14px; padding: 10px 13px 13px; border-radius: var(--round-m);

@@ -1,9 +1,9 @@
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react';
-import { TIME } from '../../config/balance.ts';
+import { REPUTATION, TIME } from '../../config/balance.ts';
 import { formatMoney, t } from '../../copy/index.ts';
 import { FAST_TIMES, whyNotFast } from '../../engine/forward.ts';
 import { dayOf, isWeekend, weekdayOf } from '../../rules/time.ts';
-import { Button, Icon, Money, ProgressBar } from '../clay/index.ts';
+import { Button, Help, Icon, Money, ProgressBar } from '../clay/index.ts';
 import { weekdayLetter, weekdayName } from '../format.ts';
 import { useGameAccess, useGameValue } from '../game.tsx';
 
@@ -70,7 +70,10 @@ function Reputation() {
     <section className="plaque reputation" aria-label={t('ui.reputation')}>
       <Icon name="medal" size={40} />
       <div>
-        <span>{t('ui.reputation')} <strong>{reputation}</strong></span>
+        <span>
+          {t('ui.reputation')} <Help about={t('ui.reputation')} text={t('help.reputation', { loss: REPUTATION.lossPerLostBuilding })} />
+          <strong>{reputation}</strong>
+        </span>
         <ProgressBar label={t('ui.reputation')} value={reputation} />
       </div>
     </section>

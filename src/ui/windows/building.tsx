@@ -1,16 +1,18 @@
 import { type Ref, useLayoutEffect, useRef } from 'react';
 import { ANGER } from '../../config/balance.ts';
 import type { Building, GameState, IssueType, Task } from '../../contracts/types.ts';
-import { type CopyKey, formatMoney, t } from '../../copy/index.ts';
+import { type CopyKey, formatMoney, nameAt, t } from '../../copy/index.ts';
+import { peopleNames } from '../../copy/names.ts';
 import { lotById } from '../../engine/helpers.ts';
 import { worstCauses } from '../../rules/tasks.ts';
 import { frontOf } from '../../town/view/scene.ts';
-import { Badge, Button, EmptyState, ProgressBar } from '../clay/index.ts';
+import { Badge, Button, EmptyState, ProgressBar, useKeptFocus } from '../clay/index.ts';
 import { angerTone, buildingName, taskName } from '../format.ts';
 import { useGame, useGameAccess, useGameValue } from '../game.tsx';
-import { BuildingPicture } from '../pictures/index.ts';
+import { BuildingPicture, Portrait } from '../pictures/index.ts';
 import { TaskBoard } from './TaskBoard.tsx';
 import { isHanded, urgency } from './taskFacts.ts';
+import { useOpenPerson } from './TaskRow.tsx';
 import type { WindowDef } from './types.ts';
 import './building.css';
 
@@ -44,6 +46,34 @@ function Causes({ building, tasks }: { building: Building; tasks: readonly Task[
         })}
       </ul>
     </section>
+  );
+}
+
+/** The faces in the line, before the rest become a number. */
+const FACES = 4;
+
+/** The employees on their way to a task of this building or at it. The line keeps its height when empty. */
+function WhoIsHere({ state, tasks }: { state: GameState; tasks: readonly Task[] }) {
+  const openPerson = useOpenPerson();
+  const box = useRef<HTMLDivElement>(null);
+  const kept = useKeptFocus(box, () => box.current!.querySelector('button') ?? box.current!.closest<HTMLElement>('[role=dialog]'));
+  const here = new Map(tasks.map((task) => [task.id, task]));
+  const busy = state.workers.flatMap((worker) => {
+    const task = worker.job && here.get(worker.job.taskId);
+    return task ? [{ worker, task }] : [];
+  });
+  return (
+    <div ref={box} className="who-is-here" role="group" aria-label={t('help.building.who')} {...kept}>
+      {busy.slice(0, FACES).map(({ worker, task }) => {
+        const label = t('help.task.open', { who: nameAt(peopleNames, worker.nameIndex), task: taskName(task) });
+        return (
+          <button key={worker.id} type="button" aria-label={label} title={label} onClick={() => openPerson(worker.id)}>
+            <Portrait nameIndex={worker.nameIndex} size={28} />
+          </button>
+        );
+      })}
+      {busy.length > FACES && <span>{t('help.building.more', { count: busy.length - FACES })}</span>}
+    </div>
   );
 }
 
@@ -98,6 +128,7 @@ function Content() {
   return (
     <>
       <Hero state={state} building={building} tasks={tasks} top={top} />
+      <WhoIsHere key={`here-${building.id}`} state={state} tasks={tasks} />
       <TaskBoard
         key={building.id} state={state} todo={todo} handed={tasks.filter((task) => !todo.includes(task))}
         empty={<EmptyState icon="buildings" title={t('ui.building.quiet')}>{t('ui.building.quietDetail')}</EmptyState>}

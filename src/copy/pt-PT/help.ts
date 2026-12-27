@@ -9,4 +9,6 @@ export const help = {
   'help.price': 'Vem do trabalho e das viagens que o condomínio deve dar. Se pedires mais, é menos provável que aceitem.',
   'help.price.about': 'Preço sugerido',
   'help.task.open': '{who}: abrir a ficha. {task}',
+  'help.building.who': 'Quem está neste prédio',
+  'help.building.more': '+{count}',
 } satisfies Record<`help.${string}`, string>;

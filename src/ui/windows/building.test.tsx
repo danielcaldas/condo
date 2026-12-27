@@ -1,7 +1,8 @@
-import { screen, within } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { act, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import type { AngerEntry } from '../../contracts/types.ts';
-import { formatMoney, t } from '../../copy/index.ts';
+import { formatMoney, nameAt, t } from '../../copy/index.ts';
+import { peopleNames } from '../../copy/names.ts';
 import { game as straightRoad } from '../../engine/core/fixture.ts';
 import { lotById } from '../../engine/helpers.ts';
 import { taskName } from '../format.ts';
@@ -214,4 +215,71 @@ it('says which supplies are off', () => {
 
 it('says when all is well', () => {
   expect(setUp().show().window).toHaveTextContent('Tudo em ordem');
+});
+
+describe('who is in this building', () => {
+  const PIPE = 'Cano a pingar';
+  const line = (window: HTMLElement) => within(window).getByRole('group', { name: t('help.building.who') });
+  const faces = (window: HTMLElement) => within(line(window)).queryAllByRole('button').map((button) => button.getAttribute('aria-label'));
+  const open = (nameIndex: number, task = PIPE) => t('help.task.open', { who: nameAt(peopleNames, nameIndex), task });
+  const pipe = { place: 'mid', issue: 'leakingPipe', dueTick: TODAY + 900 } as const;
+
+  it('keeps an empty line while nobody is there, under the facts', () => {
+    const { task, show } = setUp();
+    task('issue', 18, pipe);
+    const { window } = show();
+    expect(line(window)).toBeEmptyDOMElement();
+    expect(line(window).previousElementSibling).toHaveClass('hero');
+  });
+
+  it('shows those on the way and at work here, and not those busy elsewhere or free', () => {
+    const { task, show, worker, assign } = setUp();
+    assign(worker(0, { nameIndex: 3 }), task('issue', 18, pipe));
+    assign(worker(0, { nameIndex: 4 }), task('cleaning', 10, { place: 'near' }));
+    worker(0, { nameIndex: 5 });
+    const { window, tick, store } = show();
+    expect(store.getState().workers[0]!.job!.phase).toBe('travel');
+    expect(faces(window)).toEqual([open(3)]);
+    expect(line(window).querySelector('.portrait')).toHaveAttribute('width', '28');
+    tick(30);
+    expect(store.getState().workers[0]!.job!.phase).toBe('work');
+    expect(faces(window)).toEqual([open(3)]);
+    tick(200);
+    expect(faces(window)).toEqual([]);
+  });
+
+  it('shows four and how many more there are', () => {
+    const { task, show, worker, assign } = setUp();
+    for (let i = 0; i < 4; i += 1) assign(worker(0, { nameIndex: i }), task('issue', 18, pipe));
+    const { window, change } = show();
+    expect(faces(window)).toHaveLength(4);
+    expect(line(window)).not.toHaveTextContent('+');
+    change(() => { assign(worker(0, { nameIndex: 4 }), task('issue', 18, pipe)); });
+    expect(faces(window)).toEqual([0, 1, 2, 3].map((i) => open(i)));
+    expect(line(window)).toHaveTextContent('+1');
+  });
+
+  it('opens the person whose face is picked', async () => {
+    const { task, show, worker, assign } = setUp();
+    assign(worker(0, { nameIndex: 3 }), task('issue', 18, pipe));
+    assign(worker(0, { nameIndex: 4 }), task('issue', 18, pipe));
+    const { window, user } = show();
+    await user.click(within(line(window)).getByRole('button', { name: open(4) }));
+    const team = screen.getByRole('dialog', { name: t('ui.workers.title') });
+    expect(within(team).getByRole('heading', { level: 3 })).toHaveTextContent(nameAt(peopleNames, 4));
+  });
+
+  it('keeps the keyboard in the line when the focused face leaves', () => {
+    const { task, show, worker, assign } = setUp();
+    const [ana, rui] = [worker(0, { nameIndex: 3 }), worker(0, { nameIndex: 4 })];
+    assign(ana, task('issue', 18, pipe));
+    assign(rui, task('issue', 18, pipe));
+    const { window, change } = show();
+    const button = (name: string) => within(line(window)).getByRole('button', { name });
+    act(() => button(open(3)).focus());
+    change((state) => { state.workers[0]!.job = null; });
+    expect(button(open(4))).toHaveFocus();
+    change((state) => { state.workers[1]!.job = null; });
+    expect(window).toHaveFocus();
+  });
 });

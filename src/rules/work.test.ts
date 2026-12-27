@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import type { IssueType, Task, Worker } from '../contracts/types.ts';
+import { afterEach, describe, expect, it } from 'vitest';
+import { SKILLS } from '../config/balance.ts';
+import type { IssueType, Player, Task, Worker } from '../contracts/types.ts';
 import { accuracyOf, isOnDuty, relapseChance, workTicks } from './work.ts';
 
 const MONDAY = 0;
@@ -26,6 +27,11 @@ function worker(changes: Partial<Worker> = {}): Worker {
     ...changes,
   };
 }
+
+/** Level 3 in everything: 80 points. */
+const player: Player = {
+  id: 'player', pos: { x: 0, y: 0 }, movement: null, job: null, skills: { office: 80, cleaning: 80, maintenance: 80 },
+};
 
 function task(changes: Partial<Task> = {}): Task {
   return {
@@ -84,21 +90,21 @@ describe('isOnDuty', () => {
 
 describe('workTicks', () => {
   it('takes the player the base time, weekends included', () => {
-    expect(workTicks(task(), null, MONDAY)).toBe(100);
-    expect(workTicks(task(), null, SATURDAY)).toBe(100);
-    expect(workTicks(issueTask('stuckElevator', 25), null, SUNDAY)).toBe(250);
+    expect(workTicks(task(), player, MONDAY)).toBe(100);
+    expect(workTicks(task(), player, SATURDAY)).toBe(100);
+    expect(workTicks(issueTask('stuckElevator', 25), player, SUNDAY)).toBe(250);
   });
 
   it('doubles a bill exactly at its due tick', () => {
     // Ticks 2399 and 2400 are on a Monday and a Tuesday, so no weekend penalty gets in the way.
-    expect(workTicks(bill, null, 2399)).toBe(50);
-    expect(workTicks(bill, null, 2400)).toBe(100);
+    expect(workTicks(bill, player, 2399)).toBe(50);
+    expect(workTicks(bill, player, 2400)).toBe(100);
     expect(workTicks(bill, worker(), 2399)).toBe(50);
     expect(workTicks(bill, worker(), 2400)).toBe(100);
   });
 
   it('does not slow other overdue tasks', () => {
-    expect(workTicks({ ...email, dueTick: 300 }, null, 600)).toBe(40);
+    expect(workTicks({ ...email, dueTick: 300 }, player, 600)).toBe(40);
   });
 
   it.each([[0, 200], [1, 150], [2, 100], [3, 80]])('with %i stars takes %i ticks for 10s', (stars, ticks) => {
@@ -116,12 +122,12 @@ describe('workTicks', () => {
   it('ignores stars on a task with no department', () => {
     const inspection = task({ kind: 'inspection', department: null });
     expect(workTicks(inspection, maintenance(0), MONDAY)).toBe(100);
-    expect(workTicks(inspection, null, MONDAY)).toBe(100);
+    expect(workTicks(inspection, player, MONDAY)).toBe(100);
   });
 
   it('takes no time for a task with no work', () => {
     const meeting = task({ kind: 'meeting', department: null, baseSeconds: 0 });
-    expect(workTicks(meeting, null, MONDAY)).toBe(0);
+    expect(workTicks(meeting, player, MONDAY)).toBe(0);
     expect(workTicks(meeting, worker(), SATURDAY)).toBe(0);
   });
 
@@ -179,8 +185,8 @@ describe('workTicks', () => {
 
 describe('relapseChance', () => {
   it('counts the player as 2 stars, weekends included', () => {
-    expect(relapseChance('leakingPipe', null, MONDAY)).toBe(0.1);
-    expect(relapseChance('fire', null, SATURDAY)).toBe(0.1);
+    expect(relapseChance('leakingPipe', player, MONDAY)).toBe(0.1);
+    expect(relapseChance('fire', player, SATURDAY)).toBe(0.1);
   });
 
   it.each([[0, 0.4], [1, 0.25], [2, 0.1], [3, 0.05]])('with %i maintenance stars is %f', (stars, chance) => {
@@ -215,7 +221,7 @@ describe('relapseChance', () => {
 
 describe('accuracyOf', () => {
   it('never fails the player', () => {
-    expect(accuracyOf(null)).toBe(1);
+    expect(accuracyOf(player)).toBe(1);
   });
 
   it.each([[1, 0.8], [2, 0.85], [3, 0.9], [4, 0.95], [5, 1]])('at level %i is %f', (accuracyLevel, chance) => {
@@ -233,5 +239,35 @@ describe('accuracyOf', () => {
   it('is not changed by other traits', () => {
     expect(accuracyOf(worker({ trait: 'quick' }))).toBe(0.8);
     expect(accuracyOf(worker({ trait: 'relentless' }))).toBe(0.8);
+  });
+});
+
+describe('the skills of the player', () => {
+  const levels = { ...SKILLS.levels };
+  afterEach(() => void Object.assign(SKILLS.levels, levels));
+  /** The values the levels will have, so that it shows which one is read. */
+  const differ = () => Object.assign(SKILLS.levels, {
+    1: { fromPoints: 0, timeFactor: 1.25, returnChance: 0.15 },
+    4: { fromPoints: 250, timeFactor: 0.9, returnChance: 0.07 },
+  });
+  const uneven: Player = { ...player, skills: { office: 0, cleaning: 250, maintenance: 80 } };
+
+  it('set the time of a task by the level in its department', () => {
+    differ();
+    expect(workTicks(email, uneven, MONDAY)).toBe(50);
+    expect(workTicks(task(), uneven, MONDAY)).toBe(90);
+    expect(workTicks(issueTask('leakingPipe', 18), uneven, MONDAY)).toBe(180);
+  });
+
+  it('leave a task without a department as it is', () => {
+    differ();
+    const inspection = task({ kind: 'inspection', department: null });
+    expect(workTicks(inspection, { ...player, skills: { office: 0, cleaning: 0, maintenance: 0 } }, MONDAY)).toBe(100);
+  });
+
+  it('set the chance that a repair comes back by the level in maintenance', () => {
+    differ();
+    expect(relapseChance('leakingPipe', { ...player, skills: { office: 0, cleaning: 0, maintenance: 250 } }, MONDAY)).toBe(0.07);
+    expect(relapseChance('leakingPipe', { ...player, skills: { office: 250, cleaning: 250, maintenance: 0 } }, MONDAY)).toBe(0.15);
   });
 });

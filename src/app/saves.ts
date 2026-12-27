@@ -1,10 +1,11 @@
 /** One saved game, as JSON of the state. Its `version` says which shape it has. */
 import type { GameState } from '../contracts/types.ts';
 import { readState } from './readState.ts';
+import { upgradeSave } from './upgradeSave.ts';
 
 export const SAVE_KEY = 'condo.save';
 export const BACKUP_KEY = 'condo.save.backup';
-const VERSION: GameState['version'] = 1;
+const VERSION: GameState['version'] = 2;
 
 export type SaveProblem = 'corrupt' | 'version';
 export type Loaded =
@@ -34,7 +35,7 @@ export function browserStorage(): SaveStorage | null {
 
 function read(text: string): Loaded {
   try {
-    const saved: unknown = JSON.parse(text);
+    const saved = upgradeSave(JSON.parse(text));
     const version = (saved as { version?: unknown } | null)?.version;
     if (typeof version === 'number' && version !== VERSION) return { status: 'broken', problem: 'version' };
     return { status: 'ok', state: readState(saved) };

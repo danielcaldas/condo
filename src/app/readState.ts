@@ -10,8 +10,8 @@ import {
   DISTRICTS, ISSUES, MEETING, SIZE_FEATURES, STARS, TASKS, TRAITS, UPGRADES, VEHICLES,
 } from '../config/balance.ts';
 import type {
-  Actor, AngerEntry, Building, Candidate, Complaint, Department, District, Feature, GameState, Job, Lot, Meeting,
-  Movement, PromiseRecord, Proposal, ProposalLines, Relapse, Route, Shop, Specialty, Task, Tile, TownMap, Worker,
+  AngerEntry, Building, Candidate, Complaint, Department, District, Feature, GameState, Job, Lot, Meeting,
+  Movement, Player, PromiseRecord, Proposal, ProposalLines, Relapse, Route, Shop, Specialty, Task, Tile, TownMap, Worker,
 } from '../contracts/types.ts';
 import { roadDistance } from '../town/roads.ts';
 
@@ -69,8 +69,8 @@ const positive: Check<number> = (value, path) => {
 };
 const count = whole(0);
 const anyWhole = whole(Number.MIN_SAFE_INTEGER);
-const one: Check<1> = (value, path) => {
-  if (value !== 1) fail(path, value);
+const two: Check<2> = (value, path) => {
+  if (value !== 2) fail(path, value);
 };
 const oneOrTwo = whole(1, 2) as Check<1 | 2>;
 
@@ -132,7 +132,7 @@ const complaint = object<Complaint>({
 });
 
 const gameState: Check<GameState> = object<GameState>({
-  version: one,
+  version: two,
   seed: anyWhole,
   rng: anyWhole,
   tick: count,
@@ -143,7 +143,9 @@ const gameState: Check<GameState> = object<GameState>({
   shops: list(object<Shop>({ id: text, lotId: text })),
   buildings: list(building),
   tasks: list(task),
-  player: object<Actor>(actorFields),
+  player: object<Player>({
+    ...actorFields, skills: object<Player['skills']>({ office: positive, cleaning: positive, maintenance: positive }),
+  }),
   workers: list(worker),
   candidates: list(object<Candidate>(candidateFields)),
   proposals: list(proposal),

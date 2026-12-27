@@ -5,9 +5,9 @@ import { accuracyOf, workTicks } from '../../rules/work.ts';
 import { lotById, stopActor } from '../helpers.ts';
 import { nearestShopAccess, routeTo, travelTicks } from './routes.ts';
 
-/** The worker behind this actor, or null for the player. */
+/** The worker behind this actor, or undefined for the player. */
 function workerOf(state: GameState, actor: Actor) {
-  return state.workers.find(({ id }) => id === actor.id) ?? null;
+  return state.workers.find(({ id }) => id === actor.id);
 }
 
 /** Paperwork is done at the nearest shop, everything else at the building. */
@@ -19,7 +19,7 @@ function placeOf(state: GameState, actor: Actor, task: Task): Tile {
 
 /** `now` is the time work starts, which fixes how long it takes. */
 function startWork(ctx: Ctx, actor: Actor, task: Task, now: number): void {
-  const totalTicks = workTicks(task, workerOf(ctx.state, actor), now);
+  const totalTicks = workTicks(task, workerOf(ctx.state, actor) ?? ctx.state.player, now);
   actor.job = { taskId: task.id, phase: 'work', elapsedTicks: 0, totalTicks, attempt: 1 };
   // Nothing to do there (a meeting): arriving completes it.
   if (totalTicks === 0) ctx.completeTask(task, actor.id);

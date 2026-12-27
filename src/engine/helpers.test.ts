@@ -59,7 +59,7 @@ describe('createBaseState', () => {
   it('starts a company that still has to choose its shop', () => {
     const state = createBaseState(7);
     expect(state).toMatchObject({
-      version: 1, seed: 7, tick: 0, phase: 'choosingShop', paused: false,
+      version: 2, seed: 7, tick: 0, phase: 'choosingShop', paused: false,
       cashCents: START.cashCents, reputation: START.reputation, vehicleLevel: 0,
       autoPricePercent: PROPOSALS.defaultAutoPricePercent, overtimeCents: 0, weekCommissionCents: 0,
       shops: [], tasks: [], workers: [], candidates: [], proposals: [], weeklyProfitCents: [],
@@ -67,6 +67,10 @@ describe('createBaseState', () => {
     });
     expect(state.town.seed).toBe(7);
     expect(state.town.districts.map((district) => district.index)).toEqual([0]);
+  });
+
+  it('gives the player no points yet, in any department', () => {
+    expect(createBaseState(7).player.skills).toEqual({ office: 0, cleaning: 0, maintenance: 0 });
   });
 
   it('gives it one small building at the suggested fee, with the player at its door', () => {
@@ -78,7 +82,8 @@ describe('createBaseState', () => {
     expect(building).toMatchObject({ size: START.buildingSize, features: [], anger: 0, angerLog: [] });
     expect(building.weeklyFeeCents)
       .toBe(totalOf(suggestedLines('S', [], district, PRICING.referenceDistanceTiles)));
-    expect(state.player).toEqual({ id: 'player', pos: lot.access, movement: null, job: null });
+    const skills = { office: 0, cleaning: 0, maintenance: 0 };
+    expect(state.player).toEqual({ id: 'player', pos: lot.access, movement: null, job: null, skills });
     expect(state.player.pos).not.toBe(lot.access);
     expect(newId(state, 'x')).not.toBe(building.id);
   });
@@ -408,7 +413,9 @@ describe('stopActor', () => {
     const pos = { ...ctx.state.player.pos };
     assign(ctx.state.player, task);
     stopActor(ctx.state, ctx.state.player);
-    expect(ctx.state.player).toEqual({ id: 'player', pos, movement: null, job: null });
+    expect(ctx.state.player).toEqual({
+      id: 'player', pos, movement: null, job: null, skills: { office: 0, cleaning: 0, maintenance: 0 },
+    });
     expect(task.assignee).toBeNull();
     expect(ctx.state.tasks).toEqual([task]);
   });

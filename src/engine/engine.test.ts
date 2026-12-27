@@ -3,6 +3,7 @@ import { START, TIME } from '../config/balance.ts';
 import type { Command, CommandResult, Ctx, EngineModule, GameEvent } from '../contracts/api.ts';
 import type { GameState, Meeting, Task } from '../contracts/types.ts';
 import { nextRandom } from '../rules/random.ts';
+import { makeWorker } from '../testing/make.ts';
 import { createEngine } from './engine.ts';
 import { addTask, createBaseState, stopActor } from './helpers.ts';
 
@@ -371,10 +372,10 @@ describe('completeTask', () => {
     third.blockedBy = second.id;
     state.player.job = { taskId: first.id, phase: 'work', elapsedTicks: 9, totalTicks: 9, attempt: 1 };
     first.assignee = 'player';
-    state.workers.push({
-      ...structuredClone(state.player), id: 'w',
+    state.workers.push(makeWorker({
+      id: 'w', pos: { ...state.player.pos },
       job: { taskId: third.id, phase: 'travel', elapsedTicks: 0, totalTicks: 9, attempt: 1 },
-    } as GameState['workers'][number]);
+    }));
 
     const events = complete(first);
 

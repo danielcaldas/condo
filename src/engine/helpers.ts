@@ -222,7 +222,7 @@ export function stopActor(state: GameState, actor: Actor): void {
 export function createBaseState(seed: number, carriedCents?: number): GameState {
   const district = generateDistrict(seed, 0);
   const state: GameState = {
-    version: 1,
+    version: 2,
     seed,
     // Not the seed itself: district 0 is generated from that stream.
     rng: ~seed,
@@ -234,7 +234,9 @@ export function createBaseState(seed: number, carriedCents?: number): GameState 
     shops: [],
     buildings: [],
     tasks: [],
-    player: { id: 'player', pos: { x: 0, y: 0 }, movement: null, job: null },
+    player: {
+      id: 'player', pos: { x: 0, y: 0 }, movement: null, job: null, skills: { office: 0, cleaning: 0, maintenance: 0 },
+    },
     workers: [],
     candidates: [],
     proposals: [],

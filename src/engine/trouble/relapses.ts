@@ -14,8 +14,8 @@ export function scheduleRelapse(ctx: Ctx, task: Task, actorId: Id): void {
   if (!isIssue(task)) return;
   const { issue, buildingId } = task;
   if (!state.buildings.some(({ id }) => id === buildingId)) return;
-  const worker = state.workers.find(({ id }) => id === actorId) ?? null;
-  if (ctx.random() >= relapseChance(issue, worker, state.tick)) return;
+  const who = state.workers.find(({ id }) => id === actorId) ?? state.player;
+  if (ctx.random() >= relapseChance(issue, who, state.tick)) return;
   const wait = randomInt(ctx.random, RELAPSE_DELAY_DAYS.min, RELAPSE_DELAY_DAYS.max);
   state.relapses.push({ buildingId: buildingId!, issue, dueTick: state.tick + days(wait) });
 }

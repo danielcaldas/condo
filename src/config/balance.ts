@@ -333,11 +333,31 @@ export const STARS: Record<StarCount, { timeFactor: number; returnChance: number
   3: { timeFactor: 0.8, returnChance: 0.05 },
 };
 
+/** The player never fails the accuracy check. How fast they work depends on their skills. */
+export const PLAYER: { accuracy: number } = { accuracy: 1 };
+
+export type SkillLevel = 1 | 2 | 3 | 4 | 5;
+
 /**
- * The player works as 2 stars in everything, including the 10% return chance of STARS[2],
- * and never fails the accuracy check.
+ * The player's skill in each department. A finished task gives pointsPerSecond for each second of its
+ * baseSeconds. timeFactor applies to tasks of the department, returnChance to repaired issues (maintenance).
+ * Level 3 is the pace of samples, tests and old saves. All levels are alike until learning is in the game.
  */
-export const PLAYER: { stars: StarCount; accuracy: number } = { stars: 2, accuracy: 1 };
+export const SKILLS: {
+  maxLevel: SkillLevel;
+  pointsPerSecond: number;
+  levels: Record<SkillLevel, { fromPoints: number; timeFactor: number; returnChance: number }>;
+} = {
+  maxLevel: 5,
+  pointsPerSecond: 1,
+  levels: {
+    1: { fromPoints: 0, timeFactor: 1, returnChance: 0.1 },
+    2: { fromPoints: 12, timeFactor: 1, returnChance: 0.1 },
+    3: { fromPoints: 80, timeFactor: 1, returnChance: 0.1 },
+    4: { fromPoints: 250, timeFactor: 1, returnChance: 0.1 },
+    5: { fromPoints: 700, timeFactor: 1, returnChance: 0.1 },
+  },
+};
 
 export const TRAITS: Record<Trait, {
   neverAbsent: boolean;

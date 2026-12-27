@@ -1,6 +1,6 @@
 /** What the windows say about a task, and which task comes first. The rules stay in the engine. */
 import { MEETING, REPUTATION, TASKS, TIME } from '../../config/balance.ts';
-import type { Actor, GameState, Id, Task } from '../../contracts/types.ts';
+import type { Actor, GameState, Id, Player, Task } from '../../contracts/types.ts';
 import { formatMoney, nameAt, t } from '../../copy/index.ts';
 import { peopleNames } from '../../copy/names.ts';
 import { actorById } from '../../engine/helpers.ts';
@@ -67,13 +67,13 @@ function cutText(state: GameState, { id, kind, utility, dueTick }: Task): string
 }
 
 /** Where it is done, how far that is for the player, and how long it takes there. */
-export function timesText(task: Task, travel: number, tick: number): string {
+export function timesText(task: Task, player: Player, travel: number, tick: number): string {
   const { kind, place, dueTick } = task;
   if (kind === 'meeting' && tick + travel > dueTick) return t('ui.task.tooFar', { travel: inSeconds(travel) });
   const where = travel
     ? t(`ui.task.${place}`, { travel: inSeconds(travel) }) : t(place === 'shop' ? 'ui.task.atShop' : 'ui.task.atSite');
   if (kind === 'meeting') return `${where}, ${t('ui.task.playerOnly')}`;
-  return `${where}, ${t('ui.task.work', { work: inSeconds(workTicks(task, null, tick + travel)) })}`;
+  return `${where}, ${t('ui.task.work', { work: inSeconds(workTicks(task, player, tick + travel)) })}`;
 }
 
 function commissionOf({ buildings }: GameState, { kind, buildingId }: Task): string | null {
@@ -103,7 +103,7 @@ export function taskRowProps(state: GameState, task: Task, travel: (task: Task) 
     daily: daily > 0 ? t(late ? 'ui.task.daily' : 'ui.task.dailyIfLate', { anger: daily }) : null,
     promised: promise !== undefined, commission: commissionOf(state, task),
     id: task.id, startId: first.id, startName: taskName(first), waiting: first !== task,
-    times: timesText(first, travel(first), tick),
+    times: timesText(first, player, travel(first), tick),
     playerOnly: first.kind === 'meeting',
     who: first.assignee && whoIs(state, first.assignee),
     mine: first.assignee === player.id,

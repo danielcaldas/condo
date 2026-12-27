@@ -17,6 +17,7 @@ import { issueWeights, suggestedLines, totalOf, weeklyWageCents } from '../rules
 import { nextRandom, pickWeighted, randomInt } from '../rules/random.ts';
 import { dailyAnger, worstCauses } from '../rules/tasks.ts';
 import { dayOf, days, weekdayOf } from '../rules/time.ts';
+import { skillsAt } from '../rules/skills.ts';
 import { accuracyOf, workTicks } from '../rules/work.ts';
 import { generateDistrict } from '../town/generator.ts';
 import { roadDistance } from '../town/roads.ts';
@@ -266,8 +267,8 @@ function travelTo(state: GameState, actor: Actor, job: Task, done: number): void
 function workOn(state: GameState, actor: Actor, job: Task, done: number): void {
   actor.pos = { ...placeOf(state, actor, job) };
   actor.movement = null;
-  const worker = state.workers.find((w) => w.id === actor.id) ?? null;
-  take(actor, job, 'work', workTicks(job, worker, state.tick), done);
+  const who = state.workers.find((w) => w.id === actor.id) ?? state.player;
+  take(actor, job, 'work', workTicks(job, who, state.tick), done);
 }
 
 /** Nobody stands about beside free work they cover: whoever has no job covers only the rest. */
@@ -306,9 +307,16 @@ const freeLots = (state: GameState, district: number) =>
 
 // The samples
 
+/** A sample's player is at level 3 in everything, the pace the samples were built with. */
+function sampleState(seed: number): GameState {
+  const state = createBaseState(seed);
+  state.player.skills = skillsAt(3);
+  return state;
+}
+
 /** Day 2: the first shop, the starter building and the first things to do. */
 function early(): GameState {
-  const state = createBaseState(2024);
+  const state = sampleState(2024);
   state.tick = days(1) + 90;
   addShop(state, lotsIn(state, 0, 'shop')[0]!);
   const home = state.buildings[0]!;
@@ -324,7 +332,7 @@ function early(): GameState {
 
 /** Wednesday of week 6: a small company with more to do than it can manage. */
 function busy(): GameState {
-  const state = createBaseState(1998);
+  const state = sampleState(1998);
   state.tick = days(37) + 140;
   state.reputation = 60;
   state.vehicleLevel = 1;
@@ -578,7 +586,7 @@ function manyWorkers(state: GameState): void {
 
 /** Week 15: the whole town, and chaos. */
 function huge(): GameState {
-  const state = createBaseState(31);
+  const state = sampleState(31);
   state.tick = days(800) + 150;
   state.reputation = 80;
   state.vehicleLevel = VEHICLES.levels.length;

@@ -74,6 +74,9 @@ export interface Job {
 }
 export interface Actor { id: Id; pos: Tile; movement: Movement | null; job: Job | null }
 
+/** Points earned in each department. */
+export interface Player extends Actor { skills: Record<Department, number> }
+
 export interface Candidate {
   id: Id;
   nameIndex: number;
@@ -109,7 +112,7 @@ export interface PromiseRecord { buildingId: Id; taskId: Id; dueTick: number }
 export interface Relapse { buildingId: Id; issue: IssueType; dueTick: number }
 
 export interface GameState {
-  version: 1;
+  version: 2;
   seed: number;
   rng: number;
   tick: number;
@@ -120,7 +123,7 @@ export interface GameState {
   shops: Shop[];
   buildings: Building[];
   tasks: Task[];
-  player: Actor;
+  player: Player;
   workers: Worker[];
   candidates: Candidate[];
   proposals: Proposal[];

@@ -194,6 +194,9 @@ const cases: Case[] = [
     entry.day = Math.floor(s.tick / 300) - 29;
   }],
   ['hole in a list', /state\.tasks\[0\] is a hole/, (s) => { delete s.tasks[0]; }],
+  ['no skills', /state\.player\.skills is missing/, (s) => { delete (s.player as Partial<GameState['player']>).skills; }],
+  ['a department without points', /player: office points/, (s) => { delete (s.player.skills as Partial<GameState['player']['skills']>).office; }],
+  ['points below zero', /player: cleaning points/, (s) => { s.player.skills.cleaning = -1; }],
   ['unknown task kind', /unknown kind "chore"/, (s) => { free(s).kind = 'chore' as never; }],
   ['unknown issue', /unknown issue "flood"/, (s) => { task(s, (t) => t.issue).issue = 'flood' as never; }],
   ['unknown size', /unknown size "XL"/, (s) => { s.buildings[0]!.size = 'XL' as never; }],

@@ -112,6 +112,10 @@ describe('a damaged game', () => {
     ['a level above the last', (s) => { s.workers[0]!.speedLevel = 6; }, '.speedLevel'],
     ['a level below the first', (s) => { s.workers[0]!.accuracyLevel = 0; }, '.accuracyLevel'],
     ['vehicles nobody sells', (s) => { s.vehicleLevel = 3; }, 'vehicleLevel'],
+    ['no skills', (s) => { delete (s.player as Partial<GameState['player']>).skills; }, 'state.player.skills'],
+    ['a department without points', (s) => { delete (s.player.skills as Partial<GameState['player']['skills']>).maintenance; }, '.skills.maintenance'],
+    ['points below zero', (s) => { s.player.skills.office = -1; }, '.skills.office'],
+    ['the shape of before', (s) => { s.version = 1 as 2; }, 'state.version'],
     ['a third attempt', (s) => { busyWorker(s).job!.attempt = 3 as 2; }, '.attempt'],
 
     ['a town of another seed', (s) => { s.town.seed += 1; }, 'another seed'],
@@ -121,7 +125,7 @@ describe('a damaged game', () => {
     ['roads that do not hang together', (s) => {
       // An island: two tiles of road far from everything.
       s.town.districts[0]!.roads.push({ x: 900, y: 900 }, { x: 901, y: 900 });
-      s.player = { id: 'player', pos: { x: 900, y: 900 }, movement: null, job: null };
+      s.player = { ...s.player, pos: { x: 900, y: 900 }, movement: null, job: null };
       for (const task of s.tasks) if (task.assignee === 'player') task.assignee = null;
     }, 'player is off the road'],
 

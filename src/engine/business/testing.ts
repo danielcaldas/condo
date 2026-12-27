@@ -4,6 +4,7 @@ import type { Command, EngineModule, GameEvent } from '../../contracts/api.ts';
 import type {
   Candidate, GameState, Id, Lot, Proposal, ProposalLines, Worker,
 } from '../../contracts/types.ts';
+import { skillsAt } from '../../rules/skills.ts';
 import { makeWorker } from '../../testing/make.ts';
 import { generateDistrict } from '../../town/generator.ts';
 import { createEngine } from '../engine.ts';
@@ -45,6 +46,7 @@ export function openDistrict(state: GameState, index: number): void {
 export function newCompany(seed = 1, core: EngineModule = fakeCore()) {
   const engine = createEngine([core, businessModule]);
   const state = engine.create(seed);
+  state.player.skills = skillsAt(3);
   const send = (...commands: Command[]) => engine.advance(state, commands);
   return { engine, state, send };
 }

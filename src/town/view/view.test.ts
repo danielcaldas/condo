@@ -1034,6 +1034,22 @@ describe('the selected building', () => {
     expect(picked).toEqual(['building tower', 'building home']);
   });
 
+  it('is brought into the free part whole, with its pin, not just the ground it stands on', async () => {
+    reduced = true;
+    const { view, state } = await opened();
+    // A tall block, and a part of the map that is not much higher than it with its pin.
+    const free = { left: 0, top: 90, right: 640, bottom: 450 };
+    view.select('second');
+    view.focusOn(lotOf(state, 'second').tile, free);
+    frames(view, state);
+    const box = view.boxOf('second')!;
+    // The pin is about 110 pixels high.
+    expect(box.top - 110).toBeGreaterThanOrEqual(free.top);
+    expect(box.bottom).toBeLessThanOrEqual(free.bottom);
+    expect((box.top - 110 + box.bottom) / 2).toBeCloseTo((free.top + free.bottom) / 2, -1);
+    expect((box.left + box.right) / 2).toBeCloseTo((free.left + free.right) / 2, 0);
+  });
+
   it('gives back what it made when the view is destroyed', async () => {
     const { view, state } = await opened();
     view.select('home');

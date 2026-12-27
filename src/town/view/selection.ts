@@ -7,6 +7,7 @@ import { Container, Sprite, Texture } from 'pixi.js';
 import type { Box } from './camera.ts';
 import { TILE_WIDTH, type Point } from './iso.ts';
 import { drawPin, drawRing, paper, PIN_DETAIL } from './markers.ts';
+import { PIN } from './picking.ts';
 
 const DIM = { colour: 0x241b2f, alpha: 0.3 };
 /** From the outer one in. `reach` in view pixels, the same at every zoom. */
@@ -16,6 +17,8 @@ const AROUND = Array.from({ length: 8 }, (_, i) => ({ x: Math.cos((i * Math.PI) 
 const PIN_SIZE = 1.5;
 /** View pixels the pin rises and sinks, and the seconds that takes. */
 const BOB = { height: 8, seconds: 1.4 };
+/** View pixels the pin takes over a roof. */
+export const PIN_ROOM = (PIN.height + PIN.radius) * PIN_SIZE + BOB.height;
 /** Seconds a place pointed at stays marked. */
 const POINTED = 3;
 /** Longest step in seconds counted against them, so that a tab that was hidden takes none of them. */

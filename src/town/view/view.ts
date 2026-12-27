@@ -16,7 +16,7 @@ import { createMotion, type Motion } from './motion.ts';
 import { createPeople } from './people/people.ts';
 import { buildingTarget, frontFirst, lotTarget, pickAt, type Target } from './picking.ts';
 import { comparePlans, frontOf, landParts, lotParts, type SceneParts } from './scene.ts';
-import { createSelection } from './selection.ts';
+import { createSelection, PIN_ROOM } from './selection.ts';
 import { glowOf, loadArt, type Art } from './sprites.ts';
 import { createTrouble } from './trouble/trouble.ts';
 import { watchTown } from './watch.ts';
@@ -162,6 +162,11 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
     return pickAt(at, zoom, targets, trouble.signAt(at, zoom));
   };
 
+  const buildingAt = ({ x, y }: Tile): Target | undefined => buildingTargets.find(({ lotId }) => {
+    const { tile } = lots.get(lotId)!;
+    return tile.x === x && tile.y === y;
+  });
+
   const brighten = (target: Target | null): void => {
     // The selected building is seen as its copy.
     const copy = target?.id === selected ? selection.body : null;
@@ -261,6 +266,12 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       const off = asked?.room
         ? { x: (asked.room.left + asked.room.right - size.width) / 2, y: (asked.room.top + asked.room.bottom - size.height) / 2 }
         : { x: 0, y: 0 };
+      // The selected building is what has to show, from the tip of its pin down, not the ground it stands on.
+      const own = asked && !asked.framing ? buildingAt(asked.tiles[0]!) : undefined;
+      if (own && own.id === selected) {
+        places[0] = { x: places[0]!.x, y: (own.outline[0]!.y + own.outline[3]!.y) / 2 };
+        off.y += PIN_ROOM / 2;
+      }
       // A new town, also that of a new company, is shown at once: there is nothing to glide over.
       if (change.town) {
         const near = places[0] && { x: places[0].x - off.x / STREET_ZOOM, y: places[0].y - off.y / STREET_ZOOM, zoom: STREET_ZOOM };
@@ -295,11 +306,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       selection.show((chosen && onLots.get(chosen.lotId)?.placed.thing) ?? null, chosen?.outline[0]!.y ?? 0);
       if (pointed) {
         const at = middleOf(pointed);
-        const building = buildingTargets.find(({ lotId }) => {
-          const { tile } = lots.get(lotId)!;
-          return tile.x === pointed!.x && tile.y === pointed!.y;
-        });
-        selection.point(at, building?.outline[0]!.y ?? at.y);
+        selection.point(at, buildingAt(pointed)?.outline[0]!.y ?? at.y);
         pointed = null;
       }
       const marks = selection.update({

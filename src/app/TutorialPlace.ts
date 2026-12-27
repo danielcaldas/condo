@@ -68,7 +68,7 @@ export const arrowGoesBelow = ({ top }: Box): boolean => top < ARROW + 84;
 
 /** With how much each thing minds being covered. */
 const MINDS = [
-  ['.window.front', 10], ['.window:not(.front)', 2], ['.alerts .alert', 6], ['.player-status', 20], ['.computer > *', 6],
+  ['.window.front', 10], ['.window:not(.front)', 2], ['.alerts .alert', 6], ['.player-status', 20], ['.team-status', 6], ['.computer > *', 6],
   ['.top-bar', 6], ['.first-shop', 6], ['.app-notice', 6],
 ] as const;
 const EDGE = { side: 18, top: 92, bars: 124, bottom: 16 };

@@ -10,7 +10,7 @@ import { makeTask, makeWorker } from '../testing/make.ts';
 import { makeMeeting } from '../testing/samples.ts';
 import { GameUi } from './index.ts';
 import { createFakeStore } from './testing/fakeStore.ts';
-import { renderUi } from './testing/render.tsx';
+import { fakeProgress, renderUi } from './testing/render.tsx';
 
 const button = (name: string) => screen.getByRole('button', { name });
 const dialog = (name: string) => screen.queryByRole('dialog', { name });
@@ -553,7 +553,7 @@ describe('first shop', () => {
   it('highlights the lots again when the map arrives late', () => {
     const early = vi.fn();
     const late = vi.fn();
-    const props = { store: createFakeStore(straightTown()), focusOn: () => {}, selectedBuildingId: null, onSelectBuilding: () => {}, onNewGame: () => {} };
+    const props = { store: createFakeStore(straightTown()), focusOn: () => {}, progress: fakeProgress(), selectedBuildingId: null, onSelectBuilding: () => {}, onNewGame: () => {} };
     const { rerender } = render(<GameUi {...props} highlightLots={early} />);
     rerender(<GameUi {...props} highlightLots={late} />);
     expect(late.mock.calls).toEqual([[['a', 'b', 'c']]]);

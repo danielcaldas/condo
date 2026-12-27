@@ -5,6 +5,7 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Id } from '../../contracts/types.ts';
+import type { ProgressFiles } from '../../contracts/view.ts';
 import { GameUi } from '../index.ts';
 import { makeMeeting } from '../../testing/samples.ts';
 import { createFakeStore, type FakeStore, type Start } from '../testing/fakeStore.ts';
@@ -49,6 +50,13 @@ window.store = store;
 
 const focusOn = (tile: unknown) => console.info('focusOn', tile);
 const highlightLots = (ids: Id[]) => console.info('highlightLots', ids);
+/** No files in the workshop: the app is what reads and writes them. */
+const progress: ProgressFiles = {
+  exportGame: () => console.info('exportGame'),
+  read: async () => ({ status: 'broken', problem: 'corrupt' }),
+  open: () => false,
+  previous: () => null,
+};
 
 function Workshop() {
   const [selected, setSelected] = useState<Id | null>(null);
@@ -66,7 +74,7 @@ function Workshop() {
   if (options.has('pictures')) return <Pictures />;
   return (
     <>
-      <GameUi store={store} focusOn={focusOn} highlightLots={highlightLots} selectedBuildingId={selected} onSelectBuilding={setSelected} onNewGame={() => store.load('new')} />
+      <GameUi store={store} focusOn={focusOn} progress={progress} highlightLots={highlightLots} selectedBuildingId={selected} onSelectBuilding={setSelected} onNewGame={() => store.load('new')} />
       {!options.has('bare') && (
         <div className="dev">
           {names.map((start) => (

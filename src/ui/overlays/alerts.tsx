@@ -158,7 +158,7 @@ export function Alerts() {
       return openBuilding(building.id);
     }
     const { origin } = now.town.districts[place.district]!;
-    focusOn({ x: origin.x + TOWN.districtTiles / 2, y: origin.y + TOWN.districtTiles / 2 });
+    focusOn({ x: origin.x + TOWN.districtTiles / 2, y: origin.y + TOWN.districtTiles / 2 }, false);
     // The map takes no focus, and this notice is about to go.
     document.getElementById(COMPUTER_BUTTON)?.focus();
   }, [store, focusOn, openBuilding, openWindow, letGo]);

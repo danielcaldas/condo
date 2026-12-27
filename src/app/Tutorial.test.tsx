@@ -7,6 +7,7 @@ import { t } from '../copy/index.ts';
 import { lotById } from '../engine/helpers.ts';
 import { makeIssue, makeTask, makeWorker } from '../testing/make.ts';
 import { makeSample } from '../testing/samples.ts';
+import { fakeProgress } from '../ui/testing/render.tsx';
 import { GameUi } from '../ui/index.ts';
 import { createGameStore, newCompany } from './store.ts';
 import { fakeFrames, fakeStorage, layOut } from './testing.ts';
@@ -54,7 +55,7 @@ function setUp(state: GameState, { learnt, storage = fakeStorage(), home = null 
   const { unmount } = render(
     <>
       <div className="app-map" />
-      <GameUi store={store} focusOn={() => {}} highlightLots={() => {}} selectedBuildingId={null} onSelectBuilding={() => {}} onNewGame={() => {}} />
+      <GameUi store={store} focusOn={() => {}} progress={fakeProgress()} highlightLots={() => {}} selectedBuildingId={null} onSelectBuilding={() => {}} onNewGame={() => {}} />
       <Tutorial store={store} map={map} memory={memory} />
     </>,
   );

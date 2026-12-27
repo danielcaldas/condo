@@ -9,14 +9,24 @@ import { useState } from 'react';
 import { vi } from 'vitest';
 import type { GameEvent } from '../../contracts/api.ts';
 import type { GameState, Id, Tile } from '../../contracts/types.ts';
+import type { ProgressFiles } from '../../contracts/view.ts';
 import { type CopyKey, t } from '../../copy/index.ts';
 import { GameUi } from '../index.ts';
 import { createFakeStore, type Start } from './fakeStore.ts';
 
+/** Files that nothing has been written to or read from. */
+export const fakeProgress = () => ({
+  exportGame: vi.fn<ProgressFiles['exportGame']>(),
+  read: vi.fn<ProgressFiles['read']>(async () => ({ status: 'broken', problem: 'corrupt' })),
+  open: vi.fn<ProgressFiles['open']>(() => false),
+  previous: vi.fn<ProgressFiles['previous']>(() => null),
+});
+
 export function renderUi({ start = 'early', selected = null }: { start?: Start | GameState; selected?: Id | null } = {}) {
   const store = createFakeStore(start);
   const user = userEvent.setup();
-  const focusOn = vi.fn<(tile: Tile) => void>();
+  const focusOn = vi.fn<(tile: Tile, mark?: boolean) => void>();
+  const progress = fakeProgress();
   const highlightLots = vi.fn<(ids: Id[]) => void>();
   const onNewGame = vi.fn<() => void>();
   let selectFromMap: (id: Id | null) => void = () => {};
@@ -27,7 +37,7 @@ export function renderUi({ start = 'early', selected = null }: { start?: Start |
     selectFromMap = setSelected;
     return (
       <GameUi
-        store={store} focusOn={focusOn} highlightLots={highlightLots}
+        store={store} focusOn={focusOn} progress={progress} highlightLots={highlightLots}
         selectedBuildingId={selectedId} onSelectBuilding={setSelected} onNewGame={onNewGame}
       />
     );
@@ -38,6 +48,7 @@ export function renderUi({ start = 'early', selected = null }: { start?: Start |
     store,
     user,
     focusOn,
+    progress,
     highlightLots,
     onNewGame,
     tick: (count?: number) => act(() => store.tick(count)),

@@ -2,7 +2,7 @@
 import type { Box } from '../contracts/view.ts';
 
 /** Everything that may lie over the map, apart from the guide's own card. */
-const COVERS = ['.top-bar', '.first-shop', '.computer > *', '.player-status', '.window', '.alerts .alert', '.app-notice'].join();
+const COVERS = ['.top-bar', '.first-shop', '.computer > *', '.player-status', '.team-status', '.window', '.alerts .alert', '.app-notice'].join();
 
 export const boxOf = (element: Element): Box => {
   const { left, top, right, bottom } = element.getBoundingClientRect();

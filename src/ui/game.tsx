@@ -10,7 +10,7 @@
 import { createContext, type ReactNode, use, useSyncExternalStore } from 'react';
 import type { Command } from '../contracts/api.ts';
 import type { GameState, Id, Tile } from '../contracts/types.ts';
-import type { GameStore } from '../contracts/view.ts';
+import type { GameStore, ProgressFiles } from '../contracts/view.ts';
 import { t } from '../copy/index.ts';
 import { isClockRunning } from '../rules/time.ts';
 import { Button, type ButtonProps } from './clay/index.ts';
@@ -20,7 +20,9 @@ export interface GameAccess {
   store: GameStore;
   subscribe(listener: () => void): () => void;
   send(command: Command): void;
-  focusOn(tile: Tile): void;
+  /** `mark` is true unless the place is only a rough one, such as a district. */
+  focusOn(tile: Tile, mark?: boolean): void;
+  progress: ProgressFiles;
   highlightLots(ids: Id[]): void;
   selectedBuildingId: Id | null;
   /** Whose details the workers' window shows; null for the whole team. */

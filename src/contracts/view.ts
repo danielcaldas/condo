@@ -28,7 +28,12 @@ export interface TownView {
   render(state: GameState): void;
   /** Lots the player may pick right now, numbered from 1 in this order; empty for none. */
   highlightLots(ids: Id[]): void;
-  focusOn(tile: Tile): void;
+  /** Moves to a place, into the middle of `free`, the part of the map that nothing covers. */
+  focusOn(tile: Tile, free: Box): void;
+  /** The building that stands out until told otherwise; null for none. */
+  select(buildingId: Id | null): void;
+  /** Marks a place for a few seconds. */
+  point(tile: Tile): void;
   /** Shows all these tiles at once inside `free`, the part of the map that nothing covers. */
   frame(tiles: readonly Tile[], free: Box): void;
   /** Where a building is drawn now; null when it is not on the map. */
@@ -37,9 +42,25 @@ export interface TownView {
 }
 export type CreateTownView = (host: HTMLElement, options: TownViewOptions) => Promise<TownView>;
 
+/** A game that is not the one being played, with what was learnt in it. */
+export interface OtherGame { state: GameState; learnt: { done: readonly string[]; over: boolean } | null }
+export type ReadGame = { status: 'ok'; game: OtherGame } | { status: 'broken'; problem: 'corrupt' | 'version' };
+/** A game that travels: to a file and back. */
+export interface ProgressFiles {
+  /** Downloads the game as it is now. */
+  exportGame(): void;
+  read(file: File): Promise<ReadGame>;
+  /** Plays the other game. False, with nothing changed, when the current one could not be kept first. */
+  open(game: OtherGame): boolean;
+  /** The game the last import replaced, or null. */
+  previous(): OtherGame | null;
+}
+
 export interface GameUiProps {
   store: GameStore;
-  focusOn(tile: Tile): void;
+  /** `mark` is true unless the place is only a rough one, such as a district. */
+  focusOn(tile: Tile, mark?: boolean): void;
+  progress: ProgressFiles;
   /** Must be the same function on every render, or change only with the map: a new one gets the lots again. */
   highlightLots(ids: Id[]): void;
   selectedBuildingId: Id | null;

@@ -16,7 +16,8 @@ export const TUTORIAL_KEY = 'condo.tutorial';
 export interface TutorialMemory {
   /** Null for someone who was never here. */
   load(): Learnt | null;
-  save(learnt: Learnt): void;
+  /** Null forgets, as if the player had never been here. */
+  save(learnt: Learnt | null): void;
 }
 
 /** Without storage, or with something unreadable in it, the tutorial still works in this visit. */
@@ -33,7 +34,8 @@ export function createTutorialMemory(storage: SaveStorage | null): TutorialMemor
     },
     save(learnt) {
       try {
-        storage?.setItem(TUTORIAL_KEY, JSON.stringify(learnt));
+        if (learnt) storage?.setItem(TUTORIAL_KEY, JSON.stringify(learnt));
+        else storage?.removeItem(TUTORIAL_KEY);
       } catch {
         // The game itself already says when nothing can be kept.
       }

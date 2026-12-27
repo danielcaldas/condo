@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameState } from '../contracts/types.ts';
-import type { CreateTownView, TownView, TownViewOptions } from '../contracts/view.ts';
+import type { CreateTownView, OtherGame, TownView, TownViewOptions } from '../contracts/view.ts';
 import { t } from '../copy/index.ts';
 import { coreModule } from '../engine/core/index.ts';
 import { lotById } from '../engine/helpers.ts';
@@ -11,12 +11,14 @@ import { makeMeeting, makeSample } from '../testing/samples.ts';
 import { buildingName } from '../ui/format.ts';
 import { roadDistance } from '../town/roads.ts';
 import { App } from './App.tsx';
+import { createProgressFiles } from './progressFiles.ts';
 import { BACKUP_KEY, createSaves, SAVE_KEY } from './saves.ts';
 import { newCompany } from './store.ts';
 import { fakeFrames, fakeStorage, layOut, setHidden } from './testing.ts';
-import { createTutorialMemory } from './TutorialMemory.ts';
+import { createTutorialMemory, TUTORIAL_KEY } from './TutorialMemory.ts';
 
 vi.mock('../town/roads.ts', { spy: true });
+vi.mock('./progressFiles.ts', { spy: true });
 
 const SEEDS = [101, 202, 303];
 
@@ -30,7 +32,7 @@ function setUp({ sample, storage = fakeStorage(), strict = false, blocked = fals
   const createTownView: CreateTownView = (_, options) => new Promise((resolve, reject) => {
     asked.push({
       give() {
-        const view = { render: vi.fn<TownView['render']>(), highlightLots: vi.fn<TownView['highlightLots']>(), focusOn: vi.fn<TownView['focusOn']>(), frame: vi.fn<TownView['frame']>(), boxOf: vi.fn<TownView['boxOf']>(() => null), destroy: vi.fn<TownView['destroy']>() };
+        const view = { render: vi.fn<TownView['render']>(), highlightLots: vi.fn<TownView['highlightLots']>(), focusOn: vi.fn<TownView['focusOn']>(), frame: vi.fn<TownView['frame']>(), boxOf: vi.fn<TownView['boxOf']>(() => null), select: vi.fn<TownView['select']>(), point: vi.fn<TownView['point']>(), destroy: vi.fn<TownView['destroy']>() };
         views.push({ view, options });
         resolve(view);
       },
@@ -700,5 +702,107 @@ describe('starting and stopping', () => {
     expect(game.state().tick).toBe(early.tick + 20);
     act(() => setHidden(true));
     expect(game.saved()).toEqual(game.state());
+  });
+});
+
+describe('the map and the places of the game', () => {
+  it('is moved into the part that is free', async () => {
+    layOut({ '.top-bar': [0, 0, 1_024, 80], '.window': [0, 80, 400, 688] });
+    const game = setUp({ storage: withSave(makeSample('busy')) });
+    await game.mapComes();
+    const { id, lotId } = game.state().buildings[0]!;
+    act(() => game.map().options.onSelectBuilding(id));
+    await game.user.click(screen.getByRole('button', { name: t('ui.building.show') }));
+    expect(game.map().view.focusOn.mock.calls).toEqual([
+      [lotById(game.state(), lotId).tile, { left: 400, top: 80, right: 1_024, bottom: 768 }],
+    ]);
+  });
+});
+
+describe('another game in the place of this one', () => {
+  const guide = () => screen.queryByRole('region', { name: t('tutorial.title') });
+  beforeEach(() => layOut({ '.first-shop': [40, 525, 940, 243] }));
+
+  /** What App gave to the files of the game, which will call it when one is opened. */
+  const parts = () => vi.mocked(createProgressFiles).mock.lastCall![0];
+  const load = (other: OtherGame) => act(async () => parts().load(other));
+  const remembered = (storage: Game['storage']) => JSON.parse(storage.all.get(TUTORIAL_KEY) ?? 'null') as unknown;
+
+  it('is played, saved at once and drawn, with nothing selected', async () => {
+    const game = setUp({ storage: withSave(makeSample('busy')) });
+    await game.mapComes();
+    act(() => game.map().options.onSelectBuilding(game.state().buildings[1]!.id));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    const other = makeSample('early');
+    await load({ state: other, learnt: null });
+    expect(game.saved()).toEqual(other);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    game.seconds(0.1);
+    expect(game.state()).toBe(other);
+  });
+
+  it('has nothing selected, also when it is in the same town', async () => {
+    const game = setUp({ storage: withSave(makeSample('busy')) });
+    await game.mapComes();
+    act(() => game.map().options.onSelectBuilding(game.state().buildings[1]!.id));
+    await load({ state: { ...game.state() }, learnt: null });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('brings what was learnt in it, which the tutorial of the old game does not write over', async () => {
+    const game = setUp({ tutorial: true });
+    await game.mapComes();
+    expect(guide()).toBeVisible();
+    const learnt = { done: ['shop', 'bill'], over: false };
+    await load({ state: makeSample('early'), learnt });
+    expect(remembered(game.storage)).toEqual(learnt);
+    expect(within(guide()!).getByRole('img', { name: t('tutorial.progress', { done: 2, total: 5 }) })).toBeVisible();
+  });
+
+  it('starts the tutorial again from what it brings: finished, and then not', async () => {
+    const game = setUp({ tutorial: true });
+    await game.mapComes();
+    await load({ state: makeSample('early'), learnt: { done: [], over: true } });
+    expect(guide()).toBeNull();
+    await load({ state: newCompany(7), learnt: { done: [], over: false } });
+    expect(guide()).toBeVisible();
+  });
+
+  it('forgets what was learnt before, when it brings nothing', async () => {
+    const storage = fakeStorage();
+    storage.all.set(TUTORIAL_KEY, '{"done":["shop"],"over":false}');
+    const game = setUp({ tutorial: true, storage });
+    await game.mapComes();
+    await load({ state: makeSample('busy'), learnt: null });
+    expect(remembered(game.storage)).toBeNull();
+    // A company that far needs no lessons.
+    expect(guide()).toBeNull();
+  });
+
+  it('can be saved at any time by whoever keeps the files', async () => {
+    const game = setUp({ storage: withSave(makeSample('early')) });
+    await game.mapComes();
+    game.seconds(1);
+    expect(game.saved().tick).toBe(makeSample('early').tick);
+    act(() => parts().save());
+    expect(game.saved().tick).toBe(makeSample('early').tick + 10);
+  });
+
+  it('gets its files made once, with the game, the saves and the tutorial of the app', async () => {
+    vi.mocked(createProgressFiles).mockClear();
+    const game = setUp({ tutorial: true });
+    await game.mapComes();
+    await chooseFirst(game.user);
+    game.seconds(2);
+    expect(createProgressFiles).toHaveBeenCalledOnce();
+    expect(parts().store.getState()).toBe(game.state());
+    expect(parts().saves).not.toBeNull();
+    expect(parts().tutorial?.load()).toEqual({ done: ['shop'], over: false });
+  });
+
+  it('gets no saves and no tutorial in a sample', async () => {
+    const game = setUp({ tutorial: true, sample: makeSample('busy') });
+    await game.mapComes();
+    expect(parts()).toMatchObject({ saves: null, tutorial: null });
   });
 });

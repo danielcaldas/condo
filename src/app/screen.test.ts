@@ -43,6 +43,13 @@ describe('the page', () => {
     expect(freeMap()).toEqual(box(50, 30, 100, 60));
   });
 
+  it('counts the team as a cover too', () => {
+    document.body.innerHTML = '<div class="team-status"></div>';
+    layOut({ '.team-status': [70, 0, 30, 60] });
+    expect(freeMap()).toEqual(box(0, 0, 70, 60));
+    expect(isInSight(box(75, 35, 85, 45))).toBe(false);
+  });
+
   it('shows a place unless a good part of it is covered or off the screen', () => {
     expect(isInSight(box(60, 35, 70, 45))).toBe(true);
     // The guide steps aside.

@@ -6,7 +6,7 @@ import {
   Component, type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore,
 } from 'react';
 import type { GameState, Id, Tile } from '../contracts/types.ts';
-import type { CreateTownView } from '../contracts/view.ts';
+import type { CreateTownView, OtherGame } from '../contracts/view.ts';
 import { t } from '../copy/index.ts';
 import { FAST_TIMES } from '../engine/forward.ts';
 import { Button } from '../ui/clay/index.ts';
@@ -15,11 +15,13 @@ import { type Autosave, type SaveTrouble, startAutosave } from './autosave.ts';
 import { FirstLots, frameLots } from './FirstLots.tsx';
 import { startLoop } from './loop.ts';
 import { BrokenSave, Crashed, Notice, Opening } from './Messages.tsx';
+import { createProgressFiles } from './progressFiles.ts';
 import type { Saves } from './saves.ts';
+import { freeMap } from './screen.ts';
 import { createGameStore, newCompany } from './store.ts';
 import { holdTownMap, type MapStatus } from './townMap.ts';
 import { Tutorial } from './Tutorial.tsx';
-import type { TutorialMemory } from './TutorialMemory.ts';
+import { LESSONS, type TutorialMemory } from './TutorialMemory.ts';
 import { createRoadWarmer } from './warmRoads.ts';
 import './app.css';
 
@@ -100,6 +102,21 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
   const autosave = useRef<Autosave>(null);
   const host = useRef<HTMLDivElement>(null);
 
+  /** Goes up when another game is opened, for a tutorial that starts from what that one brings. */
+  const [opened, setOpened] = useState(0);
+  const [progress] = useState(() => {
+    const save = () => autosave.current?.save();
+    function load({ state, learnt }: OtherGame) {
+      store.replace(state);
+      // After the store: the tutorial of the old game hears of the new one and writes down what it thinks.
+      tutorial?.save(learnt && { done: LESSONS.filter((lesson) => learnt.done.includes(lesson)), over: learnt.over });
+      setOpened((count) => count + 1);
+      setSelected(null);
+      save();
+    }
+    return createProgressFiles({ store, saves, tutorial: tutorial ?? null, save, load });
+  });
+
   const crash = useSyncExternalStore(store.subscribe, store.getCrash);
   if (crash) throw crash.error;
 
@@ -161,7 +178,7 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
     const state = store.getState();
     // All the lots are in view: going to one would lose the others.
     if (state.phase === 'choosingShop') frameLots(state, map);
-    else map.focusOn(tile);
+    else map.focusOn(tile, freeMap());
   }, [store, map]);
 
   // One at a time: there is one row for them. The game itself matters more than its picture.
@@ -192,11 +209,11 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
       {opening ? <Opening /> : (
         <>
           <GameUi
-            store={store} focusOn={focusOn} highlightLots={map.highlightLots}
+            store={store} focusOn={focusOn} progress={progress} highlightLots={map.highlightLots}
             selectedBuildingId={selected} onSelectBuilding={setSelected} onNewGame={onNewGame}
             notice={notice}
           />
-          {tutorial && <Tutorial store={store} map={map} memory={tutorial} />}
+          {tutorial && <Tutorial key={`tutorial ${opened}`} store={store} map={map} memory={tutorial} />}
           {/* Again for a map that is opened anew, and when a notice comes or goes: there is another free part then. */}
           <FirstLots key={`${mapStatus} ${trouble}`} store={store} map={map} />
         </>

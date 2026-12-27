@@ -14,7 +14,10 @@ export interface TownMapHolder {
   close(): void;
   render(state: GameState): void;
   highlightLots(ids: Id[]): void;
-  focusOn(tile: Tile): void;
+  focusOn(tile: Tile, free: Box): void;
+  select(buildingId: Id | null): void;
+  /** Only on a map that is there: later the moment has passed. */
+  point(tile: Tile): void;
   frame(tiles: readonly Tile[], free: Box): void;
   /** Null as well while there is no map. */
   boxOf(buildingId: Id): Box | null;
@@ -25,6 +28,7 @@ export function holdTownMap(
 ): TownMapHolder {
   let view: TownView | null = null;
   let highlighted: Id[] = [];
+  let selected: Id | null = null;
   /** Where the camera was last asked to go. */
   let aim: ((to: TownView) => void) | null = null;
   /** Goes up whenever a view that is still loading is no longer wanted. */
@@ -49,6 +53,7 @@ export function holdTownMap(
       if (mine !== attempt) return made.destroy();
       view = made;
       made.highlightLots(highlighted);
+      made.select(selected);
       aim?.(made);
       aim = null;
       framesDrawn = 0;
@@ -86,7 +91,12 @@ export function holdTownMap(
       highlighted = ids;
       view?.highlightLots(ids);
     },
-    focusOn: (tile) => go((to) => to.focusOn(tile)),
+    focusOn: (tile, free) => go((to) => to.focusOn(tile, free)),
+    select(buildingId) {
+      selected = buildingId;
+      view?.select(buildingId);
+    },
+    point: (tile) => view?.point(tile),
     frame: (tiles, free) => go((to) => to.frame(tiles, free)),
     boxOf: (buildingId) => view?.boxOf(buildingId) ?? null,
   };

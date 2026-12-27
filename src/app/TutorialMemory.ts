@@ -20,14 +20,20 @@ export interface TutorialMemory {
   save(learnt: Learnt | null): void;
 }
 
+/** What this value says was learnt, or null when it says nothing. Only what is known is taken. */
+export function readLearnt(value: unknown): Learnt | null {
+  const kept = value as Partial<Learnt> | null | undefined;
+  const done = kept?.done;
+  if (!Array.isArray(done)) return null;
+  return { done: LESSONS.filter((lesson) => done.includes(lesson)), over: kept!.over === true };
+}
+
 /** Without storage, or with something unreadable in it, the tutorial still works in this visit. */
 export function createTutorialMemory(storage: SaveStorage | null): TutorialMemory {
   return {
     load() {
       try {
-        const kept = JSON.parse(storage?.getItem(TUTORIAL_KEY) ?? 'null') as Partial<Learnt> | null;
-        if (!kept || !Array.isArray(kept.done)) return null;
-        return { done: LESSONS.filter((lesson) => kept.done!.includes(lesson)), over: kept.over === true };
+        return readLearnt(JSON.parse(storage?.getItem(TUTORIAL_KEY) ?? 'null'));
       } catch {
         return null;
       }

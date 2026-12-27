@@ -130,3 +130,11 @@ describe('the place of the card', () => {
     expect(placeFor({ width: 92, height: 92 }, [], 4)).toMatchObject({ x: 1_170, y: 504 });
   });
 });
+
+describe('the team on the page', () => {
+  it('minds being covered by the guide as much as the notices do', () => {
+    document.body.innerHTML = '<div class="team-status"></div>';
+    layOut({ '.team-status': [700, 300, 300, 200] });
+    expect(obstacles(null)).toEqual([{ box: { left: 700, top: 300, right: 1_000, bottom: 500 }, weight: 6 }]);
+  });
+});

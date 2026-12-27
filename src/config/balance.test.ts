@@ -156,11 +156,25 @@ describe('balance: workers (spec 10)', () => {
       2: { timeFactor: 1, returnChance: 0.1 },
       3: { timeFactor: 0.8, returnChance: 0.05 },
     });
-    expect(b.PLAYER).toEqual({ stars: 2, accuracy: 1 });
+    expect(b.PLAYER).toEqual({ accuracy: 1 });
     expect(b.TRAITS).toEqual({
       relentless: { neverAbsent: true, noWeekendPenalty: true, speedBonus: 0, accuracyBonus: 0 },
       quick: { neverAbsent: false, noWeekendPenalty: false, speedBonus: 0.1, accuracyBonus: 0 },
       careful: { neverAbsent: false, noWeekendPenalty: false, speedBonus: 0, accuracyBonus: 0.05 },
+    });
+  });
+
+  it('keeps the skills of the player, all alike for now', () => {
+    expect(b.SKILLS).toEqual({
+      maxLevel: 5,
+      pointsPerSecond: 1,
+      levels: {
+        1: { fromPoints: 0, timeFactor: 1, returnChance: 0.1 },
+        2: { fromPoints: 12, timeFactor: 1, returnChance: 0.1 },
+        3: { fromPoints: 80, timeFactor: 1, returnChance: 0.1 },
+        4: { fromPoints: 250, timeFactor: 1, returnChance: 0.1 },
+        5: { fromPoints: 700, timeFactor: 1, returnChance: 0.1 },
+      },
     });
   });
 

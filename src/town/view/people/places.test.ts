@@ -12,7 +12,7 @@ const base = {
   buildings: [{ id: 'home', lotId: 'l-home' }, { id: 'near', lotId: 'l-near' }], shops: [{ id: 'shop', lotId: 'l-shop' }], tick: 0,
 } as unknown as GameState;
 const stateWith = (tasks: Task[], tick = 0): GameState =>
-  ({ ...base, tasks, tick, player: { id: 'player', pos: { x: 5, y: 1 }, movement: null, job: null } });
+  ({ ...base, tasks, tick, player: { id: 'player', pos: { x: 5, y: 1 }, movement: null, job: null, skills: { office: 80, cleaning: 80, maintenance: 80 } } });
 const working = (taskId: string): Job => ({ taskId, phase: 'work', elapsedTicks: 0, totalTicks: 10, attempt: 1 });
 const places = findPlaces(base, byId);
 const see = (worker: Partial<Worker>, tasks: Task[] = [], tick = 0) => standingOf(stateWith(tasks, tick), makeWorker(worker), places);

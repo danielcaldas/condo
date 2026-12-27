@@ -5,6 +5,7 @@
 //           shop-a   near     mid      shop-b   far      end
 import type { Ctx, EngineModule, GameEvent } from '../../contracts/api.ts';
 import type { GameState, Lot, Task, TaskKind, Tile, Worker } from '../../contracts/types.ts';
+import { skillsAt } from '../../rules/skills.ts';
 import { createEngine } from '../engine.ts';
 import { addBuilding, addTask, type NewTask } from '../helpers.ts';
 import { workModule } from './index.ts';
@@ -42,6 +43,7 @@ export function game(others: EngineModule[] = [], core: EngineModule = workModul
   state.shops = [{ id: 'first', lotId: 'shop-a' }, { id: 'second', lotId: 'shop-b' }];
   state.buildings = [];
   state.player.pos = at(0);
+  state.player.skills = skillsAt(3);
   const ctx = { state, emit: () => {} };
   for (const lotId of ['near', 'mid', 'far', 'end'] as const) {
     addBuilding(ctx, { lotId, size: 'S', weeklyFeeCents: 1_000 });

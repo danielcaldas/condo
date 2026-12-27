@@ -44,7 +44,10 @@ export type GameEvent =
   | { type: 'payday'; profitCents: number }
   | { type: 'workersQuit'; count: number }
   | { type: 'companySold'; valueCents: number }
-  | { type: 'gameOver' };
+  | { type: 'gameOver' }
+  | { type: 'workerHired'; workerId: Id }
+  /** The player reached this level in a department. */
+  | { type: 'skillUp'; department: Department; level: number };
 
 export interface Ctx {
   state: GameState;

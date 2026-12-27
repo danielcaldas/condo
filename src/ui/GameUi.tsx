@@ -6,6 +6,7 @@ import { Computer } from './frame/Computer.tsx';
 import { clampPlace, maxHeight } from './frame/desk.ts';
 import { FirstShop } from './frame/FirstShop.tsx';
 import { PlayerStatus } from './frame/PlayerStatus.tsx';
+import { TeamStatus } from './frame/TeamStatus.tsx';
 import { PauseDim, TopBar } from './frame/TopBar.tsx';
 import { COMPUTER_BUTTON, useDesk } from './frame/useDesk.ts';
 import { WindowFrame } from './frame/WindowFrame.tsx';
@@ -17,7 +18,7 @@ import './frame/frame.css';
 
 /** Everything drawn over the map. Empty areas let clicks through to it. */
 export const GameUi: FC<GameUiProps> = ({
-  store, focusOn, highlightLots, selectedBuildingId, onSelectBuilding, onNewGame, notice,
+  store, focusOn, progress, highlightLots, selectedBuildingId, onSelectBuilding, onNewGame, notice,
 }) => {
   const desktop = useDesk(Boolean(notice));
   const { openWindow, closeWindow: closeOnDesk } = desktop;
@@ -35,6 +36,7 @@ export const GameUi: FC<GameUiProps> = ({
     subscribe,
     send: (command) => store.send(command),
     focusOn,
+    progress,
     highlightLots,
     selectedBuildingId,
     selectedWorkerId,
@@ -44,7 +46,7 @@ export const GameUi: FC<GameUiProps> = ({
     closeWindow,
     onNewGame,
   }), [
-    store, subscribe, focusOn, highlightLots, selectedBuildingId, selectedWorkerId, onSelectBuilding, openWindow, closeWindow,
+    store, subscribe, focusOn, progress, highlightLots, selectedBuildingId, selectedWorkerId, onSelectBuilding, openWindow, closeWindow,
     onNewGame,
   ]);
 
@@ -109,6 +111,7 @@ function Desktop({ desk, viewport, dispatch, notice }: ReturnType<typeof useDesk
     <HideLayer when={inMeeting}>
       <div inert={inMeeting}>
         {choosing ? <FirstShop /> : <Computer on={on} onToggle={() => setOn(!on)} open={desk.open} front={desk.stack.at(-1)} />}
+        {!choosing && <TeamStatus />}
         {!choosing && <PlayerStatus />}
         <div className="windows">
           {/* None from the first moment, so that the map is free when the lots are framed. */}

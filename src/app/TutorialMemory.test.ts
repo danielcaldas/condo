@@ -29,6 +29,16 @@ describe('the memory of the tutorial', () => {
     expect(keeping('{"done":["dancing","bill"],"over":"no"}').load()).toEqual({ done: ['bill'], over: false });
   });
 
+  it('forgets everything, as for someone who was never here', () => {
+    const storage = fakeStorage();
+    const memory = createTutorialMemory(storage);
+    memory.save({ done: ['shop'], over: true });
+    memory.save(null);
+    expect([...storage.all]).toEqual([]);
+    expect(memory.load()).toBeNull();
+    expect(() => createTutorialMemory(null).save(null)).not.toThrow();
+  });
+
   it('works without a storage, and with a full one', () => {
     const none = createTutorialMemory(null);
     expect(() => none.save({ done: [], over: true })).not.toThrow();

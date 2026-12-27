@@ -3,7 +3,7 @@ import type { GameState } from '../../contracts/types.ts';
 import type { CopyKey } from '../../copy/index.ts';
 import type { IconName } from '../clay/index.ts';
 
-export type WindowId = 'building' | 'buildings' | 'inbox' | 'workers' | 'jobs' | 'proposals' | 'finances' | 'shops';
+export type WindowId = 'building' | 'buildings' | 'inbox' | 'workers' | 'jobs' | 'proposals' | 'finances' | 'shops' | 'player';
 
 /** What a window file exports. The frame does the rest: title bar, moving, focus and closing. */
 export interface WindowDef {

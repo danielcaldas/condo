@@ -269,8 +269,8 @@ function effortOf(state: GameState, travel: ReturnType<typeof useTravel>, task: 
   if (!task || task.assignee) return { times: '', tooLate: false };
   const trip = travel(state.player, task);
   return {
-    times: timesText(task, trip, state.tick),
-    tooLate: state.tick + trip + workTicks(task, null, state.tick + trip) > task.dueTick,
+    times: timesText(task, state.player, trip, state.tick),
+    tooLate: state.tick + trip + workTicks(task, state.player, state.tick + trip) > task.dueTick,
   };
 }
 

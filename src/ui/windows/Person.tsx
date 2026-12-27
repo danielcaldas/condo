@@ -3,14 +3,14 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   ISSUES, SPECIALIZATION, TIME, TRAITS, UPGRADES, type UpgradeLevel, WEEKENDS,
 } from '../../config/balance.ts';
-import type { Building, Department, Id, IssueType, Specialty, Task, Worker } from '../../contracts/types.ts';
+import type { Building, Department, Id, IssueType, Player, Specialty, Task, Worker } from '../../contracts/types.ts';
 import { formatMoney, nameAt, t } from '../../copy/index.ts';
 import { peopleNames } from '../../copy/names.ts';
 import { DEPARTMENTS } from '../../engine/business/departments.ts';
 import { tileOf } from '../../engine/helpers.ts';
 import { weekendDayCents, weeklyWageCents } from '../../rules/money.ts';
 import { dayOf, weekdayOf } from '../../rules/time.ts';
-import { accuracyOf, isOnDuty, relapseChance, workTicks } from '../../rules/work.ts';
+import { accuracyOf, type Doer, isOnDuty, relapseChance, workTicks } from '../../rules/work.ts';
 import { formatNumber } from '../clay/number.ts';
 import { Badge, Button, ConfirmDialog, Stars, Switch } from '../clay/index.ts';
 import { buildingName, midSentence, taskName } from '../format.ts';
@@ -57,12 +57,12 @@ const issuesOf = (specialty: Specialty) =>
   (Object.keys(ISSUES) as IssueType[]).filter((issue) => ISSUES[issue].specialty === specialty);
 
 /** How long an everyday task takes someone, or the player, in seconds. */
-function secondsFor(worker: Worker | null, department: Department): number {
+function secondsFor(who: Doer, department: Department): number {
   const task: Task = {
     id: '', kind: 'cleaning', department, place: 'site', buildingId: null, proposalId: null, issue: null, utility: null,
     baseSeconds: 10, createdTick: 0, dueTick: 1, blockedBy: null, assignee: null,
   };
-  return workTicks(task, worker, WORKING_DAY) / TIME.ticksPerSecond;
+  return workTicks(task, who, WORKING_DAY) / TIME.ticksPerSecond;
 }
 const short = (value: number): string => formatNumber(value, Number.isInteger(value) ? 0 : 1);
 
@@ -72,7 +72,7 @@ const Section = ({ title, badge, children }: { title: string; badge?: ReactNode;
 
 interface Part { worker: Worker; name: string; possible: boolean }
 
-function Departments({ worker, possible }: Part) {
+function Departments({ worker, possible, player }: Part & { player: Player }) {
   const { store, send } = useGameAccess();
   const sent = useRef<{ version: number; departments: Department[] } | null>(null);
 
@@ -98,7 +98,7 @@ function Departments({ worker, possible }: Part) {
           />
           <Stars value={worker.stars[department]} />
           <span className="note">
-            {t('ui.workers.pace', { yours: short(secondsFor(null, department)), theirs: short(secondsFor(worker, department)) })}
+            {t('ui.workers.pace', { yours: short(secondsFor(player, department)), theirs: short(secondsFor(worker, department)) })}
             {department === 'maintenance'
               && <>. {t('ui.workers.relapse', { chance: percent(relapseChance('brokenGlass', worker, WORKING_DAY)) })}</>}
           </span>
@@ -318,7 +318,7 @@ export function Person({ id }: { id: Id }) {
         </div>
       </div>
       {!part.possible && <p className="alert">{t('ui.cannotActNow')}</p>}
-      <Departments {...part} />
+      <Departments {...part} player={state.player} />
       <Upgrades {...part} />
       <Weekend {...part} tick={state.tick} />
       <Specialties {...part} />

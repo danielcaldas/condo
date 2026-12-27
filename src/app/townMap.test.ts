@@ -5,11 +5,12 @@ import { holdTownMap, type MapStatus } from './townMap.ts';
 
 const fakeView = () => ({
   render: vi.fn<TownView['render']>(), highlightLots: vi.fn<TownView['highlightLots']>(),
-  focusOn: vi.fn<TownView['focusOn']>(), frame: vi.fn<TownView['frame']>(), boxOf: vi.fn<TownView['boxOf']>(), destroy: vi.fn<TownView['destroy']>(),
+  focusOn: vi.fn<TownView['focusOn']>(), frame: vi.fn<TownView['frame']>(), boxOf: vi.fn<TownView['boxOf']>(), select: vi.fn<TownView['select']>(), point: vi.fn<TownView['point']>(), destroy: vi.fn<TownView['destroy']>(),
 });
 const options = { onSelectBuilding: () => {}, onSelectLot: () => {} };
 const state = makeSample('early');
 const host = document.createElement('div');
+const part = { left: 0, top: 80, right: 900, bottom: 700 };
 
 let statuses: MapStatus[];
 /** Answers to each request for a view, by hand. */
@@ -46,10 +47,10 @@ describe('the town map', () => {
     await asked[0]!.give(view);
     map.render(state);
     map.highlightLots(['lot-2']);
-    map.focusOn({ x: 3, y: 4 });
+    map.focusOn({ x: 3, y: 4 }, part);
     expect(view.render.mock.calls).toEqual([[state]]);
     expect(view.highlightLots).toHaveBeenLastCalledWith(['lot-2']);
-    expect(view.focusOn.mock.calls).toEqual([[{ x: 3, y: 4 }]]);
+    expect(view.focusOn.mock.calls).toEqual([[{ x: 3, y: 4 }, part]]);
   });
 
   it('is ready once its first frame is on the screen, each time it is opened', async () => {
@@ -82,18 +83,18 @@ describe('the town map', () => {
     const map = open();
     map.highlightLots(['lot-1']);
     map.highlightLots(['lot-2', 'lot-3']);
-    map.focusOn({ x: 1, y: 1 });
-    map.focusOn({ x: 5, y: 6 });
+    map.focusOn({ x: 1, y: 1 }, part);
+    map.focusOn({ x: 5, y: 6 }, part);
     const view = fakeView();
     await asked[0]!.give(view);
     expect(view.highlightLots.mock.calls).toEqual([[['lot-2', 'lot-3']]]);
-    expect(view.focusOn.mock.calls).toEqual([[{ x: 5, y: 6 }]]);
+    expect(view.focusOn.mock.calls).toEqual([[{ x: 5, y: 6 }, part]]);
   });
 
   it('frames places and says where buildings are, once there is a map', async () => {
     const map = open();
     const free = { left: 1, top: 2, right: 3, bottom: 4 };
-    map.focusOn({ x: 1, y: 1 });
+    map.focusOn({ x: 1, y: 1 }, part);
     map.frame([{ x: 5, y: 6 }], free);
     expect(map.boxOf('home')).toBeNull();
     const view = fakeView();
@@ -109,13 +110,53 @@ describe('the town map', () => {
 
   it('does not go back to an old place when it is opened again', async () => {
     const map = open();
-    map.focusOn({ x: 5, y: 6 });
+    map.focusOn({ x: 5, y: 6 }, part);
     await asked[0]!.give(fakeView());
-    map.focusOn({ x: 7, y: 8 });
+    map.focusOn({ x: 7, y: 8 }, part);
     map.open(host);
     const second = fakeView();
     await asked[1]!.give(second);
     expect(second.focusOn).not.toHaveBeenCalled();
+  });
+
+  it('passes the selection and the marks on', async () => {
+    const map = open();
+    const view = fakeView();
+    await asked[0]!.give(view);
+    map.select('building-1');
+    map.select(null);
+    map.point({ x: 2, y: 9 });
+    expect(view.select.mock.calls.slice(1)).toEqual([['building-1'], [null]]);
+    expect(view.point.mock.calls).toEqual([[{ x: 2, y: 9 }]]);
+  });
+
+  it.each([
+    ['a building', ['building-1', 'building-2'], 'building-2'],
+    ['none', ['building-1', null], null],
+  ] as const)('tells a view that comes late the last selection: %s', async (_, chosen, last) => {
+    const map = open();
+    for (const id of chosen) map.select(id);
+    const view = fakeView();
+    await asked[0]!.give(view);
+    expect(view.select.mock.calls).toEqual([[last]]);
+  });
+
+  it('tells the selection again to a view that is opened anew', async () => {
+    const map = open();
+    await asked[0]!.give(fakeView());
+    map.select('building-1');
+    map.open(host);
+    const second = fakeView();
+    await asked[1]!.give(second);
+    expect(second.select.mock.calls).toEqual([['building-1']]);
+  });
+
+  it('does not mark later a place that nobody saw being pointed at', async () => {
+    const map = open();
+    map.point({ x: 2, y: 9 });
+    const view = fakeView();
+    await asked[0]!.give(view);
+    expect(view.point).not.toHaveBeenCalled();
   });
 
   it('can fail, and be asked for again', async () => {

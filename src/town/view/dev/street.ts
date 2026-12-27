@@ -82,8 +82,9 @@ const open = async (): Promise<void> => {
     onSelectLot: (id) => say(`Lot ${id}`),
   });
   if (query.has('highlight')) view.highlightLots(free('shop'));
-  if (query.has('x') || query.has('y')) view.focusOn({ x: number('x', 12), y: number('y', 12) });
+  if (query.has('x') || query.has('y')) view.focusOn({ x: number('x', 12), y: number('y', 12) }, wholeWindow());
 };
+const wholeWindow = () => ({ left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight });
 const close = (): void => {
   view?.destroy();
   view = null;
@@ -111,7 +112,7 @@ const controls: Record<string, () => void> = {
   'Unmark': () => view?.highlightLots([]),
   'Go to a random building': () => {
     const { lotId } = state.buildings[Math.floor(Math.random() * state.buildings.length)]!;
-    view?.focusOn(lots().find(({ id }) => id === lotId)!.tile);
+    view?.focusOn(lots().find(({ id }) => id === lotId)!.tile, wholeWindow());
   },
   'Add building': () => {
     const [id] = free('building');

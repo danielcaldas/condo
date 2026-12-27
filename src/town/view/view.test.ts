@@ -49,6 +49,8 @@ vi.mock('./sprites.ts', async (original) => ({
   },
 }));
 const { createTownView } = await import('./view.ts');
+/** Nothing covers the map. */
+const WHOLE = { left: 0, top: 0, right: 1_280, bottom: 720 };
 const { HEIGHT_UNIT, project } = await import('./iso.ts');
 
 const seed = 7;
@@ -362,14 +364,14 @@ describe('the town view', () => {
     frames(view, state);
     const before = away();
     expect(before).toBeGreaterThan(50);
-    view.focusOn(target);
+    view.focusOn(target, WHOLE);
     frames(view, state, 5);
     expect(away()).toBeGreaterThan(5);
     expect(away()).toBeLessThan(before);
     frames(view, state, 60);
     expect(away()).toBeLessThan(2);
     reduced = true;
-    view.focusOn({ x: 8, y: 14 });
+    view.focusOn({ x: 8, y: 14 }, WHOLE);
     frames(view, state);
     expect(away()).toBeGreaterThan(50);
     const jumped = last().draws;
@@ -435,7 +437,7 @@ describe('the town view', () => {
     const state = makeState();
     frames(view, state);
     const south = { x: 23, y: 23 };
-    view.focusOn(south);
+    view.focusOn(south, WHOLE);
     frames(view, state);
     const usual = onScreen(south).clientY;
     view.frame([south], free);
@@ -445,9 +447,9 @@ describe('the town view', () => {
     // Nothing pulls the map back while nobody touches it.
     frames(view, state, 5);
     expect(onScreen(south).clientY).toBe(framed);
-    view.focusOn({ x: 12, y: 12 });
+    view.focusOn({ x: 12, y: 12 }, WHOLE);
     frames(view, state, 2);
-    view.focusOn(south);
+    view.focusOn(south, WHOLE);
     frames(view, state);
     expect(onScreen(south).clientY).toBe(usual);
   });
@@ -510,7 +512,7 @@ describe('the town view', () => {
     for (const [index, middle] of [[1, { x: 36, y: 12 }], [2, { x: 36, y: 36 }]] as const) {
       state.town.districts.push(generateDistrict(seed, index));
       // Asked for before the map has seen the district.
-      view.focusOn(middle);
+      view.focusOn(middle, WHOLE);
       frames(view, state);
       land.push(images().length);
       expect(Math.abs(onScreen(middle).clientX - 640)).toBeLessThan(2);
@@ -549,7 +551,7 @@ describe('the town view', () => {
     const state = makeState();
     frames(view, state);
     for (let i = 0; i < 20; i += 1) zoomOut();
-    view.focusOn({ x: 2, y: 2 });
+    view.focusOn({ x: 2, y: 2 }, WHOLE);
     frames(view, state, 5);
     const next = makeState(1234);
     // Far enough from the edge of the town to be shown in the very middle.
@@ -572,10 +574,10 @@ describe('the town view', () => {
     const view = await createTownView(host, options);
     const state = makeState();
     frames(view, state);
-    view.focusOn({ x: 2, y: 2 });
+    view.focusOn({ x: 2, y: 2 }, WHOLE);
     frames(view, state, 3);
     Object.assign(state, makeState(1234));
-    view.focusOn({ x: 12, y: 12 });
+    view.focusOn({ x: 12, y: 12 }, WHOLE);
     frames(view, state);
     for (let i = 0; i < 2; i += 1) {
       expect(Math.abs(onScreen({ x: 12, y: 12 }).clientX - 640)).toBeLessThan(2);
@@ -631,7 +633,7 @@ describe('the town view', () => {
     frames(view, state);
     expect(last().draws).toBe(2);
     for (const lot of [one!, two!]) {
-      view.focusOn(lot.tile);
+      view.focusOn(lot.tile, WHOLE);
       frames(view, state);
       click(onScreen(lot.tile));
     }
@@ -640,7 +642,7 @@ describe('the town view', () => {
 
   it('goes where it was told before the first frame', async () => {
     const view = await createTownView(host, options);
-    view.focusOn({ x: 12, y: 12 });
+    view.focusOn({ x: 12, y: 12 }, WHOLE);
     frames(view, makeState());
     expect(Math.abs(onScreen({ x: 12, y: 12 }).clientX - 640)).toBeLessThan(2);
     expect(Math.abs(onScreen({ x: 12, y: 12 }).clientY - 360)).toBeLessThan(2);
@@ -689,7 +691,7 @@ describe('the town view', () => {
     expect(picked).toEqual([]);
     frames(view, state);
     view.highlightLots([]);
-    view.focusOn({ x: 1, y: 1 });
+    view.focusOn({ x: 1, y: 1 }, WHOLE);
     expect(last().draws).toBe(1);
   });
 

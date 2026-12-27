@@ -435,7 +435,8 @@ describe('other news', () => {
     });
     game.emit({ type: 'districtOpened', index: 1 });
     await game.user.click(notice(/Ribeirinha/));
-    expect(game.focusOn.mock.lastCall).toEqual([{ x: 36, y: 60 }]);
+    // Only a rough place, so it is not marked.
+    expect(game.focusOn.mock.lastCall).toEqual([{ x: 36, y: 60 }, false]);
     expect(screen.getByRole('button', { name: 'Computador' })).toHaveFocus();
   });
 });

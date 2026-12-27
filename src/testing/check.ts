@@ -97,7 +97,10 @@ function findMissing(state: GameState, report: Report): void {
   for (const name of ['shops', 'tasks', 'candidates', 'weeklyProfitCents', 'relapses', 'promises'] as const) {
     list(state[name], `state.${name}`);
   }
-  if (object(state.player, 'state.player')) actor(state.player, 'state.player');
+  if (object(state.player, 'state.player')) {
+    actor(state.player, 'state.player');
+    object(state.player.skills, 'state.player.skills');
+  }
   if (state.meeting) list(state.meeting.complaints, 'state.meeting.complaints');
 }
 
@@ -488,6 +491,10 @@ export function checkState(state: GameState): void {
         if (!whole(day, 0, today) || !(amount > 0)) report(`${building.id}: angerLog day ${day}, amount ${amount}`);
         if (today - day > ANGER.logDays) report(`${building.id}: a log entry older than ${ANGER.logDays} days`);
       }
+    }
+    for (const department of ['office', 'cleaning', 'maintenance'] as const) {
+      const points = state.player.skills[department];
+      if (!(points >= 0)) report(`player: ${department} points ${points}`);
     }
     for (const candidate of state.candidates) checkStars(candidate.id, candidate);
     for (const worker of state.workers) {

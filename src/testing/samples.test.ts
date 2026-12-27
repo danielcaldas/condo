@@ -491,3 +491,11 @@ describe('huge', () => {
     expect(Math.min(...times)).toBeLessThan(1000);
   });
 });
+
+describe('the player of a sample', () => {
+  it.each([
+    ['early', () => makeSample('early')], ['busy', () => makeSample('busy')], ['huge', () => makeSample('huge')], ['meeting', makeMeeting],
+  ])('is at level 3 in everything: %s', (_, make) => {
+    expect(make().player.skills).toEqual({ office: 80, cleaning: 80, maintenance: 80 });
+  });
+});

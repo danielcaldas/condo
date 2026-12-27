@@ -289,6 +289,8 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       highlighted = wanted;
       retarget();
     },
+    select() {},
+    point() {},
     focusOn(tile) {
       asked = { tiles: [tile], room: null };
     },

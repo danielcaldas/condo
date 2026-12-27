@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { Command } from '../../contracts/api.ts';
+import type { Command, Ctx, GameEvent } from '../../contracts/api.ts';
 import type { Department, GameState, Lot, Task, Trait } from '../../contracts/types.ts';
 import { addTask, lotById } from '../helpers.ts';
 import { coreModule, workModule } from '../core/index.ts';
+import { staffCommand } from './staff.ts';
 import { roadDistance } from '../../town/roads.ts';
 import {
   addWorker, candidate, company, expectRejected, lotsOf, startDay,
@@ -154,6 +155,37 @@ describe('hire', () => {
     const made = company();
     made.state.cashCents = 0;
     expectRejected(made, hire, 'notFound');
+  });
+});
+
+describe('the news of a hire', () => {
+  /** The module by itself: the engine drops the events of a rejected command, which would hide them. */
+  function hiring(state: GameState, candidateId: string) {
+    const events: GameEvent[] = [];
+    const result = staffCommand(
+      { state, emit: (event: GameEvent) => void events.push(event) } as unknown as Ctx, { type: 'hire', candidateId },
+    );
+    return { result, events };
+  }
+
+  it('says who was hired', () => {
+    const { state, send } = company();
+    state.cashCents = 1_000_000;
+    state.candidates = [candidate(1, 0, 0)];
+    const events = send(hire);
+    expect(events).toContainEqual({ type: 'workerHired', workerId: state.workers[0]!.id });
+  });
+
+  it.each([
+    ['there is no such candidate', 'nobody', 1_000_000],
+    ['the cash does not reach', 'candidate-test', 0],
+  ])('says nothing when %s', (_, candidateId, cashCents) => {
+    const { state } = company();
+    state.cashCents = cashCents;
+    state.candidates = [candidate(1, 0, 0)];
+    const { result, events } = hiring(state, candidateId);
+    expect(result).toMatchObject({ ok: false });
+    expect(events).toEqual([]);
   });
 });
 

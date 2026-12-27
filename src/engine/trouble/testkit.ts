@@ -2,6 +2,7 @@
 import { TIME } from '../../config/balance.ts';
 import type { Command, EngineModule, GameEvent } from '../../contracts/api.ts';
 import type { Building, DistrictType, Feature, GameState, IssueType, Size, Task, Worker } from '../../contracts/types.ts';
+import { skillsAt } from '../../rules/skills.ts';
 import { createEngine } from '../engine.ts';
 import { removeTasks } from '../helpers.ts';
 import { troubleModule } from './index.ts';
@@ -31,6 +32,7 @@ export function game(seed = 1, before: EngineModule[] = []) {
   const engine = createEngine([fakeCore, ...before, troubleModule]);
   const state = engine.create(seed);
   state.phase = 'running';
+  state.player.skills = skillsAt(3);
   state.buildings = [];
 
   const send = (...commands: Command[]): GameEvent[] => engine.advance(state, commands);

@@ -131,7 +131,7 @@ export function createBot(strategy: Strategy, seed: number): Bot {
       const building = task.buildingId === null ? undefined : buildings.get(task.buildingId);
       const travel = task.place === 'shop' ? toShop
         : travelTicks(state, roadDistance(town, player.pos, accessOf(state, building!)));
-      const time = travel + workTicks(task, null, tick + travel);
+      const time = travel + workTicks(task, state.player, tick + travel);
       const promiseDue = promised.get(task.id);
       const daysLeft = (Math.min(task.dueTick, promiseDue ?? Infinity) - tick - time) / TIME.ticksPerDay;
       if (task.kind === 'proposal' && daysLeft < 0) continue;

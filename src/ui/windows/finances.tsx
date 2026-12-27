@@ -1,12 +1,12 @@
 import { Fragment, useId, useState } from 'react';
-import { SELLING, TIME } from '../../config/balance.ts';
+import { SELLING } from '../../config/balance.ts';
 import type { GameState } from '../../contracts/types.ts';
 import { formatMoney, t } from '../../copy/index.ts';
 import { saleOf } from '../../engine/business/ending.ts';
-import { dayOf } from '../../rules/time.ts';
 import { Button, ConfirmDialog, Money } from '../clay/index.ts';
 import { canAct, useGame, useGameAccess } from '../game.tsx';
-import { weekAhead } from './finances.week.ts';
+import { weekAhead, weekOf } from './finances.week.ts';
+import { ProgressFile } from './ProgressFile.tsx';
 import { StartAgain } from './StartAgain.tsx';
 import type { WindowDef } from './types.ts';
 import './finances.css';
@@ -81,7 +81,7 @@ function Sale({ state }: { state: GameState }) {
 function Content() {
   const state = useGame();
   const { fees, commissions, wages, owed, planned, rent, profit, cashAfter } = weekAhead(state);
-  const week = Math.floor(dayOf(state.tick) / TIME.daysPerWeek) + 1;
+  const week = weekOf(state.tick);
   const rows = [
     ['ui.finances.fees', fees], ['ui.finances.commissions', commissions], ['ui.finances.wages', -wages],
     ['ui.finances.weekend', -(owed + planned)], ['ui.finances.rent', -rent],
@@ -112,6 +112,7 @@ function Content() {
       <History profits={state.weeklyProfitCents} />
       <p className="clay-note">{t('ui.finances.investments')}</p>
       <Sale state={state} />
+      <ProgressFile />
       <section className="finances-again">
         <h3>{t('ui.startAgain')}</h3>
         <p className="clay-note">{t('ui.startAgain.rule')}</p>

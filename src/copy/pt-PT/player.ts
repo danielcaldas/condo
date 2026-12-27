@@ -1,3 +1,25 @@
 /** The player: skills, and moving the game. */
 export const player = {
+  // progress: the game in a file, and the one it took the place of.
+  'player.progress.title': 'Levar o jogo',
+  'player.progress.rule': 'Um ficheiro com a empresa toda, para continuares noutro aparelho.',
+  'player.progress.export': 'Guardar num ficheiro',
+  'player.progress.open': 'Abrir um ficheiro',
+  'player.progress.back': 'Voltar ao jogo anterior',
+  'player.progress.offSample': 'Este é um jogo de exemplo: aqui não se abre outro. Guardar num ficheiro funciona.',
+  'player.progress.offOtherTab': 'O jogo está aberto noutro separador: recarrega a página para abrires outro aqui. Guardar num ficheiro funciona.',
+  'player.progress.corrupt': 'Este ficheiro não é um jogo do Condo, ou está estragado. Ficou tudo como estava.',
+  'player.progress.version': 'Este ficheiro é de outra versão do jogo e aqui não abre. Ficou tudo como estava.',
+  'player.progress.failed': 'O navegador não deixou guardar o jogo de agora, por isso o outro ficou por abrir. Pode faltar espaço. Ficou tudo como estava.',
+  'player.progress.opened': 'Jogo aberto.',
+  'player.progress.askFile': 'Abrir o jogo do ficheiro?',
+  'player.progress.askBack': 'Voltar ao jogo anterior?',
+  'player.progress.confirmFile': 'Abrir',
+  'player.progress.confirmBack': 'Voltar',
+  'player.progress.now': 'Agora',
+  'player.progress.file': 'No ficheiro',
+  'player.progress.previous': 'Anterior',
+  'player.progress.week': 'Semana',
+  'player.progress.kept': 'O jogo de agora fica guardado: podes voltar a ele.',
+  'player.progress.replaces': 'O jogo que está guardado como anterior deixa de estar.',
 } satisfies Record<`player.${string}`, string>;

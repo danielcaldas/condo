@@ -33,7 +33,8 @@ function makeWorker(state: GameState, { nameIndex, stars, trait }: Candidate): W
   };
 }
 
-function hire(state: GameState, candidateId: Id): CommandResult {
+function hire(ctx: Ctx, candidateId: Id): CommandResult {
+  const { state } = ctx;
   const candidate = state.candidates.find(({ id }) => id === candidateId);
   if (!candidate) return rejected('notFound');
   const cost = weeklyWageCents(candidate) * HIRING.hiringCostWeeks;
@@ -44,6 +45,7 @@ function hire(state: GameState, candidateId: Id): CommandResult {
   state.workers.push(worker);
   // Switched on during a weekend day, so that day is owed.
   chargeToday(state, worker);
+  ctx.emit({ type: 'workerHired', workerId: worker.id });
   return OK;
 }
 
@@ -83,8 +85,9 @@ function specialize(state: GameState, worker: Worker, specialty: Specialty): Com
   return OK;
 }
 
-export function staffCommand({ state }: Ctx, command: Command): CommandResult | undefined {
-  if (command.type === 'hire') return hire(state, command.candidateId);
+export function staffCommand(ctx: Ctx, command: Command): CommandResult | undefined {
+  const { state } = ctx;
+  if (command.type === 'hire') return hire(ctx, command.candidateId);
   if (command.type !== 'dismiss' && command.type !== 'setDepartments'
     && command.type !== 'upgrade' && command.type !== 'specialize') return undefined;
 

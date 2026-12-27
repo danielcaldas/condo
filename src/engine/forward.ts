@@ -48,6 +48,10 @@ const NEWS: Record<Exclude<GameEvent['type'], 'taskCreated' | 'taskCompleted'>, 
   workersQuit: true,
   companySold: true,
   gameOver: true,
+  // The player did the hiring.
+  workerHired: false,
+  // It comes with a task of the player, which ends the hurry by itself.
+  skillUp: false,
 };
 
 /** Whether something in these events, which led to this state, ends the hurry. */

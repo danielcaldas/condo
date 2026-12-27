@@ -13,7 +13,8 @@
 .player-heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .player-homeless { flex: 1; min-width: 0; display: grid; justify-items: start; gap: 3px; }
 .player-homeless > strong { font-size: 17px; font-weight: 600; }
-.player-homeless > .clay-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* Beside the button for a new company there is room for two lines, not for a long one. */
+.player-homeless > .clay-badge { max-width: 100%; border-radius: var(--round-s); line-height: 1.15; white-space: normal; }
 .player-task { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .player-task > :is(strong, span:not(.clay-progress)) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player-task > strong { font-size: 17px; font-weight: 600; }

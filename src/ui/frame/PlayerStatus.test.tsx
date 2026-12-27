@@ -295,3 +295,81 @@ it('opens the player\u2019s window from the picture, by keyboard, and gives the 
   expect(screen.queryByRole('dialog', { name: 'A tua ficha' })).toBeNull();
   expect(picture()).toHaveFocus();
 });
+
+it.each([1, 39])('drops both messages for another game that is %i ticks further on', (ahead) => {
+  const { begin, tick, emit, store } = setUp();
+  begin();
+  tick(203);
+  emit(up);
+  expect(free()).toContain('Resolvido');
+  expect(free()).toContain(UP);
+  const other = straightRoad().state;
+  other.tick = store.getState().tick + ahead;
+  act(() => store.load(other));
+  expect(free()).toBe(t('ui.player.idle'));
+  expect(spoken()).toBe('');
+});
+
+it('says that a level went up without buildings too', () => {
+  const { change, emit, tick } = setUp();
+  change((state) => { state.buildings = []; });
+  const shown = () => status().querySelector('.player-homeless')!.textContent;
+  emit(up);
+  expect(shown()).toContain(UP);
+  tick(40);
+  expect(shown()).not.toContain(UP);
+  expect(shown()).toContain(t('ui.startAgain.homelessDetail'));
+});
+
+const LIVE = '[role="status"], [role="log"], [role="alert"], [aria-live]';
+
+it('is heard once, whichever part of the pill would read it out, also when a task starts', () => {
+  const { emit, begin, tick } = setUp();
+  const watch = new MutationObserver(() => {});
+  watch.observe(status(), { childList: true, characterData: true, subtree: true });
+  const said: string[] = [];
+  /** What was put into a live region, or came with one, since the last look. */
+  const listen = () => {
+    for (const record of watch.takeRecords()) {
+      const target = record.target instanceof Element ? record.target : record.target.parentElement!;
+      const read = target.closest(LIVE) ? (record.type === 'characterData' ? [record.target] : [...record.addedNodes])
+        : [...record.addedNodes].flatMap((node) => (node instanceof Element
+          ? [...(node.matches(LIVE) ? [node] : []), ...node.querySelectorAll(LIVE)] : []));
+      said.push(...read.map((node) => node.textContent ?? '').filter((text) => text.includes(UP)));
+    }
+  };
+  emit(up);
+  listen();
+  begin();
+  listen();
+  tick(20);
+  listen();
+  expect(said).toEqual([UP]);
+  watch.disconnect();
+});
+
+it('keeps the keyboard on the picture when a task starts and when it ends', () => {
+  const { begin, tick, state } = setUp();
+  act(() => picture().focus());
+  begin();
+  expect(state.player.job).not.toBeNull();
+  expect(picture()).toHaveFocus();
+  tick(203);
+  expect(state.player.job).toBeNull();
+  expect(picture()).toHaveFocus();
+});
+
+it('gives a second level within the four seconds its own four seconds', () => {
+  const { emit, tick } = setUp();
+  const second = t('player.levelUp', { department: t('ui.department.office'), level: 3 });
+  emit(up);
+  tick(30);
+  emit({ type: 'skillUp', department: 'office', level: 3 });
+  expect(free()).toContain(second);
+  expect(free()).not.toContain(UP);
+  tick(39);
+  expect(free()).toContain(second);
+  expect(spoken()).toBe(second);
+  tick(1);
+  expect(free()).toBe(t('ui.player.idle'));
+});

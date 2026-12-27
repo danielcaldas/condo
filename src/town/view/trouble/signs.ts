@@ -11,6 +11,8 @@ import { rankOf, type Sign } from './facts.ts';
 /** From the tip up to the middle of a sign, and how far from there a click still counts, in view pixels. */
 const MIDDLE = 30;
 const TOUCH = 27;
+/** From the tip up to the top of a sign with its badges and hop, and of a token. */
+const TALL = { whole: 72, token: 24 };
 /** The largest count that has a badge of its own. */
 const MOST = 9;
 /** The hop of the signs that cannot wait: how high in view pixels, and how often a second. */
@@ -24,6 +26,8 @@ export interface Signs {
   update(time: number | null, zoom: number, view: Box): boolean;
   /** The building whose sign is at a world point. */
   at(point: Point, zoom: number): Id | null;
+  /** The world y of the top of a building's sign as it shows now, hop and badges included; null without one. */
+  top(id: Id, zoom: number): number | null;
   destroy(): void;
 }
 
@@ -123,6 +127,11 @@ export function createSigns(layer: Container, art: Art): Signs {
         if (away <= touch * size && (!best || one.root.zIndex > best.root.zIndex)) best = one;
       }
       return best && best.post.id;
+    },
+    top(id, zoom) {
+      const one = posted.get(id);
+      if (!one || one.form === 'none') return null;
+      return one.post.y - (TALL[one.form] * signSize(zoom, one.post.urgent)) / zoom;
     },
     destroy() {
       root.destroy({ children: true });

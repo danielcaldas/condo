@@ -16,6 +16,7 @@ import { createMotion, type Motion } from './motion.ts';
 import { createPeople } from './people/people.ts';
 import { buildingTarget, frontFirst, lotTarget, pickAt, type Target } from './picking.ts';
 import { comparePlans, frontOf, landParts, lotParts, type SceneParts } from './scene.ts';
+import { createSelection } from './selection.ts';
 import { glowOf, loadArt, type Art } from './sprites.ts';
 import { createTrouble } from './trouble/trouble.ts';
 import { watchTown } from './watch.ts';
@@ -72,6 +73,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   const markers = createMarkers(layers);
   const trouble = createTrouble(layers, art);
   const people = createPeople(art, layers);
+  const selection = createSelection(layers.over, layers.signs);
   const stage = new Container({ children: [layers.world] });
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const townChange = watchTown();
@@ -90,6 +92,9 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   let buildingTargets: Target[] = [];
   let targets: Target[] = [];
   let highlighted: Id[] = [];
+  let selected: Id | null = null;
+  /** Pointed at since the last frame. */
+  let pointed: Tile | null = null;
   /** Over the roof of the first building, while the shop for it is chosen. */
   let home: Point | null = null;
 
@@ -100,7 +105,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   /** Where places were framed. Until the player moves on, only this part has to stay within the town. */
   let room: Box | null = null;
 
-  /** Somebody walked or drove since the last picture, and when that may be drawn from far away, in seconds. */
+  /** Somebody walked or drove, or a pin moved, since the last picture, and when that may be drawn from far away, in seconds. */
   let crowdMoved = false;
   let crowdDue = 0;
 
@@ -141,7 +146,9 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   const retarget = (): void => {
     const open = highlighted.flatMap((id) => lots.get(id) ?? []);
     markers.mark(open);
-    targets = frontFirst([...buildingTargets, ...open.map(lotTarget)]);
+    const all = frontFirst([...buildingTargets, ...open.map(lotTarget)]);
+    // The selected building shows through whatever stands in front, so it is also what a click there picks.
+    targets = [...all.filter(({ id }) => id === selected), ...all.filter(({ id }) => id !== selected)];
     stale = true;
   };
 
@@ -153,7 +160,9 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   };
 
   const brighten = (target: Target | null): void => {
-    const over = (target && onLots.get(target.lotId)?.placed.thing) ?? null;
+    // The selected building is seen as its copy.
+    const copy = target?.id === selected ? selection.body : null;
+    const over = copy ?? (target && onLots.get(target.lotId)?.placed.thing) ?? null;
     if (over === (glow?.over ?? null)) return;
     if (glow && !glow.copies.destroyed) glow.copies.destroy({ children: true });
     glow = null;
@@ -270,7 +279,26 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
         const thing = onLots.get(lotId)?.placed.thing;
         return lot && thing ? { thing, front: frontOf(lot) } : null;
       });
-      if (trouble.update(now, camera.zoom, view, reducedMotion.matches)) stale = true;
+      const acted = trouble.update(now, camera.zoom, view, reducedMotion.matches);
+      if (acted) stale = true;
+
+      const chosen = buildingTargets.find(({ id }) => id === selected);
+      selection.show((chosen && onLots.get(chosen.lotId)?.placed.thing) ?? null, chosen?.outline[0]!.y ?? 0);
+      if (pointed) {
+        const at = middleOf(pointed);
+        const building = buildingTargets.find(({ lotId }) => {
+          const { tile } = lots.get(lotId)!;
+          return tile.x === pointed!.x && tile.y === pointed!.y;
+        });
+        selection.point(at, building?.outline[0]!.y ?? at.y);
+        pointed = null;
+      }
+      const marks = selection.update({
+        now, zoom: camera.zoom, view, still: reducedMotion.matches, acted,
+        effects: chosen ? trouble.effectsOf(chosen.id) : null, signTop: chosen ? trouble.signTop(chosen.id, camera.zoom) : null,
+      });
+      if (marks.changed) stale = true;
+      if (marks.moving) crowdMoved = true;
 
       if (canvas.style.cursor !== 'grabbing') watchPointer();
       markers.update(now, camera.zoom, reducedMotion.matches, hovered?.kind === 'lot' ? hovered.id : null);
@@ -289,8 +317,14 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       highlighted = wanted;
       retarget();
     },
-    select() {},
-    point() {},
+    select(buildingId) {
+      if (destroyed || buildingId === selected) return;
+      selected = buildingId;
+      retarget();
+    },
+    point(tile) {
+      if (!destroyed) pointed = tile;
+    },
     focusOn(tile) {
       asked = { tiles: [tile], room: null };
     },
@@ -315,6 +349,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       stopListening();
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onRestored);
+      selection.destroy();
       markers.destroy();
       trouble.destroy();
       people.destroy();

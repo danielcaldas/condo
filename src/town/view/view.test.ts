@@ -716,3 +716,366 @@ describe('the town view', () => {
     expect(host.children).toHaveLength(0);
   });
 });
+
+/** The containers of one of the marks, wherever they are in the world. */
+const marks = (label: string, from: Container = last().world!): Container[] =>
+  [...(from.label === label ? [from] : []), ...from.children.flatMap((child) => marks(label, child))];
+const mark = (label: string): Container => {
+  const found = marks(label);
+  expect(found, label).toHaveLength(1);
+  return found[0]!;
+};
+const absent = (): number[] => ['dim', 'lifted', 'outline', 'pin'].map((label) => marks(label).length);
+const zoom = (): number => last().world!.scale.x;
+/** A town with the usual building and a second one of another size. */
+const twoBuildings = (): GameState => {
+  const state = makeState();
+  const lots = state.town.districts[0]!.lots.filter(({ kind }) => kind === 'building');
+  state.buildings.push({ ...state.buildings[0]!, id: 'second', size: 'L', lotId: lots[1]!.id });
+  return state;
+};
+const lotOf = (state: GameState, id: string) =>
+  state.town.districts[0]!.lots.find((lot) => lot.id === state.buildings.find((building) => building.id === id)!.lotId)!;
+/** The images of the building itself, without what brightens it under the pointer. */
+const imagesOn = (state: GameState, id: string): Sprite[] => {
+  const at = project(lotOf(state, id).tile.x + 0.5, lotOf(state, id).tile.y + 0.5);
+  const things = (from: Container): Container[] => [from, ...from.children.flatMap(things)];
+  // Only the town itself, below the layer of the marks.
+  const town = last().world!.children.slice(0, 4).flatMap(things);
+  const thing = town.find((one) => one.x === at.x && one.y === at.y && one.children.length > 3 && one.label !== 'lifted')!;
+  return thing.children.filter((child): child is Sprite => child instanceof Sprite);
+};
+const drawnAs = (sprites: readonly Sprite[]) => sprites.map(({ texture, x, y, tint }) => ({ texture, x, y, tint }));
+/** How far the outline reaches from the building, in view pixels, by colour. */
+const outlineReach = (): Map<number, number> => {
+  const reach = new Map<number, number>();
+  const body = mark('lifted');
+  for (const copy of mark('outline').children as Container[]) {
+    const tint = (copy.children[0] as Sprite).tint;
+    reach.set(tint, Math.max(reach.get(tint) ?? 0, Math.hypot(copy.x - body.x, copy.y - body.y) * zoom()));
+  }
+  return reach;
+};
+
+describe('the selected building', () => {
+  const opened = async (state = twoBuildings()) => {
+    const view = await createTownView(host, options);
+    frames(view, state, 3);
+    return { view, state };
+  };
+
+  it('has one mark at a time, which goes when nothing is selected', async () => {
+    const { view, state } = await opened();
+    expect(absent()).toEqual([0, 0, 0, 0]);
+    for (const id of ['home', 'second', 'second']) {
+      view.select(id);
+      frames(view, state);
+      const at = project(lotOf(state, id).tile.x + 0.5, lotOf(state, id).tile.y + 0.5);
+      expect({ x: mark('lifted').x, y: mark('lifted').y }).toEqual(at);
+      expect(drawnAs(mark('lifted').children as Sprite[])).toEqual(drawnAs(imagesOn(state, id)));
+      expect(absent()).toEqual([1, 1, 1, 1]);
+    }
+    view.select(null);
+    const before = last().draws;
+    frames(view, state);
+    expect(absent()).toEqual([0, 0, 0, 0]);
+    expect(last().draws).toBe(before + 1);
+  });
+
+  it('is marked also when selected before the first picture', async () => {
+    const view = await createTownView(host, options);
+    view.select('home');
+    frames(view, twoBuildings());
+    expect(absent()).toEqual([1, 1, 1, 1]);
+  });
+
+  it('dims the whole view by about 30 %, under the trouble signs', async () => {
+    const { view, state } = await opened();
+    state.tasks.push(makeIssue({ id: 'light', issue: 'deadLight', buildingId: 'second', dueTick: state.tick + 100 }));
+    view.select('home');
+    frames(view, state);
+    const dim = mark('dim') as Sprite;
+    expect(dim.alpha).toBeCloseTo(0.3, 1);
+    const covers = () => {
+      const { position } = last().world!;
+      return [dim.x * zoom() + position.x, dim.y * zoom() + position.y, dim.width * zoom(), dim.height * zoom()];
+    };
+    for (const step of [0, 1]) {
+      if (step) zoomOut();
+      frames(view, state, 30);
+      const [left, top, width, height] = covers();
+      expect(left).toBeLessThanOrEqual(0.5);
+      expect(top).toBeLessThanOrEqual(0.5);
+      expect(left! + width!).toBeGreaterThanOrEqual(1279.5);
+      expect(top! + height!).toBeGreaterThanOrEqual(719.5);
+    }
+    // Signs are the last layer of the world, over the marks.
+    const signs = last().world!.children.at(-1)!;
+    const layer = (child: Container): number => last().world!.children.indexOf(child.parent!);
+    expect(layer(dim)).toBeGreaterThan(0);
+    expect(layer(dim)).toBeLessThan(last().world!.children.indexOf(signs));
+  });
+
+  it('has an outline in cream and terracotta, about 4 screen pixels wide at any zoom', async () => {
+    const { view, state } = await opened();
+    view.select('home');
+    const widths: number[] = [];
+    for (const step of [0, 1]) {
+      if (step) for (let i = 0; i < 3; i += 1) zoomOut();
+      frames(view, state, 60);
+      widths.push(zoom());
+      const reach = outlineReach();
+      expect([...reach.keys()]).toEqual([0xc4492f, 0xfff6e3]);
+      expect(reach.get(0xc4492f)).toBeCloseTo(4, 5);
+      expect(reach.get(0xfff6e3)).toBeCloseTo(2, 5);
+    }
+    expect(widths[1]).toBeLessThan(widths[0]! / 1.5);
+    // Every copy is a whole building.
+    for (const copy of mark('outline').children) expect(copy.children).toHaveLength(mark('lifted').children.length);
+  });
+
+  it('has a pin over its roof that keeps its size at any zoom, and rises and sinks', async () => {
+    const { view, state } = await opened();
+    view.select('home');
+    const sizes: number[] = [];
+    for (const step of [0, 1]) {
+      if (step) for (let i = 0; i < 3; i += 1) zoomOut();
+      frames(view, state, 60);
+      sizes.push(mark('pin').scale.x * zoom());
+      const box = view.boxOf('home')!;
+      const { position } = last().world!;
+      expect(mark('pin').x * zoom() + position.x).toBeCloseTo((box.left + box.right) / 2, 0);
+      expect(mark('pin').y * zoom() + position.y).toBeCloseTo(box.top, 0);
+    }
+    expect(sizes[0]).toBeCloseTo(sizes[1]!, 9);
+    const head = mark('pin').children[0]!;
+    const heights = new Set<number>();
+    const before = last().draws;
+    for (let i = 0; i < 20; i += 1) {
+      frames(view, state, 5);
+      heights.add(Math.round(head.y));
+    }
+    expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThanOrEqual(6);
+    expect(last().draws).toBeGreaterThan(before + 20);
+  });
+
+  it('keeps still with reduced motion, and then a paused town rests', async () => {
+    reduced = true;
+    const { view, state } = await opened();
+    view.select('home');
+    frames(view, state, 2);
+    const head = mark('pin').children[0]!;
+    const [y, draws] = [head.y, last().draws];
+    for (let i = 0; i < 20; i += 1) {
+      frames(view, state, 5);
+      expect(head.y).toBe(y);
+    }
+    expect(last().draws).toBe(draws);
+  });
+
+  it('puts its pin above the sign of trouble, not on it', async () => {
+    const { view, state } = await opened();
+    view.select('home');
+    frames(view, state, 2);
+    const roof = mark('pin').y;
+    state.tasks.push(makeIssue({ id: 'light', issue: 'deadLight', buildingId: 'home', dueTick: state.tick + 100 }));
+    frames(view, state, 10);
+    // All the trouble signs share one container, below the pins of lots.
+    const sign = (last().world!.children.at(-1) as Container).children.find(({ zIndex }) => zIndex === -2e8)!.children[0]!;
+    // The sign is at least 50 pixels high.
+    expect(mark('pin').y * zoom()).toBeLessThanOrEqual((sign.y * zoom()) - 50);
+    expect(mark('pin').y).toBeLessThan(roof);
+    state.tasks.length = 0;
+    frames(view, state, 10);
+    expect(mark('pin').y).toBe(roof);
+  });
+
+  it('keeps the effects of its trouble in front of the copy, and its darkness', async () => {
+    const { view, state } = await opened();
+    view.select('home');
+    frames(view, state, 2);
+    expect(mark('effects').children).toHaveLength(0);
+    state.tasks.push(makeIssue({ id: 'fire', issue: 'fire', buildingId: 'home', dueTick: state.tick + 100 }));
+    frames(view, state, 10);
+    expect(mark('effects').children.length).toBeGreaterThan(0);
+    const textures = () => (mark('effects').children as Sprite[]).map(({ y, alpha }) => `${y} ${alpha}`);
+    state.paused = false;
+    const first = textures();
+    frames(view, state, 10);
+    expect(textures()).not.toEqual(first);
+    state.tasks.length = 0;
+    state.tasks.push(makeIssue({ id: 'power', issue: 'powerFailure', buildingId: 'home', dueTick: state.tick + 100 }));
+    frames(view, state, 10);
+    expect(mark('lifted').tint).toBe(0x5b6082);
+    state.tasks.length = 0;
+    frames(view, state, 10);
+    expect(mark('lifted').tint).toBe(0xffffff);
+    expect(mark('effects').children).toHaveLength(0);
+  });
+
+  it('follows a building that changes its images, and goes with one that is lost', async () => {
+    const { view, state } = await opened();
+    view.select('home');
+    frames(view, state);
+    const old = drawnAs(mark('lifted').children as Sprite[]);
+    state.buildings[0]!.size = 'L';
+    frames(view, state);
+    expect(drawnAs(mark('lifted').children as Sprite[])).toEqual(drawnAs(imagesOn(state, 'home')));
+    expect(drawnAs(mark('lifted').children as Sprite[])).not.toEqual(old);
+    for (const copy of mark('outline').children) expect(copy.children).toHaveLength(mark('lifted').children.length);
+    state.buildings.shift();
+    frames(view, state);
+    expect(absent()).toEqual([0, 0, 0, 0]);
+  });
+
+  it('lets clicks, the pointer and the hand through the dimming', async () => {
+    reduced = true;
+    const { view, state } = await opened();
+    view.select('home');
+    frames(view, state);
+    const other = onScreen(lotOf(state, 'second').tile, 0.5);
+    click(other);
+    expect(picked).toEqual(['building second']);
+    send('pointermove', other);
+    frames(view, state);
+    expect(last().canvas.style.cursor).toBe('pointer');
+    expect(glowing().length).toBeGreaterThan(0);
+    const before = last().world!.position.x;
+    send('pointerdown', { clientX: 600, clientY: 400 });
+    send('pointermove', { clientX: 500, clientY: 400 });
+    send('pointerup', { clientX: 500, clientY: 400 });
+    frames(view, state);
+    expect(last().world!.position.x).not.toBe(before);
+  });
+
+  it('glows on its copy under the pointer, where it can be seen', async () => {
+    const { view, state } = await opened();
+    view.select('home');
+    send('pointermove', onScreen(lotOf(state, 'home').tile, 0.5));
+    frames(view, state);
+    const parents = () => new Set(glowing().map((image) => image.parent!.parent!));
+    expect([...parents()]).toEqual([mark('lifted')]);
+    expect(glowing()).toHaveLength(mark('lifted').children.length - 1);
+    view.select(null);
+    frames(view, state);
+    expect(glowing().length).toBeGreaterThan(0);
+    expect(parents().size).toBe(1);
+  });
+
+  it('is what a click picks where it shows through a block in front', async () => {
+    const state = makeState();
+    const { lots } = state.town.districts[0]!;
+    // A low building with a tower on the next tile, nearer the player.
+    const [back, front] = lots.flatMap((low) => lots.filter((near) => near.kind === 'building' && low.kind === 'building'
+      && near.tile.x - low.tile.x + near.tile.y - low.tile.y === 1 && near.tile.x >= low.tile.x && near.tile.y >= low.tile.y)
+      .map((near) => [low, near] as const))[0]!;
+    Object.assign(state.buildings[0]!, { lotId: back.id, size: 'S' });
+    state.buildings.push({ ...state.buildings[0]!, id: 'tower', size: 'L', lotId: front.id });
+    const view = await createTownView(host, options);
+    reduced = true;
+    view.focusOn(back.tile, WHOLE);
+    frames(view, state, 3);
+    // Where both are: walls of the low one behind the tower.
+    const [low, tower] = [view.boxOf('home')!, view.boxOf('tower')!];
+    const at = {
+      clientX: (Math.max(low.left, tower.left) + Math.min(low.right, tower.right)) / 2,
+      clientY: (Math.max(low.top, tower.top) + Math.min(low.bottom, tower.bottom)) / 2,
+    };
+    click(at);
+    view.select('home');
+    frames(view, state);
+    click(at);
+    expect(picked).toEqual(['building tower', 'building home']);
+  });
+
+  it('gives back what it made when the view is destroyed', async () => {
+    const { view, state } = await opened();
+    view.select('home');
+    view.point({ x: 3, y: 3 });
+    frames(view, state);
+    const made = ['outline', 'pin', 'ring', 'pointer'].flatMap((label) => marks(label)).flatMap((one) => images(one).map(({ texture }) => texture));
+    expect(made.length).toBeGreaterThan(20);
+    view.destroy();
+    expect(made.filter((texture) => !texture.destroyed)).toEqual([]);
+    expect(Texture.WHITE.destroyed).toBe(false);
+    view.select('second');
+    view.point({ x: 1, y: 1 });
+  });
+});
+
+describe('a place pointed at', () => {
+  const tile = { x: 12, y: 12 };
+  const tipAt = (): { x: number; y: number } => ({ x: mark('pointer').x, y: mark('pointer').y });
+  const opened = async () => {
+    const view = await createTownView(host, options);
+    const state = twoBuildings();
+    frames(view, state, 3);
+    return { view, state };
+  };
+  /** Seconds in which the page draws 50 pictures each. */
+  const seconds = (view: TownView, state: GameState, count: number): void => frames(view, state, Math.round(count * 50));
+
+  it('has a ring and a pin for 3 seconds, also while paused, and no dimming', async () => {
+    const { view, state } = await opened();
+    view.point(tile);
+    frames(view, state);
+    expect(tipAt()).toEqual(project(12.5, 12.5));
+    expect({ x: mark('ring').x, y: mark('ring').y }).toEqual(project(12.5, 12.5));
+    expect(absent()).toEqual([0, 0, 0, 0]);
+    seconds(view, state, 2.9);
+    expect(marks('pointer')).toHaveLength(1);
+    const draws = last().draws;
+    seconds(view, state, 0.2);
+    expect([marks('pointer').length, marks('ring').length]).toEqual([0, 0]);
+    expect(last().draws).toBeGreaterThan(draws);
+  });
+
+  it('counts only while the page draws', async () => {
+    const { view, state } = await opened();
+    view.point(tile);
+    seconds(view, state, 1);
+    // The tab was hidden for a minute.
+    time += 60_000;
+    seconds(view, state, 1);
+    expect(marks('pointer')).toHaveLength(1);
+  });
+
+  it('moves with a second call, and starts its time again', async () => {
+    const { view, state } = await opened();
+    view.point(tile);
+    seconds(view, state, 2);
+    view.point({ x: 3, y: 4 });
+    seconds(view, state, 2);
+    expect(marks('pointer')).toHaveLength(1);
+    expect(tipAt()).toEqual(project(3.5, 4.5));
+    seconds(view, state, 1.2);
+    expect(marks('pointer')).toHaveLength(0);
+  });
+
+  it('has its pin over the roof of a building there, the same size at any zoom', async () => {
+    const { view, state } = await opened();
+    view.point(lotOf(state, 'home').tile);
+    frames(view, state);
+    const { position } = last().world!;
+    expect(mark('pointer').y * zoom() + position.y).toBeCloseTo(view.boxOf('home')!.top, 0);
+    const size = mark('pointer').scale.x * zoom();
+    for (let i = 0; i < 3; i += 1) zoomOut();
+    seconds(view, state, 1);
+    expect(mark('pointer').scale.x * zoom()).toBeCloseTo(size, 9);
+  });
+
+  it('keeps still with reduced motion, and leaves the town at rest', async () => {
+    reduced = true;
+    const { view, state } = await opened();
+    view.point(tile);
+    frames(view, state);
+    const head = mark('pointer').children[0]!;
+    const [y, draws] = [head.y, last().draws];
+    seconds(view, state, 2);
+    expect(head.y).toBe(y);
+    expect(last().draws).toBe(draws);
+    seconds(view, state, 1.2);
+    expect(marks('pointer')).toHaveLength(0);
+    expect(last().draws).toBe(draws + 1);
+  });
+});

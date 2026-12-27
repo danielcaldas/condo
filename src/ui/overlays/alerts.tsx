@@ -87,7 +87,7 @@ function useHold() {
 
 export function Alerts() {
   const state = useGame();
-  const { store, focusOn, openBuilding, openWindow } = useGameAccess();
+  const { store, focusOn, openBuilding, openWindow, selectWorker } = useGameAccess();
   const [model, dispatch] = useReducer(reduce, NOTHING);
   /** The latest items, for the listeners. */
   const items = useRef<readonly Item[]>([]);
@@ -151,6 +151,10 @@ export function Alerts() {
     dispatch({ type: 'keep', items: items.current });
     if (!place) return;
     if ('window' in place) return openWindow(place.window);
+    if ('worker' in place) {
+      selectWorker(place.worker);
+      return openWindow('workers');
+    }
     if ('building' in place) {
       const building = now.buildings.find(({ id }) => id === place.building);
       if (!building) return;
@@ -161,7 +165,7 @@ export function Alerts() {
     focusOn({ x: origin.x + TOWN.districtTiles / 2, y: origin.y + TOWN.districtTiles / 2 }, false);
     // The map takes no focus, and this notice is about to go.
     document.getElementById(COMPUTER_BUTTON)?.focus();
-  }, [store, focusOn, openBuilding, openWindow, letGo]);
+  }, [store, focusOn, openBuilding, openWindow, selectWorker, letGo]);
 
   const { rejection } = model;
   const quiet = state.phase !== 'running' || state.meeting !== null;

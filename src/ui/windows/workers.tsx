@@ -7,6 +7,7 @@ import { DEPARTMENTS } from '../../engine/business/departments.ts';
 import { Badge, EmptyState, List, ListRow, Tabs } from '../clay/index.ts';
 import { windowElementId } from '../frame/WindowFrame.tsx';
 import { useGame, useGameAccess, useGameValue } from '../game.tsx';
+import { handledBy } from '../overlays/notices.ts';
 import { Portrait } from '../pictures/index.ts';
 import { type Doing, doing, type Duty, DutyBadge, Person, whatAndWhere } from './Person.tsx';
 import { Skills, SkillsHead, TraitLine } from './Skills.tsx';
@@ -17,10 +18,6 @@ import './workers.css';
 const FILTERS_FROM = 5;
 /** Rows added per frame: a team of 100 at once would make the window late. */
 const ROWS_PER_FRAME = 8;
-
-/** What someone does without being told, in words; empty when nothing. */
-export const handledBy = (departments: readonly Department[]): string =>
-  DEPARTMENTS.filter((one) => departments.includes(one)).map((one) => t(`ui.department.${one}`)).join(', ');
 
 const Row = memo(({ id, nameIndex, trait, duty, task, place, handles, onOpen, office, cleaning, maintenance }: {
   id: Id; nameIndex: number; trait: Trait | null; handles: string; onOpen(id: Id): void;

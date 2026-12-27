@@ -1,6 +1,7 @@
 /** The team over the map. */
 export const team = {
   'team.handles': 'Trata por si: {departments}',
+  'team.firstHire': '{name} trata por si de: {departments}. Podes mudar isso na ficha.',
   'team.label': 'A tua equipa',
   'team.open': '{name}: {what}',
   'team.seconds': '{seconds} s',

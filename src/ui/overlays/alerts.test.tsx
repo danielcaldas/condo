@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameEvent, RejectReason } from '../../contracts/api.ts';
 import type { GameState, IssueType } from '../../contracts/types.ts';
 import { formatMoney, t } from '../../copy/index.ts';
-import { buildingNames } from '../../copy/names.ts';
+import { buildingNames, peopleNames } from '../../copy/names.ts';
 import { lotById } from '../../engine/helpers.ts';
-import { makeIssue, makeTask } from '../../testing/make.ts';
+import { makeIssue, makeTask, makeWorker } from '../../testing/make.ts';
 import { makeMeeting } from '../../testing/samples.ts';
 import { renderUi } from '../testing/render.tsx';
 
@@ -438,6 +438,63 @@ describe('other news', () => {
     // Only a rough place, so it is not marked.
     expect(game.focusOn.mock.lastCall).toEqual([{ x: 36, y: 60 }, false]);
     expect(screen.getByRole('button', { name: 'Computador' })).toHaveFocus();
+  });
+});
+
+describe('the first hire', () => {
+  const words = (i: number, departments: string) => t('team.firstHire', { name: peopleNames[i]!, departments });
+  const office = t('ui.department.office');
+  const cleaning = t('ui.department.cleaning');
+  /** As the engine does it: the worker is there when the event arrives. */
+  function hire(game: Game, i: number, more = {}) {
+    game.change((state) => { state.workers.push(makeWorker({ id: `w${i}`, nameIndex: i, departments: ['cleaning', 'office'], ...more })); });
+    game.emit({ type: 'workerHired', workerId: `w${i}` });
+  }
+
+  it('says what they see to on their own, through the engine, and opens their details', async () => {
+    const game = calm((state) => { state.cashCents = 1_000_000; });
+    const candidate = game.store.getState().candidates[0]!;
+    game.store.send({ type: 'hire', candidateId: candidate.id });
+    game.tick();
+    const worker = game.store.getState().workers[0]!;
+    const departments = worker.departments.map((one) => t(`ui.department.${one}`)).join(', ');
+    expect(notices()).toEqual([words(worker.nameIndex, departments)]);
+    await game.user.click(within(list()).getByRole('button'));
+    const window = screen.getByRole('dialog', { name: t('ui.workers.title') });
+    expect(within(window).getByRole('heading', { name: peopleNames[worker.nameIndex]! })).toBeVisible();
+    expect(notices()).toEqual([]);
+  });
+
+  it('comes once in each company, not for a second hire', () => {
+    const game = calm();
+    hire(game, 0);
+    expect(notices()).toEqual([words(0, `${office}, ${cleaning}`)]);
+    wait(game, 150);
+    hire(game, 1);
+    expect(notices()).toEqual([]);
+    game.change((state) => { state.seed += 1; state.workers = []; });
+    hire(game, 2);
+    expect(notices()).toEqual([words(2, `${office}, ${cleaning}`)]);
+  });
+
+  it('is not said of a game that is opened with one employee', () => {
+    calm((state) => { state.workers = [makeWorker()]; });
+    expect(notices()).toEqual([]);
+  });
+
+  it('goes with whoever it is about, and waits for all other news', () => {
+    const game = calm((state) => { state.proposals = [{ id: 'p1', clientNameIndex: 0 }] as GameState['proposals']; });
+    hire(game, 0);
+    game.emit({ type: 'payday', profitCents: -5_000 }, { type: 'proposalRequested', proposalId: 'p1' });
+    expect(notices().at(-1)).toBe(words(0, `${office}, ${cleaning}`));
+    breakdown(game, 0);
+    breakdown(game, 1);
+    game.emit({ type: 'promiseBroken', buildingId: 'b3' });
+    // Four kinds come first.
+    expect(notices()).not.toContain(words(0, `${office}, ${cleaning}`));
+    game.change((state) => { state.workers = []; state.proposals = []; state.tasks = []; });
+    expect(notices()).not.toContain(words(0, `${office}, ${cleaning}`));
+    expect(notices()).toHaveLength(2);
   });
 });
 

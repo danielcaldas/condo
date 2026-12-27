@@ -3,12 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameState } from '../contracts/types.ts';
-import type { CreateTownView, OtherGame, TownView, TownViewOptions } from '../contracts/view.ts';
+import type { CreateTownView, GameUiProps, OtherGame, TownView, TownViewOptions } from '../contracts/view.ts';
 import { t } from '../copy/index.ts';
+import { peopleNames } from '../copy/names.ts';
 import { coreModule } from '../engine/core/index.ts';
 import { lotById } from '../engine/helpers.ts';
 import { makeMeeting, makeSample } from '../testing/samples.ts';
 import { buildingName } from '../ui/format.ts';
+import { GameUi } from '../ui/index.ts';
 import { roadDistance } from '../town/roads.ts';
 import { App } from './App.tsx';
 import { createProgressFiles } from './progressFiles.ts';
@@ -19,6 +21,10 @@ import { createTutorialMemory, TUTORIAL_KEY } from './TutorialMemory.ts';
 
 vi.mock('../town/roads.ts', { spy: true });
 vi.mock('./progressFiles.ts', { spy: true });
+vi.mock('../ui/index.ts', { spy: true });
+
+/** What App gave the windows, which is how they ask for the map. */
+const ui = (): GameUiProps => vi.mocked(GameUi).mock.lastCall![0] as GameUiProps;
 
 const SEEDS = [101, 202, 303];
 
@@ -716,6 +722,190 @@ describe('the map and the places of the game', () => {
     expect(game.map().view.focusOn.mock.calls).toEqual([
       [lotById(game.state(), lotId).tile, { left: 400, top: 80, right: 1_024, bottom: 768 }],
     ]);
+  });
+});
+
+describe('the selected building on the map', () => {
+  const played = async (sample = makeSample('busy')) => {
+    const game = setUp({ storage: withSave(sample) });
+    await game.mapComes();
+    return game;
+  };
+  const select = (id: string) => act(async () => ui().onSelectBuilding(id));
+  const chosen = (game: Game) => game.map().view.select.mock.lastCall![0];
+  const tileOf = (game: Game, index: number) => lotById(game.state(), game.state().buildings[index]!.lotId).tile;
+  /** The building window covers the right of the page, but only while it is there. */
+  const windowOnTheRight = () => layOut({ '.window': [600, 80, 424, 600] });
+  const BESIDE_WINDOW = { left: 0, top: 0, right: 600, bottom: 768 };
+  const UNDER_WINDOW = { left: 700, top: 200, right: 760, bottom: 280 };
+  const IN_SIGHT = { left: 200, top: 200, right: 260, bottom: 280 };
+
+  it('is the one the map marks, until its window is closed', async () => {
+    const game = await played();
+    const { id } = game.state().buildings[1]!;
+    await act(async () => game.map().options.onSelectBuilding(id));
+    expect(chosen(game)).toBe(id);
+    await game.user.click(screen.getByRole('button', { name: t('ui.closeWindow', { window: t('ui.building.title') }) }));
+    expect(chosen(game)).toBeNull();
+    await select(id);
+    expect(chosen(game)).toBe(id);
+    await game.user.keyboard('{Escape}');
+    expect(chosen(game)).toBeNull();
+  });
+
+  it('is told to a map that comes late', async () => {
+    const game = setUp({ storage: withSave(makeSample('busy')) });
+    await game.mapFails();
+    const id = makeSample('busy').buildings[1]!.id;
+    await act(async () => ui().onSelectBuilding(id));
+    await game.user.click(screen.getByRole('button', { name: t('app.map.retry') }));
+    await game.mapComes();
+    expect(chosen(game)).toBe(id);
+  });
+
+  it('is not moved to when it is in sight, and is when its window covers it', async () => {
+    windowOnTheRight();
+    const game = await played();
+    game.map().view.boxOf.mockReturnValue(IN_SIGHT);
+    await select(game.state().buildings[0]!.id);
+    expect(game.map().view.focusOn).not.toHaveBeenCalled();
+    await game.user.keyboard('{Escape}');
+    // Nothing covers this place until the window is on the page.
+    game.map().view.boxOf.mockReturnValue(UNDER_WINDOW);
+    await select(game.state().buildings[1]!.id);
+    expect(game.map().view.boxOf).toHaveBeenLastCalledWith(game.state().buildings[1]!.id);
+    expect(game.map().view.focusOn.mock.calls).toEqual([[tileOf(game, 1), BESIDE_WINDOW]]);
+    expect(game.map().view.point).not.toHaveBeenCalled();
+  });
+
+  it('is moved to as well when it takes the place of another in the open window', async () => {
+    windowOnTheRight();
+    const game = await played();
+    game.map().view.boxOf.mockReturnValue(IN_SIGHT);
+    await select(game.state().buildings[0]!.id);
+    game.map().view.boxOf.mockReturnValue(UNDER_WINDOW);
+    await select(game.state().buildings[1]!.id);
+    expect(game.map().view.focusOn.mock.calls).toEqual([[tileOf(game, 1), BESIDE_WINDOW]]);
+  });
+
+  it('is brought beside its window when a notice asks to go there and opens it at once', async () => {
+    windowOnTheRight();
+    const game = await played();
+    // In sight where the camera is now, which says nothing about where it was told to go.
+    game.map().view.boxOf.mockReturnValue(IN_SIGHT);
+    const [tile, { id }] = [tileOf(game, 1), game.state().buildings[1]!];
+    await act(async () => {
+      ui().focusOn(tile);
+      ui().onSelectBuilding(id);
+    });
+    expect(game.map().view.focusOn.mock.calls).toEqual([[tile, expect.anything()], [tile, BESIDE_WINDOW]]);
+    expect(game.map().view.point).not.toHaveBeenCalled();
+    // Only that once: later a click on a building in sight moves nothing.
+    await game.user.keyboard('{Escape}');
+    await select(id);
+    expect(game.map().view.focusOn).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not moved to later for having been asked for before', async () => {
+    windowOnTheRight();
+    const game = await played();
+    game.map().view.boxOf.mockReturnValue(IN_SIGHT);
+    const [tile, { id }] = [tileOf(game, 1), game.state().buildings[1]!];
+    await act(async () => ui().focusOn(tile));
+    await select(id);
+    expect(game.map().view.focusOn).toHaveBeenCalledOnce();
+  });
+
+  it('gets no second mark from the button in its window, while another place gets one', async () => {
+    const game = await played();
+    await select(game.state().buildings[0]!.id);
+    await game.user.click(screen.getByRole('button', { name: t('ui.building.show') }));
+    expect(game.map().view.focusOn).toHaveBeenLastCalledWith(tileOf(game, 0), expect.anything());
+    expect(game.map().view.point).not.toHaveBeenCalled();
+    await act(async () => ui().focusOn(tileOf(game, 1)));
+    expect(game.map().view.point.mock.calls).toEqual([[tileOf(game, 1)]]);
+  });
+
+  it('is nothing after a sale', async () => {
+    const game = await played(makeSample('huge'));
+    await select(game.state().buildings[0]!.id);
+    await game.user.click(screen.getByRole('button', { name: t('ui.computer') }));
+    await game.user.click(screen.getByRole('button', { name: t('ui.finances.title') }));
+    await game.user.click(screen.getByRole('button', { name: t('ui.finances.sell') }));
+    await game.user.click(within(screen.getByRole('alertdialog')).getAllByRole('button').at(-1)!);
+    game.seconds(0.1);
+    expect(game.state().phase).toBe('choosingShop');
+    expect(chosen(game)).toBeNull();
+  });
+
+  it('is nothing after starting again', async () => {
+    const game = await played();
+    await select(game.state().buildings[0]!.id);
+    await act(async () => ui().onNewGame());
+    expect(chosen(game)).toBeNull();
+  });
+});
+
+describe('a place the player is taken to', () => {
+  const played = async () => {
+    const game = setUp({ storage: withSave(makeSample('busy')) });
+    await game.mapComes();
+    return game;
+  };
+
+  it('gets a mark, and again each time', async () => {
+    const game = await played();
+    const tile = { x: 3, y: 4 };
+    act(() => ui().focusOn(tile));
+    act(() => ui().focusOn(tile));
+    expect(game.map().view.point.mock.calls).toEqual([[tile], [tile]]);
+  });
+
+  it('gets none when the place is only a rough one', async () => {
+    const game = await played();
+    act(() => ui().focusOn({ x: 36, y: 12 }, false));
+    expect(game.map().view.focusOn).toHaveBeenCalledOnce();
+    expect(game.map().view.point).not.toHaveBeenCalled();
+  });
+
+  it('gets none while the first shop is chosen', async () => {
+    const game = setUp();
+    await game.mapComes();
+    await game.user.hover(screen.getAllByRole('button', { name: new RegExp(t('ui.firstShop.lot', { number: 1 })) })[0]!);
+    expect(game.map().view.frame).toHaveBeenCalled();
+    expect(game.map().view.point).not.toHaveBeenCalled();
+  });
+});
+
+describe('another game and what was open', () => {
+  const load = (other: OtherGame) => act(async () => vi.mocked(createProgressFiles).mock.lastCall![0].load(other));
+
+  it('starts with no window, no selection and nobody picked, and keeps the map and the notice of the page', async () => {
+    const game = setUp({ storage: withSave(makeSample('busy')) });
+    await game.mapComes();
+    // Another tab saves, so the page has something to say.
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: SAVE_KEY, newValue: 'from the other tab' })));
+    const worker = () => game.state().workers[0]!;
+    const open = async (program: string) => {
+      await game.user.click(screen.getByRole('button', { name: t('ui.computer') }));
+      await game.user.click(screen.getByRole('button', { name: program }));
+    };
+    await act(async () => ui().onSelectBuilding(game.state().buildings[0]!.id));
+    await open(t('ui.workers.title'));
+    const workers = screen.getByRole('dialog', { name: t('ui.workers.title') });
+    await game.user.click(within(workers).getByRole('button', { name: new RegExp(peopleNames[worker().nameIndex]!) }));
+    expect(within(workers).getByRole('button', { name: t('ui.workers.show') })).toBeVisible();
+    expect(screen.getAllByRole('dialog')).toHaveLength(2);
+    expect(screen.getByRole('alert')).toHaveTextContent(t('app.otherTab.title'));
+
+    await load({ state: makeSample('busy'), learnt: null });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent(t('app.otherTab.title'));
+    expect(game.asked).toHaveLength(1);
+    expect(game.map().view.destroy).not.toHaveBeenCalled();
+    // The other game has a worker of the same id: the window starts from the whole team.
+    await open(t('ui.workers.title'));
+    expect(within(screen.getByRole('dialog', { name: t('ui.workers.title') })).queryByRole('button', { name: t('ui.workers.show') })).toBeNull();
   });
 });
 

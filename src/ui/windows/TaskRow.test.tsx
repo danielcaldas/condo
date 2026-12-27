@@ -160,11 +160,7 @@ describe('a task', () => {
     tick(12 + 36);
     expect(row('Cano a pingar')).toHaveTextContent(`${name}: a trabalhar`);
     expect(within(row('Cano a pingar')).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '20');
-    for (const button of within(row('Cano a pingar')).getAllByRole('button')) {
-      expect(button).toHaveAttribute('aria-disabled', 'true');
-      expect(button).toHaveAccessibleDescription(`${name}: a trabalhar`);
-    }
-    expect(start('Cano a pingar')).toHaveTextContent('Entregue');
+    // The only button left opens the person: it sends nothing.
     await user.click(start('Cano a pingar'));
     expect(store.sent).toHaveLength(1);
   });
@@ -211,10 +207,9 @@ describe('one click', () => {
     expect(store.sent).toEqual([{ type: 'startTask', taskId: id }]);
     tick();
     expect(state.player.job?.taskId).toBe(id);
-    // The same button, so a double click cannot reach another one.
-    expect(start('Cano a pingar')).toBe(button);
-    expect(button).toHaveTextContent(t('ui.start.mine'));
-    await user.click(button);
+    // The button is gone, and nothing took its place that a second click could press.
+    expect(button).not.toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: /Cano a pingar/ })).toBeNull();
     expect(store.sent).toHaveLength(1);
   });
 
@@ -266,4 +261,96 @@ it('does not work out a trip twice while nobody moves', () => {
   expect(first).toBeLessThanOrEqual(20);
   for (let i = 0; i < 10; i += 1) ui.change((state) => { state.tick += 1; });
   expect(count.calls.length - before).toBe(first);
+});
+
+describe('who is on a task', () => {
+  const PIPE = 'Cano a pingar';
+  const actions = (row: HTMLElement) => row.querySelector('.clay-row-end > div')!;
+  const open = (who: string, task: string) => t('help.task.open', { who, task });
+
+  it('has the two buttons while free, and one with the face and name of the worker on the way and at work', () => {
+    const { state, task, worker, show } = setUp();
+    task('issue', 18, pipe);
+    const ana = worker(0, { nameIndex: 3 });
+    const name = nameAt(peopleNames, 3);
+    const { row, store, tick } = show();
+    expect(within(row(PIPE)).getAllByRole('button')).toHaveLength(2);
+    expect(row(PIPE).querySelector('.portrait')).toBeNull();
+    store.send({ type: 'assignWorker', workerId: ana.id, taskId: state.tasks[0]!.id });
+    for (const [ticks, phase] of [[1, 'travel'], [30, 'work']] as const) {
+      tick(ticks);
+      expect(ana.job?.phase).toBe(phase);
+      const [button, ...others] = within(row(PIPE)).getAllByRole('button');
+      expect(others).toEqual([]);
+      expect(button).toHaveAccessibleName(open(name, PIPE));
+      expect(button).toHaveTextContent(name);
+      expect(button).toHaveAttribute('aria-disabled', 'false');
+      expect(button!.querySelector('.portrait')).toHaveAttribute('width', '40');
+      expect(actions(row(PIPE))).toHaveClass('task-actions', 'taken');
+      expect(row(PIPE)).not.toHaveTextContent('Entregue');
+    }
+  });
+
+  it('says it is the player with the workers icon, and offers no button', async () => {
+    const { task, show } = setUp();
+    task('issue', 18, pipe);
+    const { row, start, user, tick } = show();
+    await user.click(start(PIPE));
+    tick();
+    expect(within(row(PIPE)).queryByRole('button')).toBeNull();
+    const mine = actions(row(PIPE)).firstElementChild!;
+    expect(mine).toHaveTextContent(/^Tu$/);
+    expect(mine.querySelector('svg')!.innerHTML).toBe(render(<Icon name="workers" />).container.querySelector('svg')!.innerHTML);
+    expect(row(PIPE).querySelector('.portrait')).toBeNull();
+  });
+
+  it('keeps the narrower box of a meeting, which only the player attends', async () => {
+    const { task, show } = setUp();
+    task('meeting', 0, { place: 'mid', dueTick: TODAY + 300 });
+    const { row, start, user, tick } = show();
+    await user.click(start(t('ui.task.meeting')));
+    tick();
+    expect(actions(row(t('ui.task.meeting')))).toHaveClass('task-actions', 'alone', 'taken');
+  });
+
+  it('opens the person who is on it, even while the game is stopped', async () => {
+    const { state, task, worker, assign, show } = setUp();
+    assign(worker(0, { nameIndex: 3 }), task('cleaning', 10, { place: 'mid', dueTick: TODAY + 900 }));
+    assign(worker(0, { nameIndex: 4 }), task('issue', 18, pipe));
+    state.paused = true;
+    const { row, user } = show();
+    await user.click(within(row(PIPE)).getByRole('button'));
+    const team = screen.getByRole('dialog', { name: t('ui.workers.title') });
+    expect(within(team).getByRole('heading', { level: 3 })).toHaveTextContent(nameAt(peopleNames, 4));
+  });
+
+  it('shows on a task that waits who has what it waits for, and opens them', async () => {
+    const { task, worker, assign, show } = setUp();
+    const bill = task('bill', 5, { place: 'mid', utility: 'power', dueTick: TODAY - 1_000 });
+    task('issue', 35, { place: 'mid', issue: 'powerFailure', dueTick: TODAY + 100, blockedBy: bill.id });
+    assign(worker(0, { nameIndex: 3 }), bill);
+    const { row, user } = show();
+    const outage = t('ui.issue.powerFailure');
+    await user.click(within(row(outage)).getByRole('button', { name: open(nameAt(peopleNames, 3), outage) }));
+    expect(screen.getByRole('dialog', { name: t('ui.workers.title') })).toBeInTheDocument();
+  });
+
+  it('gives the focus of a row that a worker takes to the next one that can be started, never to a face', () => {
+    const { state, task, worker, show } = setUp();
+    task('issue', 18, pipe);
+    task('cleaning', 10, { place: 'mid', dueTick: TODAY + 1_000 });
+    task('email', 4, { place: 'mid', dueTick: TODAY + 1_100 });
+    const [ana, rui] = [worker(0, { nameIndex: 3 }), worker(0, { nameIndex: 4 })];
+    const { start, row, store, tick, window } = show();
+    act(() => start(PIPE).focus());
+    store.send({ type: 'assignWorker', workerId: ana.id, taskId: state.tasks[0]!.id });
+    store.send({ type: 'assignWorker', workerId: rui.id, taskId: state.tasks[1]!.id });
+    tick();
+    expect(start('Responder a email')).toHaveFocus();
+    expect(within(row(PIPE)).getAllByRole('button')).toHaveLength(1);
+    // Nothing left to start: the focus waits on the window.
+    store.send({ type: 'startTask', taskId: state.tasks[2]!.id });
+    tick();
+    expect(window).toHaveFocus();
+  });
 });

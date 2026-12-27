@@ -37,9 +37,11 @@ export function urgency({ tasks, promises }: GameState): (some: readonly Task[])
     .map(({ task }) => task);
 }
 
+const workerById = ({ workers }: GameState, actorId: Id) => workers.find(({ id }) => id === actorId);
+
 /** The name of whoever has a task. */
 export function whoIs(state: GameState, actorId: Id): string {
-  const worker = state.workers.find(({ id }) => id === actorId);
+  const worker = workerById(state, actorId);
   return worker ? nameAt(peopleNames, worker.nameIndex) : t('ui.task.you');
 }
 
@@ -86,6 +88,7 @@ export function taskRowProps(state: GameState, task: Task, travel: (task: Task) 
   const { tick, player } = state;
   const first = rootOf(state, task);
   const actor = first.assignee === null ? undefined : actorById(state, first.assignee);
+  const worker = first.assignee === null ? undefined : workerById(state, first.assignee);
   const promise = state.promises.find(({ taskId }) => taskId === task.id);
   const severe = isSevere(task);
   const late = isOverdue(task, tick);
@@ -107,6 +110,8 @@ export function taskRowProps(state: GameState, task: Task, travel: (task: Task) 
     playerOnly: first.kind === 'meeting',
     who: first.assignee && whoIs(state, first.assignee),
     mine: first.assignee === player.id,
+    // Both null for the player and for a free task.
+    whoId: worker?.id ?? null, whoNameIndex: worker?.nameIndex ?? null,
     phase: actor?.job?.phase ?? null, progress: actor?.job ? progressOf(actor.job) : 0,
     // What a click makes the player drop.
     dropping: doing ? taskName(doing) : null, droppingPhase: player.job?.phase ?? null,

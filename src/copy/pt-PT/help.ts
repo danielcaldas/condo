@@ -8,4 +8,5 @@ export const help = {
   'help.accuracy': 'A hipótese de acertar à primeira. Se falhar, faz tudo outra vez, e à segunda acerta sempre.',
   'help.price': 'Vem do trabalho e das viagens que o condomínio deve dar. Se pedires mais, é menos provável que aceitem.',
   'help.price.about': 'Preço sugerido',
+  'help.task.open': '{who}: abrir a ficha. {task}',
 } satisfies Record<`help.${string}`, string>;

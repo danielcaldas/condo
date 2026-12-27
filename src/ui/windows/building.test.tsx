@@ -4,6 +4,7 @@ import type { AngerEntry } from '../../contracts/types.ts';
 import { formatMoney, t } from '../../copy/index.ts';
 import { game as straightRoad } from '../../engine/core/fixture.ts';
 import { lotById } from '../../engine/helpers.ts';
+import { taskName } from '../format.ts';
 import { renderUi } from '../testing/render.tsx';
 
 const TODAY = 3_000;
@@ -102,9 +103,12 @@ it('puts what workers have below what still needs somebody, with whatever waits 
   const email = task('email', 4, { ...mid, dueTick: TODAY + 400 });
   assign(worker(5), bill);
   start(own);
-  const { lists } = show();
+  const { window } = show();
+  const titles = (label: string) => [...within(window).getByRole('list', { name: label }).querySelectorAll('li strong:first-child')]
+    .map((title) => title.textContent);
   // The player's own task stays where it was.
-  expect(lists()).toEqual([['Por tratar', [own.id, email.id]], [t('ui.tasks.handed', { count: 2 }), [bill.id, outage.id]]]);
+  expect(titles('Por tratar')).toEqual([taskName(own), taskName(email)]);
+  expect(titles(t('ui.tasks.handed', { count: 2 }))).toEqual([taskName(bill), taskName(outage)]);
 });
 
 it('gives a promise its own deadline and price', () => {

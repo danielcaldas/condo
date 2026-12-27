@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { TOWN } from '../../config/balance.ts';
 import type { Building, DistrictType, Lot, Size, Tile } from '../../contracts/types.ts';
@@ -213,6 +214,32 @@ describe('scenery', () => {
     expect([old, river, high].map((count) => count.has('tree-cypress'))).toEqual([true, false, false]);
     expect([old, river, high].map((count) => count.has('tree-pine'))).toEqual([false, true, false]);
     expect([old, river, high].map((count) => count.has('tree-lilac'))).toEqual([true, false, true]);
+  });
+});
+
+describe('fewer trees', () => {
+  // Counted for this seed and these three districts before the trees were thinned.
+  const BEFORE = { openGround: 1850, meadow: 2308, pavementTrees: 213, pavements: '98e98f9c93e7632d', squares: 'cd41440893b24852' };
+  const trees = (props: readonly { name: string }[]): number => props.filter(({ name }) => name.startsWith('tree')).length;
+  const hash = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
+  const open = dressings.filter(({ tile }) => !roadTiles.has(key(tile)));
+
+  it('leaves about two thirds of them on open ground and in the meadow', () => {
+    const inMeadow = scene.things.filter((thing) => {
+      const { x, y } = tileAt(thing);
+      return !districts.some(({ origin }) => x >= origin.x && x < origin.x + 24 && y >= origin.y && y < origin.y + 24);
+    }).map((thing) => ({ name: nameOf(thing) }));
+    for (const [now, before] of [[trees(open.flatMap(({ props }) => props)), BEFORE.openGround], [trees(inMeadow), BEFORE.meadow]] as const) {
+      expect(now / before).toBeGreaterThanOrEqual(0.6);
+      expect(now / before).toBeLessThanOrEqual(0.72);
+    }
+  });
+
+  it('leaves pavements and squares exactly as they were', () => {
+    const pavements = dressings.filter(({ tile }) => roadTiles.has(key(tile)));
+    expect(trees(pavements.flatMap(({ props }) => props))).toBe(BEFORE.pavementTrees);
+    expect(hash(pavements)).toBe(BEFORE.pavements);
+    expect(hash(open.filter(({ ground }) => ground === 'square'))).toBe(BEFORE.squares);
   });
 });
 

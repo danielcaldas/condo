@@ -30,7 +30,7 @@ const fences = (sides: string): Prop[] => [
 
 function home(random: Random, trees: readonly string[], front: 'l' | 'r'): Omit<Dressing, 'tile'> {
   const props: Prop[] = [{ name: `${pick(random, HOUSES)}-${front}`, u: 0.4, v: 0.4 }];
-  if (random() < 0.7) props.push({ name: pick(random, trees), u: near(random, 0.85, 0.02), v: near(random, 0.24) });
+  if (random() < 0.5) props.push({ name: pick(random, trees), u: near(random, 0.85, 0.02), v: near(random, 0.24) });
   for (const [u, v] of [[0.83, 0.62], [0.84, 0.84], [0.6, 0.86], [0.2, 0.84]] as const) {
     if (random() < 0.62) props.push({ name: pick(random, LOW), u: near(random, u, 0.02), v: near(random, v, 0.02) });
   }
@@ -42,8 +42,8 @@ function grove(random: Random, trees: readonly string[]): Omit<Dressing, 'tile'>
   const kind = pick(random, trees);
   const props = ([[0.22, 0.22], [0.72, 0.2], [0.48, 0.5], [0.2, 0.72], [0.78, 0.76]] as const).flatMap(([u, v]): Prop[] => {
     const roll = random();
-    if (roll > 0.9) return [];
-    const name = roll < 0.42 ? kind : roll < 0.62 ? pick(random, trees) : pick(random, LOW);
+    if (roll > 0.85) return [];
+    const name = roll < 0.27 ? kind : roll < 0.4 ? pick(random, trees) : pick(random, LOW);
     return [{ name, u: near(random, u, 0.08), v: near(random, v, 0.08) }];
   });
   return { ground: null, props };

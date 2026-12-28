@@ -13,7 +13,7 @@ const PULSE = 1.8;
 /** View pixels the pin rises and sinks. */
 const BOB = 4;
 /** Times the pin is drawn larger than shown, for dense screens. */
-const PIN_DETAIL = 3;
+export const PIN_DETAIL = 3;
 const [PIN_WIDTH, PIN_BOX] = [56, 76];
 const CREAM = '#fff6e3';
 const TEAL = '#2b7c80';
@@ -33,7 +33,7 @@ export interface Markers {
 }
 
 export function createMarkers({ stand, signs }: Pick<TownLayers, 'stand' | 'signs'>): Markers {
-  const ringTexture = Texture.from(drawRing());
+  const ringTexture = Texture.from(drawRing(TEAL));
   const smooth = (texture: Texture): Texture => {
     texture.source.autoGenerateMipmaps = true;
     texture.source.updateMipmaps();
@@ -125,7 +125,8 @@ export function createMarkers({ stand, signs }: Pick<TownLayers, 'stand' | 'sign
   };
 }
 
-function canvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+/** Something to paint on. */
+export function paper(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const made = document.createElement('canvas');
   made.width = width;
   made.height = height;
@@ -134,9 +135,9 @@ function canvas(width: number, height: number): [HTMLCanvasElement, CanvasRender
   return [made, context];
 }
 
-/** A band around the lot, in world pixels. */
-function drawRing(): HTMLCanvasElement {
-  const [made, context] = canvas(TILE_WIDTH + 32, TILE_HEIGHT + 32);
+/** A band around the lot, in world pixels, edged in `edge`. */
+export function drawRing(edge: string): HTMLCanvasElement {
+  const [made, context] = paper(TILE_WIDTH + 32, TILE_HEIGHT + 32);
   context.translate(made.width / 2, made.height / 2);
   context.scale(1, 0.5);
   context.rotate(Math.PI / 4);
@@ -145,7 +146,7 @@ function drawRing(): HTMLCanvasElement {
   context.roundRect(-side / 2, -side / 2, side, side, 34);
   context.fillStyle = 'rgba(255, 246, 227, 0.35)';
   context.fill();
-  for (const [width, colour] of [[20, TEAL], [11, CREAM]] as const) {
+  for (const [width, colour] of [[20, edge], [11, CREAM]] as const) {
     context.lineWidth = width;
     context.strokeStyle = colour;
     context.stroke();
@@ -153,10 +154,13 @@ function drawRing(): HTMLCanvasElement {
   return made;
 }
 
-/** A round clay pin with a number, or with a house for null. Its tip is in the middle of the bottom edge. */
-function drawPin(number: number | null): HTMLCanvasElement {
-  const [light, clayColour, dark] = CLAY[number === null ? 'home' : 'lot'];
-  const [made, context] = canvas(PIN_WIDTH * PIN_DETAIL, PIN_BOX * PIN_DETAIL);
+/**
+ * A round clay pin with a number, with a house for null, or with a dot on what stands out. Its tip is in the middle
+ * of the bottom edge.
+ */
+export function drawPin(face: number | 'mark' | null): HTMLCanvasElement {
+  const [light, clayColour, dark] = CLAY[typeof face === 'number' ? 'lot' : 'home'];
+  const [made, context] = paper(PIN_WIDTH * PIN_DETAIL, PIN_BOX * PIN_DETAIL);
   context.scale(PIN_DETAIL, PIN_DETAIL);
   const [x, y, radius] = [PIN_WIDTH / 2, PIN_BOX - PIN.height, PIN.radius];
   const drop = (r: number, tip: number): void => {
@@ -181,7 +185,13 @@ function drawPin(number: number | null): HTMLCanvasElement {
   drop(radius - 1, PIN_BOX - 13);
   context.fill();
   context.fillStyle = CREAM;
-  if (number === null) {
+  if (face === 'mark') {
+    context.beginPath();
+    context.arc(x, y, 8, 0, 2 * Math.PI);
+    context.fill();
+    return made;
+  }
+  if (face === null) {
     context.beginPath();
     for (const [dx, dy] of [[0, -12], [13, -1], [9, -1], [9, 10], [3, 10], [3, 3], [-3, 3], [-3, 10], [-9, 10], [-9, -1], [-13, -1]] as const) context.lineTo(x + dx, y + dy);
     context.fill();
@@ -190,6 +200,6 @@ function drawPin(number: number | null): HTMLCanvasElement {
   context.font = '700 25px Fredoka, "Arial Rounded MT Bold", sans-serif';
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  context.fillText(String(number), x, y + 2);
+  context.fillText(String(face), x, y + 2);
   return made;
 }

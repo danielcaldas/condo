@@ -38,6 +38,10 @@ export interface TroubleOnMap {
   update(now: number, zoom: number, view: Box, still: boolean): boolean;
   /** The building whose sign is at a world point. */
   signAt(point: Point, zoom: number): Id | null;
+  /** The world y of the top of a building's sign; null without one. */
+  signTop(id: Id, zoom: number): number | null;
+  /** What is drawn around a building now, at its place; null when nothing is. */
+  effectsOf(id: Id): Container | null;
   destroy(): void;
 }
 
@@ -175,6 +179,8 @@ export function createTrouble(layers: Pick<TownLayers, 'stand' | 'signs'>, art: 
       return changed;
     },
     signAt: signs.at,
+    signTop: signs.top,
+    effectsOf: (id) => scenes.get(id)?.stage?.root ?? null,
     destroy() {
       for (const scene of scenes.values()) strike(scene);
       scenes.clear();

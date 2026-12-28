@@ -68,6 +68,8 @@ export interface Placed {
 export interface TownLayers {
   /** Put the camera on this. Its children are in world pixels. */
   world: Container;
+  /** For what is lifted out of the town: over all that stands, under the signs. */
+  over: Container;
   /** For signs that float above the whole town. */
   signs: Container;
   add(scene: Scene): Placed;
@@ -87,7 +89,9 @@ export function createLayers(art: Art): TownLayers {
   // Over the rest of the ground: the plots of buildings are raised, and show their whole edge.
   const plots = ground.addChild(new Container({ zIndex: Infinity }));
   things.sortableChildren = true;
-  const world = new Container({ isRenderGroup: true, children: [lawn, ground, shadows, things, signs] });
+  // A list of its own, so that what changes in it does not make the world's again.
+  const over = new Container({ isRenderGroup: true });
+  const world = new Container({ isRenderGroup: true, children: [lawn, ground, shadows, things, over, signs] });
   const flats = new Map<Container, Map<string, Chunk>>([lawn, ground, plots, shadows].map((layer) => [layer, new Map()]));
   const rows = new Map<number, Chunk>();
   const lanes = new Map<number, Container>();
@@ -147,6 +151,7 @@ export function createLayers(art: Art): TownLayers {
 
   return {
     world,
+    over,
     signs,
     add(scene) {
       const sprites = [

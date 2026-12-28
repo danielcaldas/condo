@@ -9,6 +9,7 @@ import type { GameState, Id, Tile } from '../contracts/types.ts';
 import type { CreateTownView, OtherGame } from '../contracts/view.ts';
 import { t } from '../copy/index.ts';
 import { FAST_TIMES } from '../engine/forward.ts';
+import { lotById } from '../engine/helpers.ts';
 import { Button } from '../ui/clay/index.ts';
 import { GameUi } from '../ui/index.ts';
 import { type Autosave, type SaveTrouble, startAutosave } from './autosave.ts';
@@ -17,13 +18,35 @@ import { startLoop } from './loop.ts';
 import { BrokenSave, Crashed, Notice, Opening } from './Messages.tsx';
 import { createProgressFiles } from './progressFiles.ts';
 import type { Saves } from './saves.ts';
-import { freeMap } from './screen.ts';
+import { freeMap, isInSight } from './screen.ts';
 import { createGameStore, newCompany } from './store.ts';
 import { holdTownMap, type MapStatus } from './townMap.ts';
 import { Tutorial } from './Tutorial.tsx';
 import { LESSONS, type TutorialMemory } from './TutorialMemory.ts';
 import { createRoadWarmer } from './warmRoads.ts';
 import './app.css';
+
+/** Calls `then` as soon as something matching is on the page, at once if it already is. Returns how to give up. */
+function whenOnPage(css: string, then: () => void): () => void {
+  if (document.querySelector(css)) {
+    then();
+    return () => {};
+  }
+  const watcher = new MutationObserver(() => {
+    if (!document.querySelector(css)) return;
+    watcher.disconnect();
+    then();
+  });
+  watcher.observe(document.body, { childList: true, subtree: true });
+  return () => watcher.disconnect();
+}
+
+/** Where the building of this id stands, if the company has it. */
+function tileOfBuilding(state: GameState, id: Id): Tile | null {
+  const building = state.buildings.find((other) => other.id === id);
+  return building ? lotById(state, building.lotId).tile : null;
+}
+const sameTile = (a: Tile, b: Tile): boolean => a.x === b.x && a.y === b.y;
 
 /** The game waits for the town to appear, but not for ever. */
 const LONGEST_WAIT_MS = 10_000;
@@ -102,7 +125,12 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
   const autosave = useRef<Autosave>(null);
   const host = useRef<HTMLDivElement>(null);
 
-  /** Goes up when another game is opened, for a tutorial that starts from what that one brings. */
+  /** A place that wants a mark, once it is known what is selected. A new object each time. */
+  const [pointed, setPointed] = useState<{ tile: Tile } | null>(null);
+  /** The place asked for in the turn that is going on. */
+  const asked = useRef<Tile>(null);
+
+  /** Goes up when another game is opened: the windows and the tutorial start from what that one brings. */
   const [opened, setOpened] = useState(0);
   const [progress] = useState(() => {
     const save = () => autosave.current?.save();
@@ -174,12 +202,38 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
     autosave.current?.save();
   }, [store, newSeed]);
 
-  const focusOn = useCallback((tile: Tile) => {
+  const focusOn = useCallback((tile: Tile, mark = true) => {
     const state = store.getState();
     // All the lots are in view: going to one would lose the others.
-    if (state.phase === 'choosingShop') frameLots(state, map);
-    else map.focusOn(tile, freeMap());
+    if (state.phase === 'choosingShop') return frameLots(state, map);
+    asked.current = tile;
+    map.focusOn(tile, freeMap());
+    if (mark) setPointed({ tile });
   }, [store, map]);
+
+  useEffect(() => map.select(selected), [map, selected]);
+
+  // The selected building stands out already.
+  const point = useEffectEvent((tile: Tile) => {
+    const own = selected && tileOfBuilding(store.getState(), selected);
+    if (!own || !sameTile(own, tile)) map.point(tile);
+  });
+  useEffect(() => { if (pointed) point(pointed.tile); }, [pointed]);
+
+  // The window of the selected building may cover it. Only the page knows, once the window is on it.
+  useEffect(() => {
+    const tile = selected && tileOfBuilding(store.getState(), selected);
+    if (!tile) return undefined;
+    // Asked to go there in the same turn, before there was a window to keep clear of.
+    const going = asked.current !== null && sameTile(asked.current, tile);
+    return whenOnPage('.window.building-window', () => {
+      const box = map.boxOf(selected);
+      if (going || (box && !isInSight(box))) map.focusOn(tile, freeMap());
+    });
+  }, [store, map, selected]);
+
+  // After the effects above, which read it.
+  useEffect(() => { asked.current = null; });
 
   // One at a time: there is one row for them. The game itself matters more than its picture.
   let notice: ReactNode = null;
@@ -209,7 +263,7 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
       {opening ? <Opening /> : (
         <>
           <GameUi
-            store={store} focusOn={focusOn} progress={progress} highlightLots={map.highlightLots}
+            key={`game ${opened}`} store={store} focusOn={focusOn} progress={progress} highlightLots={map.highlightLots}
             selectedBuildingId={selected} onSelectBuilding={setSelected} onNewGame={onNewGame}
             notice={notice}
           />

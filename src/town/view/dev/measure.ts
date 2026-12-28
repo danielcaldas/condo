@@ -2,6 +2,7 @@
 //   node src/town/view/dev/measure.ts                    about a minute
 //   node src/town/view/dev/measure.ts --minutes 5        also watches the memory for that long
 //   node src/town/view/dev/measure.ts --gpu              a visible browser on the real graphics card
+//   node src/town/view/dev/measure.ts --select           with the first building selected, in view from the street
 // Without --gpu WebGL runs in software, so script time and draw calls count and frame time does not.
 // CHROMIUM names the browser to use; otherwise it is the installed Chrome.
 import { fileURLToPath } from 'node:url';
@@ -11,7 +12,7 @@ import { createServer } from 'vite';
 import { browserPath } from '../../../../scripts/browser.ts';
 import type { Measured, Place } from './speed.ts';
 
-const { values } = parseArgs({ options: { minutes: { type: 'string', default: '0' }, gpu: { type: 'boolean', default: false } } });
+const { values } = parseArgs({ options: { minutes: { type: 'string', default: '0' }, gpu: { type: 'boolean', default: false }, select: { type: 'boolean', default: false } } });
 const executablePath = browserPath();
 
 const server = await createServer({ root: fileURLToPath(new URL('../../../..', import.meta.url)), logLevel: 'error', server: { port: 0, hmr: false } });
@@ -27,6 +28,7 @@ try {
   page.on('pageerror', (error) => console.error(error));
   await page.goto(`http://localhost:${address.port}/src/town/view/dev/speed.html`);
   await page.waitForFunction(() => 'speed' in window, undefined, { timeout: 60_000 });
+  if (values.select) await page.evaluate(() => window.speed.view.select(window.speed.state.buildings[0]!.id));
   const start = await page.evaluate(() => window.speed.start);
   console.log(`Art and WebGL ready in ${start.load.toFixed(0)} ms, first picture in ${start.firstPicture.toFixed(0)} ms\n`);
   console.log('| Zoom | Camera moves | Script ms: median | p95 | max | Draw calls | Frame ms |\n|---|---|---|---|---|---|---|');

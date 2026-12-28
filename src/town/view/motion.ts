@@ -22,6 +22,11 @@ export interface Motion {
   readonly camera: Camera;
   /** Call when the view size, the screen or the open districts change. */
   setLimits(limits: Limits): void;
+  /**
+   * Takes other limits until the player moves or zooms, and then `after` again. The camera never jumps for either:
+   * what they do not allow goes away gliding.
+   */
+  borrow(within: Limits, after: Limits): void;
   /** With reduced motion nothing coasts, eases or glides. */
   setStill(still: boolean): void;
   jump(camera: Camera): void;
@@ -37,17 +42,27 @@ export interface Motion {
   zoomBy(factor: number, around: Point, smooth: boolean): void;
   /** Direction of the arrow keys held, each part -1, 0 or 1. */
   steer(x: number, y: number): void;
-  /** Goes to a world point, close enough to see the street. */
-  focus(target: Point): void;
+  /** Goes to a world point, close enough to see the street. `off`: view pixels from the middle of the view to where it shall be. */
+  focus(target: Point, off?: Point): void;
   /** Goes to exactly this camera, as far as the limits allow. */
   show(camera: Camera): void;
   /** Advances by seconds. Returns whether the camera moved since the last step, for whatever reason. */
   step(seconds: number): boolean;
 }
 
+/** Speeds up and slows down again, from 0 to 1. */
+const eased = (share: number): number => share * share * (3 - 2 * share);
+const secondsFor = (from: Camera, to: Camera): number =>
+  Math.min(0.35 + (Math.hypot(to.x - from.x, to.y - from.y) * from.zoom) / 3000, 0.9);
+
 export function createMotion(start: Camera, firstLimits: Limits): Motion {
   let limits = firstLimits;
+  /** What the player's next move brings back, while other limits are borrowed. */
+  let after: Limits | null = null;
+  /** Within the limits. Everything moves this one. */
   let camera = limits.settle(start);
+  /** What is still shown beyond it, after the limits changed under the camera, going away smoothly. */
+  let slack: (Camera & { elapsed: number; seconds: number }) | null = null;
   let last: Camera | null = null;
   let still = false;
   /** Of the view over the town, in view pixels per second. */
@@ -57,6 +72,26 @@ export function createMotion(start: Camera, firstLimits: Limits): Motion {
   let zooming: { to: number; around: Point } | null = null;
   let glide: { from: Camera; to: Camera; elapsed: number; seconds: number } | null = null;
 
+  const shown = (): Camera => {
+    if (!slack) return camera;
+    const left = 1 - eased(slack.elapsed / slack.seconds);
+    return { x: camera.x + slack.x * left, y: camera.y + slack.y * left, zoom: camera.zoom * slack.zoom ** left };
+  };
+  /** Takes up limits without changing what is shown. */
+  const loosen = (next: Limits): void => {
+    const from = shown();
+    limits = next;
+    camera = limits.settle(from);
+    const beyond = { x: from.x - camera.x, y: from.y - camera.y, zoom: from.zoom / camera.zoom };
+    const within = beyond.x === 0 && beyond.y === 0 && beyond.zoom === 1;
+    slack = still || within ? null : { ...beyond, elapsed: 0, seconds: secondsFor(from, camera) };
+  };
+  const giveBack = (): void => {
+    if (!after) return;
+    const usual = after;
+    after = null;
+    loosen(usual);
+  };
   const moveBy = (dx: number, dy: number): void => {
     camera = limits.settle({ ...camera, x: camera.x + dx / camera.zoom, y: camera.y + dy / camera.zoom });
   };
@@ -75,10 +110,14 @@ export function createMotion(start: Camera, firstLimits: Limits): Motion {
     const to = limits.settle(wanted);
     if (still) {
       camera = to;
+      slack = null;
       return;
     }
-    const distance = Math.hypot(to.x - camera.x, to.y - camera.y) * camera.zoom;
-    glide = { from: camera, to, elapsed: 0, seconds: Math.min(0.35 + distance / 3000, 0.9) };
+    const from = shown();
+    loosen(limits);
+    glide = { from: camera, to, elapsed: 0, seconds: secondsFor(from, to) };
+    // In step with the glide, so that together they go straight from what is shown to the new place.
+    if (slack) Object.assign(slack, { elapsed: 0, seconds: glide.seconds });
   };
 
   const coast = (seconds: number): void => {
@@ -102,10 +141,16 @@ export function createMotion(start: Camera, firstLimits: Limits): Motion {
   };
 
   return {
-    get camera() { return camera; },
+    get camera() { return shown(); },
     setLimits(next) {
+      camera = next.settle(shown());
       limits = next;
-      camera = limits.settle(camera);
+      after = null;
+      slack = null;
+    },
+    borrow(within, usual) {
+      loosen(within);
+      after = usual;
     },
     setStill(next) {
       still = next;
@@ -113,12 +158,14 @@ export function createMotion(start: Camera, firstLimits: Limits): Motion {
     jump(to) {
       stop();
       camera = limits.settle(to);
+      slack = null;
     },
     grab() {
       stop();
       dragTime = null;
     },
     drag(dx, dy, time) {
+      giveBack();
       moveBy(-dx, -dy);
       if (dragTime !== null) {
         const passed = Math.max(time - dragTime, 1);
@@ -135,10 +182,12 @@ export function createMotion(start: Camera, firstLimits: Limits): Motion {
       dragTime = null;
     },
     scroll(dx, dy) {
+      giveBack();
       stop();
       moveBy(dx, dy);
     },
     zoomBy(factor, around, smooth) {
+      giveBack();
       const to = allowed((zooming?.to ?? camera.zoom) * factor);
       stop();
       if (smooth && !still) zooming = { to, around };
@@ -147,6 +196,7 @@ export function createMotion(start: Camera, firstLimits: Limits): Motion {
     steer(x, y) {
       const pressed = (x !== 0 && x !== steering.x) || (y !== 0 && y !== steering.y);
       if (pressed) {
+        giveBack();
         glide = null;
         // Enough to notice when the key is let go before the next frame.
         const [dx, dy] = [x === steering.x ? 0 : x, y === steering.y ? 0 : y];
@@ -155,12 +205,17 @@ export function createMotion(start: Camera, firstLimits: Limits): Motion {
       }
       steering = { x, y };
     },
-    focus(target) {
+    focus(target, off = { x: 0, y: 0 }) {
       // From far away the camera also comes closer: the whole town fills the view, so moving alone shows nothing.
-      show({ ...target, zoom: allowed(Math.max(camera.zoom, STREET_ZOOM)) });
+      const zoom = allowed(Math.max(camera.zoom, STREET_ZOOM));
+      show({ x: target.x - off.x / zoom, y: target.y - off.y / zoom, zoom });
     },
     show,
     step(seconds) {
+      if (slack) {
+        slack.elapsed += seconds;
+        if (still || slack.elapsed >= slack.seconds) slack = null;
+      }
       if (glide && still) {
         camera = limits.settle(glide.to);
         glide = null;
@@ -169,11 +224,11 @@ export function createMotion(start: Camera, firstLimits: Limits): Motion {
         glide.elapsed += seconds;
         const { from, to } = glide;
         const t = Math.min(glide.elapsed / glide.seconds, 1);
-        const eased = t * t * (3 - 2 * t);
+        const share = eased(t);
         camera = limits.settle({
-          x: from.x + (to.x - from.x) * eased,
-          y: from.y + (to.y - from.y) * eased,
-          zoom: from.zoom * (to.zoom / from.zoom) ** eased,
+          x: from.x + (to.x - from.x) * share,
+          y: from.y + (to.y - from.y) * share,
+          zoom: from.zoom * (to.zoom / from.zoom) ** share,
         });
         if (t === 1) glide = null;
       } else if (dragTime === null) {
@@ -186,8 +241,9 @@ export function createMotion(start: Camera, firstLimits: Limits): Motion {
         zoomTo(done ? to : closer, around);
         if (done) zooming = null;
       }
-      const moved = last === null || last.x !== camera.x || last.y !== camera.y || last.zoom !== camera.zoom;
-      last = camera;
+      const now = shown();
+      const moved = last === null || last.x !== now.x || last.y !== now.y || last.zoom !== now.zoom;
+      last = now;
       return moved;
     },
   };

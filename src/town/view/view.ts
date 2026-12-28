@@ -16,6 +16,7 @@ import { createMotion, type Motion } from './motion.ts';
 import { createPeople } from './people/people.ts';
 import { buildingTarget, frontFirst, lotTarget, pickAt, type Target } from './picking.ts';
 import { comparePlans, frontOf, landParts, lotParts, type SceneParts } from './scene.ts';
+import { createSelection, PIN_ROOM } from './selection.ts';
 import { glowOf, loadArt, type Art } from './sprites.ts';
 import { createTrouble } from './trouble/trouble.ts';
 import { watchTown } from './watch.ts';
@@ -72,6 +73,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   const markers = createMarkers(layers);
   const trouble = createTrouble(layers, art);
   const people = createPeople(art, layers);
+  const selection = createSelection(layers.over, layers.signs);
   const stage = new Container({ children: [layers.world] });
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const townChange = watchTown();
@@ -90,17 +92,23 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   let buildingTargets: Target[] = [];
   let targets: Target[] = [];
   let highlighted: Id[] = [];
+  let selected: Id | null = null;
+  /** Pointed at since the last frame. */
+  let pointed: Tile | null = null;
   /** Over the roof of the first building, while the shop for it is chosen. */
   let home: Point | null = null;
 
   let motion: Motion | null = null;
   let stopListening = (): void => {};
-  /** Asked for since the last frame. It waits for the next one, which may bring the town it is in. */
-  let asked: { tiles: readonly Tile[]; room: Box | null } | null = null;
+  /**
+   * Asked for since the last frame. It waits for the next one, which may bring the town it is in. With `framing`,
+   * all of the places show at once; otherwise the camera goes to the one place, into the middle of `room`.
+   */
+  let asked: { tiles: readonly Tile[]; room: Box | null; framing: boolean } | null = null;
   /** Where places were framed. Until the player moves on, only this part has to stay within the town. */
   let room: Box | null = null;
 
-  /** Somebody walked or drove since the last picture, and when that may be drawn from far away, in seconds. */
+  /** Somebody walked or drove, or a pin moved, since the last picture, and when that may be drawn from far away, in seconds. */
   let crowdMoved = false;
   let crowdDue = 0;
 
@@ -141,7 +149,9 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
   const retarget = (): void => {
     const open = highlighted.flatMap((id) => lots.get(id) ?? []);
     markers.mark(open);
-    targets = frontFirst([...buildingTargets, ...open.map(lotTarget)]);
+    const all = frontFirst([...buildingTargets, ...open.map(lotTarget)]);
+    // The selected building shows through whatever stands in front, so it is also what a click there picks.
+    targets = [...all.filter(({ id }) => id === selected), ...all.filter(({ id }) => id !== selected)];
     stale = true;
   };
 
@@ -152,8 +162,15 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
     return pickAt(at, zoom, targets, trouble.signAt(at, zoom));
   };
 
+  const buildingAt = ({ x, y }: Tile): Target | undefined => buildingTargets.find(({ lotId }) => {
+    const { tile } = lots.get(lotId)!;
+    return tile.x === x && tile.y === y;
+  });
+
   const brighten = (target: Target | null): void => {
-    const over = (target && onLots.get(target.lotId)?.placed.thing) ?? null;
+    // The selected building is seen as its copy.
+    const copy = target?.id === selected ? selection.body : null;
+    const over = copy ?? (target && onLots.get(target.lotId)?.placed.thing) ?? null;
     if (over === (glow?.over ?? null)) return;
     if (glow && !glow.copies.destroyed) glow.copies.destroy({ children: true });
     glow = null;
@@ -237,18 +254,37 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
         retarget();
       }
 
-      if (asked?.room) room = asked.room;
-      if (motion && (newSize || change.land || asked?.room)) {
+      if (asked?.framing) room = asked.room;
+      if (motion && (newSize || change.land || asked?.framing)) {
         motion.setLimits(cameraLimits(size, pixelRatio, state.town.districts, room ?? undefined));
       }
       motion ??= start(state);
       motion.setStill(reducedMotion.matches);
+      // Going to a place beside a window bends the limits until the player moves on.
+      if (asked && !asked.framing && asked.room) {
+        room = null;
+        motion.borrow(
+          cameraLimits(size, pixelRatio, state.town.districts, asked.room), cameraLimits(size, pixelRatio, state.town.districts),
+        );
+      }
       const places = asked?.tiles.map(middleOf) ?? [];
-      const framed = asked?.room ? cameraShowing(home ? [...places, home] : places, size, asked.room) : null;
+      const framed = asked?.framing ? cameraShowing(home ? [...places, home] : places, size, asked.room!) : null;
+      /** From the middle of the view to the middle of the part asked for, in view pixels. */
+      const off = asked?.room
+        ? { x: (asked.room.left + asked.room.right - size.width) / 2, y: (asked.room.top + asked.room.bottom - size.height) / 2 }
+        : { x: 0, y: 0 };
+      // The selected building is what has to show, from the tip of its pin down, not the ground it stands on.
+      const own = asked && !asked.framing ? buildingAt(asked.tiles[0]!) : undefined;
+      if (own && own.id === selected) {
+        places[0] = { x: places[0]!.x, y: (own.outline[0]!.y + own.outline[3]!.y) / 2 };
+        off.y += PIN_ROOM / 2;
+      }
       // A new town, also that of a new company, is shown at once: there is nothing to glide over.
-      if (change.town) motion.jump(framed ?? (places[0] ? { ...places[0], zoom: STREET_ZOOM } : firstCamera(state)));
-      else if (framed) motion.show(framed);
-      else if (places[0]) motion.focus(places[0]);
+      if (change.town) {
+        const near = places[0] && { x: places[0].x - off.x / STREET_ZOOM, y: places[0].y - off.y / STREET_ZOOM, zoom: STREET_ZOOM };
+        motion.jump(framed ?? near ?? firstCamera(state));
+      } else if (framed) motion.show(framed);
+      else if (places[0]) motion.focus(places[0], off);
       asked = null;
       const moved = motion.step(passed);
       if (room && !moved) forgetRoom(state, motion);
@@ -270,7 +306,22 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
         const thing = onLots.get(lotId)?.placed.thing;
         return lot && thing ? { thing, front: frontOf(lot) } : null;
       });
-      if (trouble.update(now, camera.zoom, view, reducedMotion.matches)) stale = true;
+      const acted = trouble.update(now, camera.zoom, view, reducedMotion.matches);
+      if (acted) stale = true;
+
+      const chosen = buildingTargets.find(({ id }) => id === selected);
+      selection.show((chosen && onLots.get(chosen.lotId)?.placed.thing) ?? null, chosen?.outline[0]!.y ?? 0);
+      if (pointed) {
+        const at = middleOf(pointed);
+        selection.point(at, buildingAt(pointed)?.outline[0]!.y ?? at.y);
+        pointed = null;
+      }
+      const marks = selection.update({
+        now, zoom: camera.zoom, view, still: reducedMotion.matches, acted,
+        effects: chosen ? trouble.effectsOf(chosen.id) : null, signTop: chosen ? trouble.signTop(chosen.id, camera.zoom) : null,
+      });
+      if (marks.changed) stale = true;
+      if (marks.moving) crowdMoved = true;
 
       if (canvas.style.cursor !== 'grabbing') watchPointer();
       markers.update(now, camera.zoom, reducedMotion.matches, hovered?.kind === 'lot' ? hovered.id : null);
@@ -289,16 +340,24 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       highlighted = wanted;
       retarget();
     },
-    select() {},
-    point() {},
-    focusOn(tile) {
-      asked = { tiles: [tile], room: null };
+    select(buildingId) {
+      if (destroyed || buildingId === selected) return;
+      selected = buildingId;
+      retarget();
+    },
+    point(tile) {
+      if (!destroyed) pointed = tile;
+    },
+    focusOn(tile, free) {
+      // `free` is about the window as it is now, and the observer reports a new size only after the next frame.
+      measure();
+      const some = free.right > free.left && free.bottom > free.top;
+      asked = { tiles: [tile], room: some ? free : null, framing: false };
     },
     frame(tiles, free) {
       if (tiles.length === 0) return;
-      // `free` is about the window as it is now, and the observer reports a new size only after the next frame.
       measure();
-      asked = { tiles, room: roomIn(free) };
+      asked = { tiles, room: roomIn(free), framing: true };
     },
     boxOf(buildingId) {
       const outline = motion && buildingTargets.find(({ id }) => id === buildingId)?.outline;
@@ -315,6 +374,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
       stopListening();
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onRestored);
+      selection.destroy();
       markers.destroy();
       trouble.destroy();
       people.destroy();

@@ -2,10 +2,12 @@
  * A new player does what the guide says, and nothing else, in the game as it is published.
  *
  * The page's clock is stopped and moved by hand, one frame at a time, so the game goes as fast as the
- * computer can draw it and always in the same way. The seed is fixed from outside, by answering the
- * page's request for a random number: the game itself has no way to choose one.
+ * computer can draw it. A few frames more or less before a click change what happens afterwards, so the
+ * pointer waits for the page to be at rest. The seed is fixed from outside, by answering the page's
+ * request for a random number: the game itself has no way to choose one.
  */
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { browserPath } from '../scripts/browser.ts';
 import { t } from '../src/copy/index.ts';
 import { buildingNames } from '../src/copy/names.ts';
 import { tutorial } from '../src/copy/pt-PT/tutorial.ts';
@@ -16,6 +18,11 @@ const SEED = 7;
 const FRAME_MS = 500;
 /** Two weeks of game time: far more than any wait here needs. */
 const MOST_FRAMES = (14 * 30_000) / FRAME_MS;
+
+// The town is drawn again on nearly every one of the hundreds of frames below, and without a graphics card
+// each drawing outlasts the step that asked for it, so clicks wait behind them for many seconds. This test
+// looks at no pixel: it takes the card when there is one, and still draws in software when there is none.
+test.use({ launchOptions: { executablePath: browserPath(), args: ['--enable-unsafe-swiftshader'] } });
 
 const guide = (page: Page) => page.getByRole('region', { name: t('tutorial.title') });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -87,18 +94,34 @@ async function hear(page: Page, ...keys: (keyof typeof tutorial)[]): Promise<voi
 }
 
 /**
+ * Draws a frame once windows and buttons have finished coming in or lifting. Those move in real time, whatever the
+ * page's stopped clock says, and the guide's pointer follows them: without this wait the number of frames a click
+ * takes, and with it the game, would depend on how fast the computer is.
+ */
+async function frameAtRest(page: Page): Promise<void> {
+  await page.evaluate(() => Promise.all(document.getAnimations()
+    // The nod of the pointer never ends, and a bar that fills or a sum that floats up moves nothing one can click.
+    .filter((animation) => animation.effect?.getTiming().iterations !== Infinity
+      && !(animation.effect as KeyframeEffect).target?.closest('[role=progressbar], .cash-change'))
+    .map((animation) => animation.finished.catch(() => undefined))));
+  await page.clock.fastForward(FRAME_MS);
+}
+
+/**
  * Clicks in the middle of what the guide points at, wherever that is. Like a hand, the pointer goes there first: under
  * it a list keeps still, while a click out of nowhere can meet the row that new work has just put in that place.
  */
 async function clickWhereSheShows(page: Page): Promise<void> {
   const ring = page.locator('.tutorial-pointer');
+  // The ring may still be on a window that was coming in.
+  await frameAtRest(page);
   // The map may still be on its way there.
   let before = '';
   for (let now = await ring.getAttribute('style'); now !== before; now = await ring.getAttribute('style')) {
     before = now!;
     const { x, y, width, height } = (await ring.boundingBox())!;
     await page.mouse.move(x + width / 2, y + height / 2);
-    await page.clock.fastForward(FRAME_MS);
+    await frameAtRest(page);
   }
   await page.mouse.down();
   await page.mouse.up();

@@ -1,6 +1,8 @@
 /* Stars by department, in the windows of workers and of the job market. */
 .skills { display: grid; grid-template-columns: 62px 56px 74px; gap: 8px; font-size: 13px; color: var(--ink-soft); }
 .skills > span { display: grid; justify-items: center; }
+/* At the end of the line over a list: the "?" and the names of the departments. */
+.skills-title { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .skills-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .trait-line { font-size: 14px; color: var(--ink-soft); }
 .trait-line strong { font-weight: 600; color: var(--ink); }

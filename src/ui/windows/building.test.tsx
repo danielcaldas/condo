@@ -1,9 +1,13 @@
-import { screen, within } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { act, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { ANGER } from '../../config/balance.ts';
 import type { AngerEntry } from '../../contracts/types.ts';
-import { formatMoney, t } from '../../copy/index.ts';
+import { formatMoney, nameAt, t } from '../../copy/index.ts';
+import { peopleNames } from '../../copy/names.ts';
 import { game as straightRoad } from '../../engine/core/fixture.ts';
 import { lotById } from '../../engine/helpers.ts';
+import { taskName } from '../format.ts';
+import { readHelp } from '../testing/help.ts';
 import { renderUi } from '../testing/render.tsx';
 
 const TODAY = 3_000;
@@ -102,9 +106,12 @@ it('puts what workers have below what still needs somebody, with whatever waits 
   const email = task('email', 4, { ...mid, dueTick: TODAY + 400 });
   assign(worker(5), bill);
   start(own);
-  const { lists } = show();
+  const { window } = show();
+  const titles = (label: string) => [...within(window).getByRole('list', { name: label }).querySelectorAll('li strong:first-child')]
+    .map((title) => title.textContent);
   // The player's own task stays where it was.
-  expect(lists()).toEqual([['Por tratar', [own.id, email.id]], [t('ui.tasks.handed', { count: 2 }), [bill.id, outage.id]]]);
+  expect(titles('Por tratar')).toEqual([taskName(own), taskName(email)]);
+  expect(titles(t('ui.tasks.handed', { count: 2 }))).toEqual([taskName(bill), taskName(outage)]);
 });
 
 it('gives a promise its own deadline and price', () => {
@@ -210,4 +217,98 @@ it('says which supplies are off', () => {
 
 it('says when all is well', () => {
   expect(setUp().show().window).toHaveTextContent('Tudo em ordem');
+});
+
+describe('who is in this building', () => {
+  const PIPE = 'Cano a pingar';
+  const line = (window: HTMLElement) => within(window).getByRole('group', { name: t('help.building.who') });
+  const faces = (window: HTMLElement) => within(line(window)).queryAllByRole('button').map((button) => button.getAttribute('aria-label'));
+  const open = (nameIndex: number, task = PIPE) => t('help.task.open', { who: nameAt(peopleNames, nameIndex), task });
+  const pipe = { place: 'mid', issue: 'leakingPipe', dueTick: TODAY + 900 } as const;
+
+  it('keeps an empty line while nobody is there, under the facts', () => {
+    const { task, show } = setUp();
+    task('issue', 18, pipe);
+    const { window } = show();
+    expect(line(window)).toBeEmptyDOMElement();
+    expect(line(window).previousElementSibling).toHaveClass('hero');
+  });
+
+  it('shows those on the way and at work here, and not those busy elsewhere or free', () => {
+    const { task, show, worker, assign } = setUp();
+    assign(worker(0, { nameIndex: 3 }), task('issue', 18, pipe));
+    assign(worker(0, { nameIndex: 4 }), task('cleaning', 10, { place: 'near' }));
+    worker(0, { nameIndex: 5 });
+    const { window, tick, store } = show();
+    expect(store.getState().workers[0]!.job!.phase).toBe('travel');
+    expect(faces(window)).toEqual([open(3)]);
+    expect(line(window).querySelector('.portrait')).toHaveAttribute('width', '28');
+    tick(30);
+    expect(store.getState().workers[0]!.job!.phase).toBe('work');
+    expect(faces(window)).toEqual([open(3)]);
+    tick(200);
+    expect(faces(window)).toEqual([]);
+  });
+
+  it('shows four and how many more there are', () => {
+    const { task, show, worker, assign } = setUp();
+    for (let i = 0; i < 4; i += 1) assign(worker(0, { nameIndex: i }), task('issue', 18, pipe));
+    const { window, change } = show();
+    expect(faces(window)).toHaveLength(4);
+    expect(line(window)).not.toHaveTextContent('+');
+    change(() => { assign(worker(0, { nameIndex: 4 }), task('issue', 18, pipe)); });
+    expect(faces(window)).toEqual([0, 1, 2, 3].map((i) => open(i)));
+    expect(line(window)).toHaveTextContent('+1');
+  });
+
+  it('opens the person whose face is picked', async () => {
+    const { task, show, worker, assign } = setUp();
+    assign(worker(0, { nameIndex: 3 }), task('issue', 18, pipe));
+    assign(worker(0, { nameIndex: 4 }), task('issue', 18, pipe));
+    const { window, user } = show();
+    await user.click(within(line(window)).getByRole('button', { name: open(4) }));
+    const team = screen.getByRole('dialog', { name: t('ui.workers.title') });
+    expect(within(team).getByRole('heading', { level: 3 })).toHaveTextContent(nameAt(peopleNames, 4));
+  });
+
+  it('keeps the keyboard in the line when the focused face leaves', () => {
+    const { task, show, worker, assign } = setUp();
+    const [ana, rui] = [worker(0, { nameIndex: 3 }), worker(0, { nameIndex: 4 })];
+    assign(ana, task('issue', 18, pipe));
+    assign(rui, task('issue', 18, pipe));
+    const { window, change } = show();
+    const button = (name: string) => within(line(window)).getByRole('button', { name });
+    act(() => button(open(3)).focus());
+    change((state) => { state.workers[0]!.job = null; });
+    expect(button(open(4))).toHaveFocus();
+    change((state) => { state.workers[1]!.job = null; });
+    expect(window).toHaveFocus();
+  });
+});
+
+it('explains anger next to it, with the cooling that balance.ts has', async () => {
+  const cooling = ANGER as { coolPerCalmDay: number };
+  const before = cooling.coolPerCalmDay;
+  cooling.coolPerCalmDay = 7;
+  const { show } = setUp();
+  const { user, window } = show();
+  await readHelp(user, window, t('ui.building.anger'), t('help.anger', { cool: 7 }));
+  cooling.coolPerCalmDay = before;
+  expect(t('help.anger', { cool: 7 })).toContain('7');
+});
+
+it('keeps the focus on the player\u2019s row until the task ends, then goes to the next', async () => {
+  const { task, show } = setUp();
+  const first = task('cleaning', 10, { place: 'mid', dueTick: TODAY + 900 });
+  const second = task('email', 4, { place: 'mid', dueTick: TODAY + 1_000 });
+  const { window, user, store, tick } = show();
+  const button = (id: string) => window.querySelector<HTMLElement>(`[data-task="${id}"] button`)!;
+  act(() => button(first.id).focus());
+  await user.keyboard('{Enter}');
+  tick();
+  expect(window.querySelector(`[data-mine="${first.id}"]`)).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(store.sent).toHaveLength(1);
+  tick(200);
+  expect(button(second.id)).toHaveFocus();
 });

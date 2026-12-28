@@ -8,6 +8,10 @@
 .building-window :is(.contract span, .limit) { font-size: 15px; color: var(--ink-soft); }
 .building-window .anger { display: flex; align-items: center; justify-content: space-between; height: 23px; }
 .building-window .outages { display: flex; gap: 6px; }
+/* Who is in the building: always as high, so that the tasks below do not move. */
+.building-window .who-is-here { display: flex; align-items: center; gap: 8px; height: 34px; margin: -8px 4px 10px; font-weight: 600; }
+.building-window .who-is-here button { display: grid; padding: 1px; border-radius: 50%; background: var(--cream-deep); box-shadow: var(--raised); }
+.building-window .who-is-here button:hover { filter: brightness(1.05); }
 .building-window .causes { margin-top: 16px; padding: 0 14px 12px; border-radius: var(--round-m); background: #f1dfbd; box-shadow: var(--hollow); }
 .building-window .causes h3 { margin: 0; padding: 10px 0 6px; }
 .building-window .causes ul { display: grid; gap: 5px; }

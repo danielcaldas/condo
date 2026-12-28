@@ -1,0 +1,10 @@
+/* The "?": 20 px to look at, 24 to hit. The negative margin keeps it from making its line any higher. */
+.clay-root .clay-help { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; margin: -3px 0; padding: 0; vertical-align: middle; border-radius: 50%; pointer-events: auto; }
+.clay-root .clay-help > span {
+  display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 14px; font-weight: 700; line-height: 1;
+  color: var(--ink); background: var(--cream); box-shadow: var(--raised);
+}
+.clay-root .clay-help:hover > span { filter: brightness(1.05); }
+/* At 150 % zoom the reputation's plaque is narrow: it widens a little, so that word, "?" and number stay on one line. */
+.clay-root .reputation > div { min-width: 120px; }
+.clay-root .reputation > div > span { white-space: nowrap; }

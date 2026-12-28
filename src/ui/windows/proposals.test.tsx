@@ -5,6 +5,7 @@ import { formatMoney, t } from '../../copy/index.ts';
 import { districtNames, peopleNames } from '../../copy/names.ts';
 import { lotById } from '../../engine/helpers.ts';
 import { makeTask, makeWorker } from '../../testing/make.ts';
+import { readHelp } from '../testing/help.ts';
 import { renderUi } from '../testing/render.tsx';
 
 const LINES = { management: 5_000, cleaning: 3_000, maintenance: 2_000, others: 1_500 };
@@ -589,4 +590,13 @@ describe('the starting percentage', () => {
     expect(window).toHaveTextContent(t('ui.outOfRange', { min: '1', max: '500' }));
     expect(game.store.sent).toEqual([]);
   });
+});
+
+it('explains the suggested price next to it, outside what describes the button', async () => {
+  const game = renderUi({ start: 'busy' });
+  const shown = await game.open('ui.proposals.title');
+  const [card] = within(shown).getAllByRole('listitem');
+  await readHelp(game.user, card!, t('help.price.about'), t('help.price'));
+  const button = within(card!).getByRole('button', { name: t('help.about', { about: t('help.price.about') }) });
+  expect(button.closest('[id]')?.tagName).not.toBe('SPAN');
 });

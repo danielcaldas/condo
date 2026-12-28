@@ -11,7 +11,7 @@ import { useGame, useGameAccess } from '../game.tsx';
 import { Portrait } from '../pictures/index.ts';
 import { weekAhead } from './finances.week.ts';
 import { PriceButton } from './PriceButton.tsx';
-import { TraitLine } from './Skills.tsx';
+import { StarsHelp, TraitLine } from './Skills.tsx';
 import type { WindowDef } from './types.ts';
 import { useOneClick } from './useOneClick.ts';
 import './jobs.css';
@@ -129,6 +129,7 @@ function Content() {
     <>
       <p className="jobs-note">
         {refresh} {isWeekend(dayOf(tick)) && `${t('ui.jobs.weekend')} `}{t('ui.jobs.cost')}
+        <span className="jobs-stars">{t('help.stars.about')} <StarsHelp /></span>
       </p>
       <p className="jobs-note">
         <strong>{t('ui.jobs.profit', { amount: formatMoney(weekAhead(state).profit) })}</strong>

@@ -5,6 +5,7 @@ import { ui } from '../../copy/pt-PT/ui.ts';
 import { type CopyKey, type CopyParams, t } from '../../copy/index.ts';
 import { peopleNames } from '../../copy/names.ts';
 import { makeTask, makeWorker } from '../../testing/make.ts';
+import { readHelp } from '../testing/help.ts';
 import { renderUi } from '../testing/render.tsx';
 
 // Only the clock that tells a double click from two decisions; `later` moves it.
@@ -271,4 +272,11 @@ describe('what the player needs to know to choose', () => {
     const window = await game.open('ui.jobs.title');
     expect(window.textContent!.includes(t('ui.jobs.weekend'))).toBe(shown);
   });
+});
+
+it('explains the stars once, whoever is looking for work', async () => {
+  const game = renderUi({ start: 'early' });
+  const shown = await game.open('ui.jobs.title');
+  await readHelp(game.user, shown, t('help.stars.about'), t('help.stars'));
+  expect(within(shown).getAllByRole('listitem').length).toBeGreaterThan(1);
 });

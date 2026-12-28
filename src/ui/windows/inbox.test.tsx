@@ -1,9 +1,11 @@
 import { screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { t } from '../../copy/index.ts';
+import { nameAt, t } from '../../copy/index.ts';
+import { peopleNames } from '../../copy/names.ts';
 import { game as straightRoad } from '../../engine/core/fixture.ts';
 import { loseBuilding } from '../../engine/helpers.ts';
 import type { GameState } from '../../contracts/types.ts';
+import { taskName } from '../format.ts';
 import { renderUi } from '../testing/render.tsx';
 import { MOMENT } from './useStill.ts';
 
@@ -26,8 +28,12 @@ async function open(state: GameState) {
   const inbox = await ui.open('ui.inbox.title');
   const ids = (list = 'Por tratar') => [...within(inbox).getByRole('list', { name: list }).querySelectorAll<HTMLElement>('[data-task]')]
     .map(({ dataset }) => dataset.task);
+  /** The rows of a list, also those that somebody has and that have no `data-task` any more. */
+  const rows = (list = 'Por tratar') => within(within(inbox).getByRole('list', { name: list })).getAllByRole('listitem');
   const button = (id: string, which = 0) => inbox.querySelectorAll<HTMLElement>(`[data-task="${id}"] button`)[which]!;
-  return { ...ui, inbox, ids, button };
+  /** What stands in a row that the player has, in the place of its buttons. */
+  const mine = (id: string) => inbox.querySelector<HTMLElement>(`[data-mine="${id}"]`)!;
+  return { ...ui, inbox, ids, rows, button, mine };
 }
 
 it('lists the bills and emails of every building, most urgent first, and starts the one that is picked', async () => {
@@ -61,19 +67,26 @@ describe('one after another', () => {
   it('needs only the Enter key: the focus waits on the task and then goes to the next', async () => {
     vi.useFakeTimers({ toFake: ['performance'] });
     const { state, first, second, third } = setUp();
-    const { button, user, store, tick, ids } = await open(state);
+    const { button, mine, user, store, tick, ids } = await open(state);
+    const started = (...tasks: typeof first[]) => tasks.map(({ id }) => ({ type: 'startTask', taskId: id }));
     button(first.id).focus();
-    for (const [task, ticks] of [[first, 100], [second, 40]] as const) {
+    for (const [done, task, next, ticks] of [[[], first, second, 100], [[first], second, third, 40]] as const) {
       expect(button(task.id)).toHaveFocus();
       await user.keyboard('{Enter}');
       tick(ticks - 1);
-      // Nothing is lost by pressing again too soon.
-      expect(button(task.id)).toHaveFocus();
+      vi.advanceTimersByTime(MOMENT);
+      // The player has it: the focus stays on the row, on something that does nothing, however long after.
+      expect(mine(task.id)).toHaveFocus();
       await user.keyboard('{Enter}');
+      await user.keyboard(' ');
+      expect(store.sent).toEqual(started(...done, task));
+      expect(state.player.job?.taskId).toBe(task.id);
       tick(2);
       expect(ids()).not.toContain(task.id);
+      expect(button(next.id)).toHaveFocus();
       // This one was meant for the task that has just gone.
       await user.keyboard('{Enter}');
+      expect(store.sent).toEqual(started(...done, task));
       vi.advanceTimersByTime(MOMENT);
     }
     expect(button(third.id)).toHaveFocus();
@@ -86,14 +99,14 @@ describe('one after another', () => {
   it('puts what a worker has below, and the focus on the next one to do', async () => {
     const { state, worker, first, second, third } = setUp();
     worker(0);
-    const { ids, button, user, store, tick, inbox } = await open(state);
+    const { ids, rows, button, user, store, tick, inbox } = await open(state);
     button(first.id, 1).focus();
     await user.keyboard('{Enter}');
     await user.keyboard('{Enter}');
     expect(store.sent).toEqual([{ type: 'assignWorker', workerId: state.workers[0]!.id, taskId: first.id }]);
     tick();
     expect(ids()).toEqual([second.id, third.id]);
-    expect(ids(t('ui.tasks.handed', { count: 1 }))).toEqual([first.id]);
+    expect(rows(t('ui.tasks.handed', { count: 1 }))).toHaveLength(1);
     // Still on "send someone", to hand out the next.
     expect(button(second.id, 1)).toHaveFocus();
     expect(inbox).toBeVisible();
@@ -109,13 +122,61 @@ describe('one after another', () => {
     expect(button(first.id)).toHaveFocus();
   });
 
-  it('keeps the row the player is on where it was', async () => {
+  it('keeps the focus on the player\u2019s row when the list is sorted again', async () => {
+    const { state, task, third } = setUp();
+    const { button, mine, rows, user, store, tick, change } = await open(state);
+    button(third.id).focus();
+    await user.keyboard('{Enter}');
+    tick();
+    expect(mine(third.id)).toHaveFocus();
+    const row = mine(third.id).closest('li')!;
+    const place = () => rows().indexOf(row);
+    const before = place();
+    change(() => { task('bill', 5, { place: 'far', dueTick: TODAY - 100 }); });
+    expect(place()).not.toBe(before);
+    expect(mine(third.id)).toHaveFocus();
+    change(() => { third.dueTick = TODAY - 500; });
+    expect(place()).toBe(0);
+    expect(mine(third.id)).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(store.sent).toHaveLength(1);
+  });
+
+  it('keeps the player\u2019s row on the page, however far down it is sorted', async () => {
+    const { state, task } = setUp();
+    state.tasks = [];
+    const emails = Array.from({ length: 30 }, (_, i) => task('email', 4, { dueTick: TODAY + 600 + i }));
+    const { button, mine, rows, user, tick, change, inbox } = await open(state);
+    button(emails[29]!.id).focus();
+    await user.keyboard('{Enter}');
+    tick();
+    change(() => { task('email', 4, { dueTick: TODAY + 100 }); });
+    expect(mine(emails[29]!.id)).toHaveFocus();
+    expect(rows()).toHaveLength(31);
+    expect(inbox).not.toHaveTextContent('E mais');
+  });
+
+  it('goes on to the next row, not back to the top, when the player drops the task', async () => {
     const { state, first, second, third } = setUp();
-    const { ids, button, user, tick } = await open(state);
+    const { button, mine, user, tick, change } = await open(state);
+    button(second.id).focus();
+    await user.keyboard('{Enter}');
+    tick();
+    expect(mine(second.id)).toHaveFocus();
+    change((game) => { game.player.job = null; game.player.movement = null; second.assignee = null; });
+    expect(button(third.id)).toHaveFocus();
+    expect(button(first.id)).not.toHaveFocus();
+  });
+
+  it('keeps the row the player is on where it was', async () => {
+    const { state, second } = setUp();
+    const { rows, button, user, tick } = await open(state);
+    const before = rows();
     await user.click(button(second.id));
     tick();
-    expect(ids()).toEqual([first.id, second.id, third.id]);
-    expect(button(second.id)).toHaveTextContent(t('ui.start.mine'));
+    expect(rows()).toEqual(before);
+    expect(rows()[1]).toHaveTextContent('Tu: a');
+    expect(within(rows()[1]!).queryByRole('button')).toBeNull();
   });
 });
 
@@ -125,7 +186,7 @@ describe('while the pointer is on the list', () => {
   it('leaves every row where it is, done or handed over, until the pointer goes away', async () => {
     const { state, task, worker, first, second, third } = setUp();
     const ana = worker(0);
-    const { ids, button, user, store, tick, inbox, change } = await open(state);
+    const { ids, rows: listed, button, user, store, tick, inbox, change } = await open(state);
     const list = within(inbox).getByRole('list', { name: 'Por tratar' });
     await user.hover(button(third.id));
     const [, middle, last] = within(list).getAllByRole('listitem');
@@ -142,17 +203,17 @@ describe('while the pointer is on the list', () => {
     expect(rows[0]).toHaveTextContent('Em atraso');
     expect(within(rows[0]!).queryByRole('button')).toBeNull();
     expect(rows[1]).toBe(middle);
-    expect(within(middle!).getAllByRole('button')[0]).toHaveTextContent('Entregue');
+    expect(within(middle!).getByRole('button')).toHaveAccessibleName(t('help.task.open', { who: nameAt(peopleNames, ana.nameIndex), task: taskName(second) }));
     expect(rows[2]).toBe(last);
     // New ones last, however urgent.
-    expect(ids()).toEqual([second.id, third.id, urgent.id]);
+    expect(ids()).toEqual([third.id, urgent.id]);
     // Not in both lists.
     expect(within(inbox).queryByRole('heading', { name: /entregues/ })).toBeNull();
 
     await user.unhover(button(third.id));
     await user.hover(screen.getByRole('button', { name: 'Computador' }));
     expect(ids()).toEqual([urgent.id, third.id]);
-    expect(ids(t('ui.tasks.handed', { count: 1 }))).toEqual([second.id]);
+    expect(listed(t('ui.tasks.handed', { count: 1 }))).toEqual([middle]);
     expect(placed(list).join()).not.toContain('Resolvido');
   });
 
@@ -177,12 +238,12 @@ describe('while the pointer is on the list', () => {
   it('passes the focus over what a worker has taken meanwhile', async () => {
     const { state, worker, first, second, third } = setUp();
     worker(0);
-    const { button, user, store, tick, change } = await open(state);
+    const { rows, button, user, store, tick, change } = await open(state);
     await user.hover(button(first.id));
     button(first.id).focus();
     store.send({ type: 'assignWorker', workerId: state.workers[0]!.id, taskId: second.id });
     tick();
-    expect(button(second.id)).toHaveTextContent('Entregue');
+    expect(within(rows()[1]!).getByRole('button')).toHaveAccessibleName(t('help.task.open', { who: nameAt(peopleNames, state.workers[0]!.nameIndex), task: taskName(second) }));
     change(() => { state.tasks = state.tasks.filter((other) => other !== first); });
     expect(button(third.id)).toHaveFocus();
   });
@@ -222,8 +283,8 @@ it('shows ten of what workers have, and says how many more there are', async () 
   const { state, task, worker } = setUp();
   const { id } = worker(0);
   for (let i = 0; i < 12; i += 1) task('email', 4, { dueTick: TODAY + 600 + i }).assignee = id;
-  const { ids, inbox } = await open(state);
-  expect(ids(t('ui.tasks.handed', { count: 12 }))).toHaveLength(10);
+  const { rows, inbox } = await open(state);
+  expect(rows(t('ui.tasks.handed', { count: 12 }))).toHaveLength(10);
   expect(inbox).toHaveTextContent('E mais 2.');
 });
 

@@ -85,8 +85,6 @@ const game = {
   'ui.start.turnFrom': 'Tratar e largar a viagem («{task}»)',
   'ui.start.loseFrom': 'Tratar e perder o que já fizeste («{task}»)',
   'ui.start.first': 'Tratar primeiro',
-  'ui.start.mine': 'És tu',
-  'ui.start.taken': 'Entregue',
   'ui.task.severe': 'Grave',
   'ui.task.promised': 'Prometido',
   'ui.task.shop': 'Loja a {travel} s',

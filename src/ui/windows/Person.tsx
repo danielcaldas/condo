@@ -12,7 +12,7 @@ import { weekendDayCents, weeklyWageCents } from '../../rules/money.ts';
 import { dayOf, weekdayOf } from '../../rules/time.ts';
 import { accuracyOf, type Doer, isOnDuty, relapseChance, workTicks } from '../../rules/work.ts';
 import { formatNumber } from '../clay/number.ts';
-import { Badge, Button, ConfirmDialog, Stars, Switch } from '../clay/index.ts';
+import { Badge, Button, ConfirmDialog, Help, Stars, Switch } from '../clay/index.ts';
 import { buildingName, midSentence, taskName } from '../format.ts';
 import { canAct, useGame, useGameAccess, useGameValue } from '../game.tsx';
 import { Portrait } from '../pictures/index.ts';
@@ -162,7 +162,9 @@ function Upgrades({ worker }: Part) {
         const now = worth(worker, stat, level);
         return (
           <div key={stat} className="upgrade">
-            <strong>{t(`ui.workers.${stat}`)}</strong>
+            <strong>
+              {t(`ui.workers.${stat}`)}{stat === 'accuracy' && <> <Help about={t('ui.workers.accuracy')} text={t('help.accuracy')} /></>}
+            </strong>
             <span className="level">
               {t('ui.workers.level', { level, max: UPGRADES.maxLevel })}
               <span className="pips" aria-hidden="true">

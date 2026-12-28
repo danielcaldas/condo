@@ -6,7 +6,7 @@ import { districtNames, peopleNames } from '../../copy/names.ts';
 import { totalOf, winChance } from '../../rules/money.ts';
 import { dayOf } from '../../rules/time.ts';
 import { workTicks } from '../../rules/work.ts';
-import { Badge, Button, EmptyState, Money, NumberField, ProgressBar, type Tone } from '../clay/index.ts';
+import { Badge, Button, EmptyState, Help, Money, NumberField, ProgressBar, type Tone } from '../clay/index.ts';
 import { formatNumber } from '../clay/number.ts';
 import { canAct, CommandButton, useGame, useGameAccess } from '../game.tsx';
 import { Portrait } from '../pictures/index.ts';
@@ -167,10 +167,14 @@ const OpenProposal = memo(({ draftKey, id, lines, suggested, reputation, taskId,
         <div>
           <span>{t('ui.proposals.total')}</span>
           <strong>{shown ? <Money cents={totalOf(shown)} /> : <>&ndash;</>}</strong>
-          <span id={suggestedId}>
-            {t('ui.proposals.suggested', { amount: formatMoney(totalOf(base)) })}
-            {atSuggested && ` ${t('ui.proposals.isSuggested')}`}
-          </span>
+          {/* The "?" stays out of what describes the button. */}
+          <div className="proposals-suggested">
+            <span id={suggestedId}>
+              {t('ui.proposals.suggested', { amount: formatMoney(totalOf(base)) })}
+              {atSuggested && ` ${t('ui.proposals.isSuggested')}`}
+            </span>{' '}
+            <Help about={t('help.price.about')} text={t('help.price')} />
+          </div>
         </div>
         <Button
           small disabled={!possible || atSuggested} label={label(t('ui.proposals.useSuggested'))}

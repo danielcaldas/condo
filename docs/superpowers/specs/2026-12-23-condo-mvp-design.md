@@ -240,7 +240,13 @@ At reputation 50: 91% at 20% below, 70% at the suggested price, 22% at 30% above
 | 2 | × 1.0 | 10% |
 | 3 | × 0.8 | 5% |
 
-The player counts as 2 stars in everything and never fails a task.
+The player has skills instead of stars, and never fails a task.
+
+### The player's skills
+Since the first feedback round. One skill each for office, cleaning and maintenance.
+- A task the player finishes gives its department one point per second of the task's base time. Tasks without a department, and what employees finish, give none.
+- Points add up to levels 1 to 5. A level sets the time of tasks in that department, and for maintenance the chance that a repair returns. The numbers are in `SKILLS` in `src/config/balance.ts`; level 3 equals 2 stars.
+- A new company starts at 0 points. Skills survive selling the company, and are lost with "Começar de novo" or a game over. Saves from before skills open at level 3.
 
 | Trait | Effect |
 |---|---|
@@ -283,10 +289,14 @@ A worker only earns by removing work from the departments they cover. Extra clea
 
 - **Town map:** home screen. Top bar shows cash, day, week, reputation and pause.
 - **Computer:** opens over the map while the game keeps running. Windows for condomínios, inbox, funcionários, bolsa de emprego, proposals, finances and shops.
-- **Building window:** bills due, emails, open issues with countdowns, anger, contract. Opens from the computer or by clicking the building.
+- **Team:** always over the map, above the player's corner. One pill per employee with task, place and progress; from 5 employees, or below 1280 pixels of width, one pill with totals.
+- **Player's corner:** the task at hand, with the level in its department. The picture opens the player's own window, with all skills.
+- **Building window:** bills due, emails, open issues with countdowns, anger, contract, and who is busy there. Opens from the computer or by clicking the building. Meanwhile the building stands out on the map, in the part that no window covers.
 - **Worker window:** stars, trait, upgrades, specialization, department switches, weekend call-in.
 - **Meeting:** full screen.
 - **End screens:** game over, and company sale with the amount carried forward.
+- **"?":** next to values that are not clear by themselves: reputation, irritation, stars, accuracy, suggested price.
+- **Moving a game:** Finanças saves the game to a file and opens one. The game it replaces is kept, with a way back.
 - **Alerts:** severe issues, called meetings and new requests show a notice that jumps to the place.
 - **Tutorial:** the first building introduces, in order, choosing the shop, paying a bill, cleaning, fixing an issue, and sending a proposal. It can be skipped.
 

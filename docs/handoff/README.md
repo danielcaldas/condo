@@ -7,6 +7,10 @@ says how to run, play and check it.
 
 The MVP is finished: every package of the [plan](../superpowers/plans/2026-12-23-condo-mvp.md) is built, reviewed and merged.
 
+The [first round of feedback](../feedback/2026-12-27-feedback.md) is built too, all eight points of it
+([plan](../superpowers/plans/2026-12-27-feedback-round-1.md)): the team over the map, a selected building that stands out,
+"?" explanations, a player who learns, a game that travels in a file, faces on tasks, and fewer trees.
+
 - **Engine, windows, map, saves, tutorial:** complete. A final review compared the whole game with the
   [spec](../superpowers/specs/2026-12-23-condo-mvp-design.md).
 - **Balance:** all five conditions of the spec pass, by changing numbers only. What changed and why: [balance.md](../balance.md).
@@ -16,13 +20,22 @@ Not in the MVP: sound, and everything the spec lists as "later". Shops cannot be
 
 ## What waits for the owner
 
-1. **The look of the town.** Run `npm run dev` and open `/src/town/view/dev/street.html`. No more art until there is an opinion.
+1. **The first feedback round.** Play the first two weeks of a new game: is the slower start pleasant? Each level is
+   reached in the weeks that [balance.md](../balance.md) lists. Look at the trees and at a selected building. Small choices to
+   confirm, each cheap to change:
+   - The player's pill is now as tall when idle as when busy, as it always shows the level: 102 pixels, 46 before.
+   - The first-hire notice comes again if the only employee is dismissed and another is hired.
+   - On a new device, a file can be opened only from Finanças, so after choosing a first shop. Offer it on the first screen,
+     and on the page for a broken save?
+   - The first hire now comes in weeks 3 to 6 in 55 to 60 % of the simulated games, 60 to 67 % before. The condition is met,
+     with less room than the others.
+2. **The look of the town.** Run `npm run dev` and open `/src/town/view/dev/street.html`. No more art until there is an opinion.
    An idea to consider: fewer, bigger windows, and softer tall blocks.
-2. **A playtest on a Mac:** the first building without help, how the map feels with a trackpad and a mouse, and the
+3. **A playtest on a Mac:** the first building without help, how the map feels with a trackpad and a mouse, and the
    frame rate on a real graphics card, with `node src/town/view/dev/measure.ts --gpu`. The target is 60 a second.
-3. **A licence.** The repository is public and has none for the game. The build already carries the notices of the font and
+4. **A licence.** The repository is public and has none for the game. The build already carries the notices of the font and
    the libraries in it, in `licences.txt`.
-4. **Questions about the rules.** The game works as it is, and each answer would be a small change:
+5. **Questions about the rules.** The game works as it is, and each answer would be a small change:
    - Dismissing everybody just before Sunday ends avoids their wages, and raises the price of the company. In one example it was
      worth 5,725 € instead of 985 €. Pay the days worked?
    - Whoever knows the owners wins every meeting, so a building can be neglected for ever. Should a meeting get

@@ -205,3 +205,20 @@ f2-tidy: done (10530b2), bot games identical before and after, Sonnet review run
 f2-tidy: complete (Sonnet review: MERGE), merged 6af718b. f1-fixes: complete (..840e274, Sonnet review + re-check), merged after it: the broad final review is closed.
 Ruling (f1): "start again" lives in Finanças, and in the player's corner when no building is left; it replaces the save without a backup, and says so — cost: one component. App notices have a row of their own above the computer, behind questions and meetings. Smaller screens than the spec's 1280x720 (up to 150% zoom) are playable but tight.
 Known, minor: at 853x480 the guide's card can cover an app notice and an open notice can hide lot pins; at 1280x720 the guide's arrow can cross an app notice on the first screen; an open app notice shortens the windows by 52 px.
+
+# Feedback round 1: docs/superpowers/plans/2026-12-27-feedback-round-1.md
+Execution: O swarm 487, 2026-12-27 and 28. One worker per package on Sonnet; package 5 split in 5a (player) and 5b (saves). Merged to local main, not pushed.
+p0-foundation: complete (..4c862c1), merged ab5ab6d. 3-tasks-help, 1-team, 5a-player, 5b-saves, 2-map: each sent back once by its review, then merged. 6-tidy (loose ends between packages): sent back once, merged. 4-engine: merged last, 36fb20f; main 2,917 tests, 10 of 10 browser tests.
+Models: seven packages were reviewed on Fable before the coordinator read the rule of 2026-12-23 above ("never use Fable in this session"). Read as a lasting preference from then on: 4-engine was reviewed on Haiku and read by the coordinator (Opus). The swarm refuses "opus" for reviewers.
+Ruling: the packages were merged in the order 3, 1, 5a, 5b, 2, 6-tidy, 4, not 2, 3, 1, 5, 4 — only "engine last" matters, and 2 was still in fixes — cost: none.
+Ruling (3): the focus moves on when a worker takes the focused task, but stays on the player's own task until it ends — otherwise a second Enter within a second dropped the task just started — cost: TaskBoard.tsx.
+Ruling (2): the usual limits of the camera come back at the player's next move, also with the window still open — cost: view.ts.
+Ruling (2): a selected building is centred together with its pin; a click on its copy picks it, not the block in front — cost: small.
+Ruling (App): opening another game gives GameUi a new key, so windows and selections of the old game go; "Jogo aberto." is a notice of the page, below those about saving and the map — cost: App.tsx.
+Ruling (5a): the player's pill has one size in every state; a new level shows above "Feito" — cost: PlayerStatus.css.
+Ruling (5b): opening a game never overwrites the copy of a broken save: that one moves to `condo.save.broken`. Infinite numbers in a file count as corrupt — cost: saves.ts.
+Ruling (4): finished work gives points even when its building was lost at that moment — "a finished task", says the plan — cost: one condition in business/skills.ts.
+Ruling (4): no tuning: the plan's starting numbers pass all five conditions on 3 x 200 seeds.
+Learnt: e2e/firstBuilding.spec.ts ran into its 120 s limit on this Mac even before this round. It drew the town in software on every frame, and windows still moving in real time made each run a different game. It now uses the graphics card when there is one and waits for the page to be at rest: 10 s. Without a card it takes about 1.8 of its 2 minutes.
+Learnt: a test changed "because the behaviour changed" hid a real regression (3-tasks-help, second Enter). Compare a changed expectation with what main did, in a browser.
+Known, minor: the guide's arrow can cover part of "Jogo aberto."; with two wide windows open the selected building has only the strip between them; a resize with a window open can make the map jump; hovering another building while one is selected glows under the dimming.

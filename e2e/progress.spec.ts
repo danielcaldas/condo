@@ -95,7 +95,10 @@ test('a game is saved to a file in one browser and opened in another', async ({ 
   await expect(row(second, t('ui.workers.title'))).toHaveText(['0', '6']);
   await expect(row(second, t('ui.cash')).last()).toHaveText(formatMoney(305_000));
   await button(second, t('player.progress.confirmFile')).click();
-  await expect(finances(second)).toContainText(t('player.progress.opened'));
+  // The windows of the other game start anew, so the page is what says it.
+  await expect(second.locator('.page-notice')).toContainText(t('player.progress.opened'));
+  await expect(second.locator('#computer-button')).toBeFocused();
+  await openFinances(second);
   expect(await belongings(second)).toEqual(kept);
 
   // It is the game of this browser now, and the one it replaced can still be had.
@@ -105,6 +108,8 @@ test('a game is saved to a file in one browser and opened in another', async ({ 
   await button(second, t('player.progress.back')).click();
   await expect(row(second, t('player.progress.week'))).toHaveText(['6', '1']);
   await button(second, t('player.progress.confirmBack')).click();
+  await expect(second.locator('.page-notice')).toContainText(t('player.progress.opened'));
+  await openFinances(second);
   await expect(finances(second).getByRole('heading', { level: 3 }).first()).toHaveText(t('ui.finances.week', { week: 1 }));
   await second.context().close();
   expect(errors).toEqual([]);

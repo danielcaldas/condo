@@ -10,8 +10,6 @@ const MOST_BYTES = 20 * 1024 * 1024;
 
 export function createProgressFiles({ store, saves, tutorial, load }: {
   store: AppStore; saves: Saves | null; tutorial: TutorialMemory | null;
-  /** Saves now. */
-  save(): void;
   /** Puts the other game in the place of this one, tutorial included, and saves it. */
   load(game: OtherGame): void;
 }): ProgressFiles {
@@ -51,10 +49,10 @@ export function createProgressFiles({ store, saves, tutorial, load }: {
       if (!saves || whyNotOpen()) return false;
       const kept = current();
       // A broken engine leaves a state that cannot be trusted, so the last good save stays.
-      if (store.getCrash() || !saves.replace?.(kept, game.state)) return false;
+      if (store.getCrash() || !saves.replace(kept, game.state)) return false;
       load(game);
       return true;
     },
-    previous: () => saves?.previous?.() ?? null,
+    previous: () => saves?.previous() ?? null,
   };
 }

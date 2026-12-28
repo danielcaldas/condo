@@ -32,13 +32,13 @@ export interface Saves {
   write(state: GameState): boolean;
   /** Copies the save to the backup key, for a new game to take its place. */
   setAside(): void;
-  /** The game that the last one opened took the place of, or null. Saves that keep none leave both out. */
-  previous?(): OtherGame | null;
+  /** The game that the last one opened took the place of, or null. */
+  previous(): OtherGame | null;
   /**
    * Keeps `current` as the previous game and saves `next`. All or nothing: on false, everything is as it was, or,
    * if the storage stopped taking writes half way, the save holds `current`.
    */
-  replace?(current: OtherGame, next: GameState): boolean;
+  replace(current: OtherGame, next: GameState): boolean;
 }
 
 export type SaveStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -112,7 +112,7 @@ function previousIn(text: string | null): OtherGame | null {
   return unpacked.status === 'ok' ? unpacked.game : null;
 }
 
-export function createSaves(storage: SaveStorage | null): Required<Saves> {
+export function createSaves(storage: SaveStorage | null): Saves {
   /** The only copy of an old game is where the new one would go. */
   let locked = false;
 

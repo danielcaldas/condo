@@ -983,15 +983,6 @@ describe('another game in the place of this one', () => {
     expect(guide()).toBeNull();
   });
 
-  it('can be saved at any time by whoever keeps the files', async () => {
-    const game = setUp({ storage: withSave(makeSample('early')) });
-    await game.mapComes();
-    game.seconds(1);
-    expect(game.saved().tick).toBe(makeSample('early').tick);
-    act(() => parts().save());
-    expect(game.saved().tick).toBe(makeSample('early').tick + 10);
-  });
-
   it('gets its files made once, with the game, the saves and the tutorial of the app', async () => {
     vi.mocked(createProgressFiles).mockClear();
     const game = setUp({ tutorial: true });

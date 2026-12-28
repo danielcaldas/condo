@@ -141,7 +141,6 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
   /** Until the player has dismissed the word that it was. */
   const [sayOpened, setSayOpened] = useState(false);
   const [progress] = useState(() => {
-    const save = () => autosave.current?.save();
     function load({ state, learnt }: OtherGame) {
       store.replace(state);
       // After the store: the tutorial of the old game hears of the new one and writes down what it thinks.
@@ -149,9 +148,9 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
       setOpened((count) => count + 1);
       setSayOpened(true);
       setSelected(null);
-      save();
+      autosave.current?.save();
     }
-    return createProgressFiles({ store, saves, tutorial: tutorial ?? null, save, load });
+    return createProgressFiles({ store, saves, tutorial: tutorial ?? null, load });
   });
 
   const crash = useSyncExternalStore(store.subscribe, store.getCrash);

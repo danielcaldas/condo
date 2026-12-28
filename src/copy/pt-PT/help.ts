@@ -11,4 +11,5 @@ export const help = {
   'help.task.open': '{who}: abrir a ficha. {task}',
   'help.building.who': 'Quem está neste prédio',
   'help.building.more': '+{count}',
+  'help.task.mine': 'Tu: {task}',
 } satisfies Record<`help.${string}`, string>;

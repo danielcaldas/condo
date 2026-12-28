@@ -296,3 +296,19 @@ it('explains anger next to it, with the cooling that balance.ts has', async () =
   cooling.coolPerCalmDay = before;
   expect(t('help.anger', { cool: 7 })).toContain('7');
 });
+
+it('keeps the focus on the player\u2019s row until the task ends, then goes to the next', async () => {
+  const { task, show } = setUp();
+  const first = task('cleaning', 10, { place: 'mid', dueTick: TODAY + 900 });
+  const second = task('email', 4, { place: 'mid', dueTick: TODAY + 1_000 });
+  const { window, user, store, tick } = show();
+  const button = (id: string) => window.querySelector<HTMLElement>(`[data-task="${id}"] button`)!;
+  act(() => button(first.id).focus());
+  await user.keyboard('{Enter}');
+  tick();
+  expect(window.querySelector(`[data-mine="${first.id}"]`)).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(store.sent).toHaveLength(1);
+  tick(200);
+  expect(button(second.id)).toHaveFocus();
+});

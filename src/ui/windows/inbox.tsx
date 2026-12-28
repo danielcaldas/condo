@@ -33,7 +33,9 @@ function Content() {
   const todo: Task[] = [];
   const handed: Task[] = [];
   for (const task of chosen) (isHanded(state, task) ? handed : todo).push(task);
-  const left = todo.length - shown;
+  // The player's own stays on the page however far down it is sorted: the keyboard may be on its row.
+  const page = todo.filter((task, i) => i < shown || task.assignee === state.player.id);
+  const left = todo.length - page.length;
   return (
     <Tabs
       label={t('ui.inbox.title')} chosen={kind} onChoose={(next) => { setKind(next); setShown(PAGE); }}
@@ -43,7 +45,7 @@ function Content() {
       ]}
     >
       <TaskBoard
-        key={kind} state={state} todo={todo.slice(0, shown)} handed={handed} buildingName={(id) => names.get(id) ?? ''}
+        key={kind} state={state} todo={page} handed={handed} buildingName={(id) => names.get(id) ?? ''}
         empty={<EmptyState icon="inbox" title={t('ui.inbox.empty')}>{t('ui.inbox.emptyDetail')}</EmptyState>}
         more={left > 0 && (
           <div className="more">

@@ -8,13 +8,18 @@ import { SendContext, TaskRow } from './TaskRow.tsx';
 import { useStill } from './useStill.ts';
 import { useTravel } from './useTravel.ts';
 
+/** The rows that the keyboard can be in: with buttons, or the player's own, with `data-mine` in their place. */
+const PLACES = '[data-task], [data-mine]';
+const idOf = ({ dataset }: HTMLElement): string => (dataset.task ?? dataset.mine)!;
+
 /** Of what workers have, only this many: nothing in it needs an answer. */
 const HANDED = 10;
 
 /**
  * The tasks of a window: what is to do, then what workers already have. `more` goes between the two
- * and `empty` stands in when nothing is to do. It asks who to send, and when the row with the focus
- * goes away it moves the focus to the next task that can be started. Render it on every change.
+ * and `empty` stands in when nothing is to do. It asks who to send. When the player starts the task
+ * with the focus, the focus stays on that row; when the row or what had the focus goes away, it moves
+ * to the next task that can be started. Render it on every change.
  */
 export function TaskBoard({ state, todo, handed, buildingName, more, empty }: {
   state: GameState; todo: readonly Task[]; handed: readonly Task[];
@@ -42,22 +47,26 @@ export function TaskBoard({ state, todo, handed, buildingName, more, empty }: {
 
   const box = useRef<HTMLDivElement>(null);
   const [sending, setSending] = useState<Id | null>(null);
-  /** The ids of the rows with buttons, as they were before the last change. */
+  /** The ids of the places for the keyboard, as they were before the last change. */
   const order = useRef<string[]>([]);
-  const withButtons = () => [...box.current!.querySelectorAll<HTMLElement>('[data-task]')];
+  const places = () => [...box.current!.querySelectorAll<HTMLElement>(PLACES)];
   const parent = () => box.current?.closest<HTMLElement>('[role=dialog]');
 
   const kept = useKeptFocus(box, (gone) => {
-    const row = gone.closest<HTMLElement>('[data-task]');
+    const row = gone.closest<HTMLElement>(PLACES);
     if (!row) return parent();
+    const id = idOf(row);
+    // The player has just started it.
+    const mine = places().find((place) => place.dataset.mine === id);
+    if (mine) return mine;
     const which = [...row.querySelectorAll('button')].indexOf(gone as HTMLButtonElement);
-    const after = new Set(order.current.slice(order.current.indexOf(row.dataset.task!) + 1));
-    const useful = withButtons().filter((other) => other.querySelector('button')!.getAttribute('aria-disabled') !== 'true');
-    const buttons = (useful.find((other) => after.has(other.dataset.task!)) ?? useful[0])?.querySelectorAll('button');
+    const after = new Set(order.current.slice(order.current.indexOf(id) + 1));
+    const useful = places().filter((other) => other.querySelector('button:not([aria-disabled=true])'));
+    const buttons = (useful.find((other) => after.has(idOf(other))) ?? useful[0])?.querySelectorAll('button');
     return buttons?.[which] ?? buttons?.[0] ?? parent();
   });
   // After useKeptFocus, which still needs the old order.
-  useEffect(() => { order.current = withButtons().map((row) => row.dataset.task!); });
+  useEffect(() => { order.current = places().map(idOf); });
 
   const asked = useRef(false);
   useEffect(() => {

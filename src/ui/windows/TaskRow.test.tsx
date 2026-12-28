@@ -1,5 +1,5 @@
 /** The straight road of the engine's fixture: shops at 0 and 30, buildings at 7, 12, 33 and 36, the player at 0. */
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { TaskKind } from '../../contracts/types.ts';
 import { nameAt, t } from '../../copy/index.ts';
@@ -300,6 +300,10 @@ describe('who is on a task', () => {
     expect(within(row(PIPE)).queryByRole('button')).toBeNull();
     const mine = actions(row(PIPE)).firstElementChild!;
     expect(mine).toHaveTextContent(/^Tu$/);
+    // Where the keyboard rests: not in the order of Tab, with a name, and Space does not scroll the window.
+    expect(mine).toHaveAttribute('tabindex', '-1');
+    expect(mine).toHaveAccessibleName(t('help.task.mine', { task: PIPE }));
+    expect(fireEvent.keyDown(mine, { key: ' ' })).toBe(false);
     expect(mine.querySelector('svg')!.innerHTML).toBe(render(<Icon name="workers" />).container.querySelector('svg')!.innerHTML);
     expect(row(PIPE).querySelector('.portrait')).toBeNull();
   });
@@ -340,7 +344,7 @@ describe('who is on a task', () => {
     task('issue', 18, pipe);
     task('cleaning', 10, { place: 'mid', dueTick: TODAY + 1_000 });
     task('email', 4, { place: 'mid', dueTick: TODAY + 1_100 });
-    const [ana, rui] = [worker(0, { nameIndex: 3 }), worker(0, { nameIndex: 4 })];
+    const [ana, rui, eva] = [worker(0, { nameIndex: 3 }), worker(0, { nameIndex: 4 }), worker(0, { nameIndex: 5 })];
     const { start, row, store, tick, window } = show();
     act(() => start(PIPE).focus());
     store.send({ type: 'assignWorker', workerId: ana.id, taskId: state.tasks[0]!.id });
@@ -349,7 +353,7 @@ describe('who is on a task', () => {
     expect(start('Responder a email')).toHaveFocus();
     expect(within(row(PIPE)).getAllByRole('button')).toHaveLength(1);
     // Nothing left to start: the focus waits on the window.
-    store.send({ type: 'startTask', taskId: state.tasks[2]!.id });
+    store.send({ type: 'assignWorker', workerId: eva.id, taskId: state.tasks[2]!.id });
     tick();
     expect(window).toHaveFocus();
   });

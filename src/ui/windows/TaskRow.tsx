@@ -32,10 +32,25 @@ export function useOpenPerson(): (workerId: Id) => void {
   };
 }
 
-/** Who has it, in the place and at the size of the two buttons. */
-function TakenBy({ name, task, whoId, whoNameIndex }: { name: string; task: string; whoId: Id | null; whoNameIndex: number | null }) {
+/**
+ * Who has it, in the place and at the size of the two buttons. The player's own is no button: it is
+ * where TaskBoard leaves the keyboard after "Tratar", so that another Enter does nothing.
+ */
+function TakenBy({ id, name, task, whoId, whoNameIndex }: {
+  id: Id; name: string; task: string; whoId: Id | null; whoNameIndex: number | null;
+}) {
   const openPerson = useOpenPerson();
-  if (whoId === null) return <span className="task-who"><Icon name="workers" size={32} />{t('ui.task.you')}</span>;
+  if (whoId === null) {
+    return (
+      <span
+        className="task-who" role="group" aria-label={t('help.task.mine', { task })} tabIndex={-1} data-mine={id}
+        // Space would scroll the window, and the row away from under the eyes.
+        onKeyDown={(event) => { if (event.key === ' ') event.preventDefault(); }}
+      >
+        <Icon name="workers" size={32} />{t('ui.task.you')}
+      </span>
+    );
+  }
   return (
     <Button small label={t('help.task.open', { who: name, task })} onClick={() => openPerson(whoId)}>
       <span className="task-who"><Portrait nameIndex={whoNameIndex!} size={40} /><span>{name}</span></span>
@@ -50,7 +65,7 @@ function Actions(row: TaskRowProps) {
   if (who !== null) {
     return (
       <div key="taken" className={`${spaceOf(row)} taken`}>
-        <TakenBy name={who} task={row.name} whoId={whoId} whoNameIndex={whoNameIndex} />
+        <TakenBy id={row.id} name={who} task={row.name} whoId={whoId} whoNameIndex={whoNameIndex} />
       </div>
     );
   }

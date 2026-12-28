@@ -1,8 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { t } from '../../copy/index.ts';
-import { ClayRoot, Help } from './index.ts';
+import { ClayRoot, Dialog, Help } from './index.ts';
 
 function show() {
   const user = userEvent.setup();
@@ -86,4 +86,41 @@ it('closes on Escape when only the pointer opened it', async () => {
   expect(tip()).toBeNull();
   expect(closed).not.toHaveBeenCalled();
   done();
+});
+
+it('follows its button when something scrolls or the screen changes size, and stops listening once closed', async () => {
+  const { user, button, tip, done } = show();
+  let box = new DOMRect(400, 500, 24, 24);
+  vi.spyOn(button, 'getBoundingClientRect').mockImplementation(() => box);
+  const added = vi.spyOn(window, 'addEventListener');
+  const removed = vi.spyOn(window, 'removeEventListener');
+  await user.tab();
+  expect(tip()).toHaveStyle({ left: '412px', top: '492px' });
+  box = new DOMRect(400, 300, 24, 24);
+  // A scroll does not bubble: it must be caught on the way down.
+  act(() => { button.parentElement!.dispatchEvent(new Event('scroll')); });
+  expect(tip()).toHaveStyle({ top: '292px' });
+  box = new DOMRect(300, 300, 24, 24);
+  act(() => { window.dispatchEvent(new Event('resize')); });
+  expect(tip()).toHaveStyle({ left: '312px' });
+  await user.keyboard('{Escape}');
+  for (const kind of ['scroll', 'resize']) {
+    const [, listener] = added.mock.calls.find(([type]) => type === kind)!;
+    expect(removed.mock.calls.some(([type, other]) => type === kind && other === listener)).toBe(true);
+  }
+  vi.restoreAllMocks();
+  done();
+});
+
+it('closes alone on Escape in front of a dialog, which the next Escape closes', async () => {
+  const user = userEvent.setup();
+  const onClose = vi.fn();
+  render(<ClayRoot><Dialog title="Xis" onClose={onClose}><Help about="Xis" text="Porque sim." /></Dialog></ClayRoot>);
+  // A dialog starts on its first button, which opens the bubble.
+  expect(screen.getByRole('tooltip')).toBeInTheDocument();
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  expect(onClose).not.toHaveBeenCalled();
+  await user.keyboard('{Escape}');
+  expect(onClose).toHaveBeenCalledTimes(1);
 });

@@ -16,6 +16,8 @@ export function Help({ about, text }: { about: string; text: string }) {
   const [hovered, setHovered] = useState(false);
   const [held, setHeld] = useState(false);
   const open = (hovered || held) && layer !== null;
+  /** Counts what may have moved the "?", to place the bubble again: a paused game renders nothing. */
+  const [, setMoved] = useState(0);
 
   function close() {
     setHovered(false);
@@ -31,8 +33,16 @@ export function Help({ about, text }: { about: string; text: string }) {
       event.stopPropagation();
       close();
     };
+    const follow = () => setMoved((count) => count + 1);
     document.addEventListener('keydown', onEscape, true);
-    return () => document.removeEventListener('keydown', onEscape, true);
+    // A scroll does not bubble: caught on the way down, whatever it is that scrolls.
+    window.addEventListener('scroll', follow, true);
+    window.addEventListener('resize', follow);
+    return () => {
+      document.removeEventListener('keydown', onEscape, true);
+      window.removeEventListener('scroll', follow, true);
+      window.removeEventListener('resize', follow);
+    };
   }, [open]);
 
   function place() {

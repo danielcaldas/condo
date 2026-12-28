@@ -23,6 +23,7 @@ strong.task-line { font-weight: 600; color: var(--ink); }
 .task-who { display: flex; align-items: center; gap: 8px; min-width: 0; text-align: left; line-height: 1.15; }
 .task-actions > .task-who { justify-content: center; width: 188px; height: 48px; font-weight: 600; }
 .task-actions.alone > .task-who { width: 122px; }
+.task-who[tabindex]:focus-visible { border-radius: var(--round-s); outline: 3px solid var(--teal); }
 .clay-button .task-who > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .task-send { display: grid; justify-items: center; font-size: 13px; line-height: 1; }
 .task-button { display: grid; align-content: center; min-height: 34px; line-height: 1.1; }

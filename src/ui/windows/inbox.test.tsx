@@ -31,7 +31,9 @@ async function open(state: GameState) {
   /** The rows of a list, also those that somebody has and that have no `data-task` any more. */
   const rows = (list = 'Por tratar') => within(within(inbox).getByRole('list', { name: list })).getAllByRole('listitem');
   const button = (id: string, which = 0) => inbox.querySelectorAll<HTMLElement>(`[data-task="${id}"] button`)[which]!;
-  return { ...ui, inbox, ids, rows, button };
+  /** What stands in a row that the player has, in the place of its buttons. */
+  const mine = (id: string) => inbox.querySelector<HTMLElement>(`[data-mine="${id}"]`)!;
+  return { ...ui, inbox, ids, rows, button, mine };
 }
 
 it('lists the bills and emails of every building, most urgent first, and starts the one that is picked', async () => {
@@ -65,21 +67,29 @@ describe('one after another', () => {
   it('needs only the Enter key: the focus waits on the task and then goes to the next', async () => {
     vi.useFakeTimers({ toFake: ['performance'] });
     const { state, first, second, third } = setUp();
-    const { button, user, store, tick, ids } = await open(state);
+    const { button, mine, user, store, tick, ids } = await open(state);
+    const started = (...tasks: typeof first[]) => tasks.map(({ id }) => ({ type: 'startTask', taskId: id }));
     button(first.id).focus();
-    for (const [task, next, ticks] of [[first, second, 100], [second, third, 40]] as const) {
+    for (const [done, task, next, ticks] of [[[], first, second, 100], [[first], second, third, 40]] as const) {
       expect(button(task.id)).toHaveFocus();
       await user.keyboard('{Enter}');
-      tick();
-      // The player has it: the row has no button left, and the focus goes to the next one.
-      expect(button(next.id)).toHaveFocus();
-      // Nothing is lost by pressing again too soon.
+      tick(ticks - 1);
+      vi.advanceTimersByTime(MOMENT);
+      // The player has it: the focus stays on the row, on something that does nothing, however long after.
+      expect(mine(task.id)).toHaveFocus();
       await user.keyboard('{Enter}');
-      tick(ticks);
+      await user.keyboard(' ');
+      expect(store.sent).toEqual(started(...done, task));
+      expect(state.player.job?.taskId).toBe(task.id);
+      tick(2);
       expect(ids()).not.toContain(task.id);
       expect(button(next.id)).toHaveFocus();
+      // This one was meant for the task that has just gone.
+      await user.keyboard('{Enter}');
+      expect(store.sent).toEqual(started(...done, task));
       vi.advanceTimersByTime(MOMENT);
     }
+    expect(button(third.id)).toHaveFocus();
     expect(store.sent).toEqual([first, second].map(({ id }) => ({ type: 'startTask', taskId: id })));
     await user.keyboard('{Enter}');
     tick(60);
@@ -110,6 +120,52 @@ describe('one after another', () => {
     expect(button(third.id)).toHaveFocus();
     change(() => { state.tasks = state.tasks.filter((task) => task !== third); });
     expect(button(first.id)).toHaveFocus();
+  });
+
+  it('keeps the focus on the player\u2019s row when the list is sorted again', async () => {
+    const { state, task, third } = setUp();
+    const { button, mine, rows, user, store, tick, change } = await open(state);
+    button(third.id).focus();
+    await user.keyboard('{Enter}');
+    tick();
+    expect(mine(third.id)).toHaveFocus();
+    const row = mine(third.id).closest('li')!;
+    const place = () => rows().indexOf(row);
+    const before = place();
+    change(() => { task('bill', 5, { place: 'far', dueTick: TODAY - 100 }); });
+    expect(place()).not.toBe(before);
+    expect(mine(third.id)).toHaveFocus();
+    change(() => { third.dueTick = TODAY - 500; });
+    expect(place()).toBe(0);
+    expect(mine(third.id)).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(store.sent).toHaveLength(1);
+  });
+
+  it('keeps the player\u2019s row on the page, however far down it is sorted', async () => {
+    const { state, task } = setUp();
+    state.tasks = [];
+    const emails = Array.from({ length: 30 }, (_, i) => task('email', 4, { dueTick: TODAY + 600 + i }));
+    const { button, mine, rows, user, tick, change, inbox } = await open(state);
+    button(emails[29]!.id).focus();
+    await user.keyboard('{Enter}');
+    tick();
+    change(() => { task('email', 4, { dueTick: TODAY + 100 }); });
+    expect(mine(emails[29]!.id)).toHaveFocus();
+    expect(rows()).toHaveLength(31);
+    expect(inbox).not.toHaveTextContent('E mais');
+  });
+
+  it('goes on to the next row, not back to the top, when the player drops the task', async () => {
+    const { state, first, second, third } = setUp();
+    const { button, mine, user, tick, change } = await open(state);
+    button(second.id).focus();
+    await user.keyboard('{Enter}');
+    tick();
+    expect(mine(second.id)).toHaveFocus();
+    change((game) => { game.player.job = null; game.player.movement = null; second.assignee = null; });
+    expect(button(third.id)).toHaveFocus();
+    expect(button(first.id)).not.toHaveFocus();
   });
 
   it('keeps the row the player is on where it was', async () => {

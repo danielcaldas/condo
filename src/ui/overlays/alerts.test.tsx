@@ -60,6 +60,8 @@ describe('a severe issue', () => {
     expect(computer).toHaveFocus();
     expect(notices()).toEqual([fire(1)]);
     expect(said()).toBe(fire(1));
+    // Past the player's picture, which opens their sheet.
+    await game.user.tab();
     await game.user.tab();
     expect(notice(/Mirante/)).toHaveFocus();
     await game.user.keyboard('{Enter}');

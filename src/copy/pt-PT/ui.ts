@@ -407,7 +407,7 @@ const finances = {
   'ui.finances.sellMissingOne': 'Para vender precisas de {min} condomínios. Falta 1.',
   'ui.finances.value': 'Valor da empresa hoje',
   'ui.finances.carried': 'Dinheiro que levas',
-  'ui.finances.sellLoses': 'Perdes os condomínios, os funcionários, as lojas, as melhorias e a reputação. Começa tudo de novo, numa vila nova.',
+  'ui.finances.sellLoses': 'Perdes os condomínios, os funcionários, as lojas, as melhorias e a reputação. O que aprendeste fica contigo. Começa tudo de novo, numa vila nova.',
   'ui.finances.sellQuestion': 'Vender a empresa?',
   'ui.finances.sellConfirm': 'Vender',
 };
@@ -417,7 +417,7 @@ const startAgain = {
   'ui.startAgain.rule': 'Fechas esta empresa e abres outra, do zero, numa vila nova. Ao contrário da venda, não levas um cêntimo.',
   'ui.startAgain.question': 'Começar de novo?',
   'ui.startAgain.lose': 'Ficas sem isto tudo:',
-  'ui.startAgain.forGood': 'E sem as melhorias, as carrinhas e a máquina do café. O jogo novo fica no lugar deste, e não há volta atrás.',
+  'ui.startAgain.forGood': 'E sem as melhorias, as carrinhas e a máquina do café, nem o que aprendeste. O jogo novo fica no lugar deste, e não há volta atrás.',
   'ui.startAgain.confirm': 'Começar do zero',
   'ui.startAgain.homeless': 'Sem condomínios',
   'ui.startAgain.homelessDetail': 'Só uma proposta aceite te traz outro, e pode demorar.',

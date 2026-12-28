@@ -1,0 +1,10 @@
+/* With the building and the player both open there are nine programs, and the player's pill stays where it is. */
+.clay-root .programs ul:has(> li:nth-child(9)) .program { width: 74px; font-size: 12.5px; }
+@media (max-width: 1279px) {
+  .clay-root .programs ul:has(> li:nth-child(9)) .program { width: 52px; height: 52px; align-content: center; }
+  .programs ul:has(> li:nth-child(9)) .program > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (max-width: 1000px) {
+  .clay-root .programs ul:has(> li:nth-child(9)) .program { width: 38px; }
+  .clay-root .programs ul:has(> li:nth-child(9)) .program > .clay-icon { width: 32px; height: 32px; }
+}

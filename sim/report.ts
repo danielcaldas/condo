@@ -1,4 +1,6 @@
 /** The results as text. */
+import { SKILLS } from '../src/config/balance.ts';
+import { DEPARTMENTS } from '../src/engine/business/departments.ts';
 import { buildingsAt, median, quantile, type Verdict } from './conditions.ts';
 import type { GameResult } from './results.ts';
 
@@ -22,6 +24,39 @@ function groups(games: readonly GameResult[]): [string, GameResult[]][] {
   const byName = new Map<string, GameResult[]>();
   for (const game of games) byName.set(game.strategy, [...(byName.get(game.strategy) ?? []), game]);
   return [...byName];
+}
+
+/** The strategies whose player is worth following: one alone, and one with a team. */
+const LEARNERS = ['solo', 'mixed'];
+
+/** When the player got to each level, and how full the first two weeks are, which is when it is slowest. */
+function learning(all: [string, GameResult[]][]): string[] {
+  const followed = all.filter(([name]) => LEARNERS.includes(name));
+  if (followed.length === 0) return [];
+  /** The first week with this level or a higher one; Infinity for never. */
+  const weekOf = (game: GameResult, departments: readonly string[], level: number) =>
+    game.levelUps.find((up) => departments.includes(up.department) && up.level >= level)?.week ?? Infinity;
+  const percent = (share: number) => `${Math.round(100 * share)}%`;
+  const levels = Array.from({ length: SKILLS.maxLevel - 1 }, (_, i) => i + 2);
+  const reached = table(
+    ['Level of the player', ...levels.map(String)],
+    followed.flatMap(([name, list]) => DEPARTMENTS.map((department) => [`${name} ${department}`, ...levels.map((level) => {
+      const weeks = list.map((game) => weekOf(game, [department], level));
+      const middle = median(weeks);
+      const share = percent(weeks.filter(Number.isFinite).length / list.length);
+      return `${Number.isFinite(middle) ? `week ${short(middle)}` : 'never'} (${share})`;
+    })])),
+  );
+  const opening = table(
+    ['The first two weeks', 'busy week 1', 'busy week 2', 'cleaning or office 2 by week 2'],
+    followed.map(([name, list]) => [name, ...[0, 1].map((i) => {
+      const ticks = list.flatMap((game) => game.weeks[i]?.playerTicks ?? []);
+      const sum = (value: (week: typeof ticks[number]) => number) => ticks.reduce((total, week) => total + value(week), 0);
+      const all = sum(({ travel, work, other }) => travel + work + other);
+      return all === 0 ? '-' : percent(sum(({ travel, work }) => travel + work) / all);
+    }), percent(list.filter((game) => weekOf(game, ['cleaning', 'office'], 2) <= 2).length / list.length)]),
+  );
+  return [reached, opening];
 }
 
 /** Medians, unless the title says otherwise. */
@@ -87,7 +122,7 @@ export function report(games: readonly GameResult[], weeks: number): string {
         mean(weeksIn.map((week) => week.late)).toFixed(1), euros(median(weeksIn.map((week) => week.cashCents)))];
     })]),
   );
-  return [money, growth, trouble, pressure].join('\n\n');
+  return [money, growth, trouble, pressure, ...learning(all)].join('\n\n');
 }
 
 export function verdictLines(verdicts: readonly Verdict[]): string {

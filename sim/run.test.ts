@@ -83,6 +83,36 @@ describe('the report', () => {
   });
 });
 
+describe('the levels of the player', () => {
+  const played = playGame(realEngine(), strategyByName('solo'), 1, 2);
+
+  // Two cleanings of 7 s in the first week are past the 12 points of level 2.
+  it('are written down with their week', () => {
+    expect(played.levelUps).toContainEqual({ department: 'cleaning', level: 2, week: 1 });
+  });
+
+  it('are shown as the median week, with how full the first two weeks are', () => {
+    const week = (travel: number, work: number, other: number) => (
+      { ...played.weeks[0]!, playerTicks: { travel, work, other } }
+    );
+    const games = ([
+      [{ department: 'cleaning', level: 2, week: 1 }, { department: 'office', level: 3, week: 4 }],
+      [{ department: 'cleaning', level: 2, week: 2 }, { department: 'office', level: 2, week: 3 }],
+      [{ department: 'cleaning', level: 2, week: 5 }],
+    ] as GameResult['levelUps'][]).map((levelUps): GameResult => (
+      { ...played, levelUps, weeks: [week(300, 600, 1_200), week(0, 525, 1_575)] }
+    ));
+    const lines = report(games, 2).split('\n').map((line) => line.split(/ {2,}/));
+    const row = (name: string) => lines.find(([first]) => first === name)!.slice(1);
+    // Level 3 jumps over 2, so it counts for both. A game that never got there counts as the latest.
+    expect(row('solo cleaning')).toEqual(['week 2 (100%)', 'never (0%)', 'never (0%)', 'never (0%)']);
+    expect(row('solo office')).toEqual(['week 4 (67%)', 'never (33%)', 'never (0%)', 'never (0%)']);
+    // Busy 900 and then 525 of 2,100 ticks. Two games of three have level 2 in one of the two by week 2.
+    const opening = lines.slice(lines.findIndex(([first]) => first === 'The first two weeks') + 1);
+    expect(opening[0]).toEqual(['solo', '43%', '25%', '67%']);
+  });
+});
+
 describe('the command', () => {
   let folder = '';
   beforeAll(() => { folder = mkdtempSync(join(tmpdir(), 'condo-sim-')); });

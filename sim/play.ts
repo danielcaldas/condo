@@ -28,7 +28,7 @@ export function playGame(engine: Engine, strategy: Strategy, seed: number, weeks
   const result: GameResult = {
     strategy: strategy.name, seed, netWorthCents: 0, cashCents: 0, weeks: [],
     firstHireWeek: null, gameOverWeek: null,
-    meetings: { called: 0, won: 0, lost: 0 }, buildingsLost: 0, brokenPromises: 0,
+    meetings: { called: 0, won: 0, lost: 0 }, buildingsLost: 0, levelUps: [], brokenPromises: 0,
     proposals: { requested: 0, won: 0, refused: 0, expired: 0 },
     hires: 0, dismissals: 0, workersQuit: 0, upgrades: 0, shopsBought: 0, vehicleLevel: 0, rejected: 0,
   };
@@ -55,6 +55,7 @@ export function playGame(engine: Engine, strategy: Strategy, seed: number, weeks
         case 'meetingEnded': if (event.won) meetings.won += 1; break;
         // Missed or answered badly.
         case 'buildingLost': result.buildingsLost += 1; meetings.lost += 1; break;
+        case 'skillUp': result.levelUps.push({ department: event.department, level: event.level, week }); break;
         case 'promiseBroken': result.brokenPromises += 1; break;
         case 'proposalRequested': proposals.requested += 1; break;
         case 'proposalAnswered': if (event.won) proposals.won += 1; else proposals.refused += 1; break;

@@ -1,3 +1,5 @@
+import type { Department } from '../src/contracts/types.ts';
+
 /** What is kept of a game. Plain data: it goes between threads and into the JSON file. */
 export interface WeekRecord {
   /** All as they are just after payday. */
@@ -30,6 +32,8 @@ export interface GameResult {
   /** Lost ones include those the player did not reach in time. */
   meetings: { called: number; won: number; lost: number };
   buildingsLost: number;
+  /** The player's new levels, in the order they came. One may jump over another. */
+  levelUps: { department: Department; level: number; week: number }[];
   brokenPromises: number;
   proposals: { requested: number; won: number; refused: number; expired: number };
   hires: number;

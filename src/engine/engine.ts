@@ -41,7 +41,7 @@ function isAllowed(state: GameState, type: Command['type']): boolean {
  * and every dayStart, without weekEnd.
  *
  * `ctx.restart` is for commands. It fills the same state object with a new company, seeded from the
- * old random state, and runs the create hooks, whose events are kept.
+ * old random state, and runs the create hooks, whose events are kept. The player's skills go with them.
  */
 export function createEngine(modules: readonly EngineModule[]): Engine {
   let events: GameEvent[] = [];
@@ -78,6 +78,8 @@ export function createEngine(modules: readonly EngineModule[]): Engine {
   function restart(carriedCents: number): void {
     const { state } = ctx;
     const fresh = createBaseState(Math.floor(nextRandom(state) * SEEDS), carriedCents);
+    // What the player learnt is theirs, not the company's.
+    fresh.player.skills = { ...state.player.skills };
     // Only unknown keys are deleted: deleting them all would leave a slow object behind.
     for (const key of Object.keys(state)) {
       if (!(key in fresh)) delete (state as unknown as Record<string, unknown>)[key];

@@ -399,6 +399,12 @@ describe('checkState', () => {
     expect(() => checkState(state)).toThrow(new RegExp(`choosing a shop: ${field} is not`));
   });
 
+  it('lets a shop-choosing company keep what the player learnt before the sale', () => {
+    const state = createBaseState(1, 123_400);
+    state.player.skills = { office: 12, cleaning: 700, maintenance: 0 };
+    expect(() => checkState(state)).not.toThrow();
+  });
+
   it('lists every problem at once', () => {
     const state = structuredClone(busy);
     state.reputation = 200;

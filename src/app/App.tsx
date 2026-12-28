@@ -11,6 +11,7 @@ import { t } from '../copy/index.ts';
 import { FAST_TIMES } from '../engine/forward.ts';
 import { lotById } from '../engine/helpers.ts';
 import { Button } from '../ui/clay/index.ts';
+import { COMPUTER_BUTTON } from '../ui/frame/useDesk.ts';
 import { GameUi } from '../ui/index.ts';
 import { type Autosave, type SaveTrouble, startAutosave } from './autosave.ts';
 import { FirstLots, frameLots } from './FirstLots.tsx';
@@ -47,6 +48,11 @@ function tileOfBuilding(state: GameState, id: Id): Tile | null {
   return building ? lotById(state, building.lotId).tile : null;
 }
 const sameTile = (a: Tile, b: Tile): boolean => a.x === b.x && a.y === b.y;
+
+/** Puts the keyboard where a game starts: on the computer, or on the first shop to choose. */
+function focusStart(): void {
+  (document.getElementById(COMPUTER_BUTTON) ?? document.querySelector<HTMLElement>('.first-shop button'))?.focus();
+}
 
 /** The game waits for the town to appear, but not for ever. */
 const LONGEST_WAIT_MS = 10_000;
@@ -132,6 +138,8 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
 
   /** Goes up when another game is opened: the windows and the tutorial start from what that one brings. */
   const [opened, setOpened] = useState(0);
+  /** Until the player has dismissed the word that it was. */
+  const [sayOpened, setSayOpened] = useState(false);
   const [progress] = useState(() => {
     const save = () => autosave.current?.save();
     function load({ state, learnt }: OtherGame) {
@@ -139,6 +147,7 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
       // After the store: the tutorial of the old game hears of the new one and writes down what it thinks.
       tutorial?.save(learnt && { done: LESSONS.filter((lesson) => learnt.done.includes(lesson)), over: learnt.over });
       setOpened((count) => count + 1);
+      setSayOpened(true);
       setSelected(null);
       save();
     }
@@ -199,6 +208,7 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
 
   const onNewGame = useCallback(() => {
     store.replace(newCompany(newSeed()));
+    setSayOpened(false);
     autosave.current?.save();
   }, [store, newSeed]);
 
@@ -235,6 +245,9 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
   // After the effects above, which read it.
   useEffect(() => { asked.current = null; });
 
+  // What had the focus is gone with the windows of the other game. After their effects, which put it nowhere.
+  useEffect(() => { if (opened) focusStart(); }, [opened]);
+
   // One at a time: there is one row for them. The game itself matters more than its picture.
   let notice: ReactNode = null;
   if (trouble) {
@@ -255,6 +268,16 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
         <Button small tone="primary" onClick={() => map.open(host.current!)}>{t('app.map.retry')}</Button>
       </Notice>
     );
+  } else if (sayOpened) {
+    // Not an alert, and no live region: it is heard from the one below.
+    notice = (
+      <section key="opened" className="app-notice">
+        <p><strong>{t('player.progress.opened')}</strong></p>
+        <div className="app-notice-buttons">
+          <Button small onClick={() => { focusStart(); setSayOpened(false); }}>{t('app.unsaved.close')}</Button>
+        </div>
+      </section>
+    );
   }
 
   return (
@@ -262,6 +285,8 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
       <div ref={host} className="app-map" />
       {opening ? <Opening /> : (
         <>
+          {/* There before any game is opened: a screen reader tells what changes in it. New each time, to be told again. */}
+          <p className="app-said" role="status">{sayOpened && <span key={opened}>{t('player.progress.opened')}</span>}</p>
           <GameUi
             key={`game ${opened}`} store={store} focusOn={focusOn} progress={progress} highlightLots={map.highlightLots}
             selectedBuildingId={selected} onSelectBuilding={setSelected} onNewGame={onNewGame}
@@ -269,7 +294,7 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
           />
           {tutorial && <Tutorial key={`tutorial ${opened}`} store={store} map={map} memory={tutorial} />}
           {/* Again for a map that is opened anew, and when a notice comes or goes: there is another free part then. */}
-          <FirstLots key={`${mapStatus} ${trouble}`} store={store} map={map} />
+          <FirstLots key={`${mapStatus} ${trouble} ${sayOpened}`} store={store} map={map} />
         </>
       )}
     </>

@@ -74,13 +74,14 @@ describe('the game in a file', () => {
     expect(game.progress.open).not.toHaveBeenCalled();
   });
 
-  it('opens what was shown, once, and says so', async () => {
+  // That it did is said by the app, which starts the windows anew: see App.test.tsx.
+  it('opens what was shown, once', async () => {
     const { game, window, choose } = await withFinances();
     await choose();
     await game.user.click(inDialog('player.progress.confirmFile'));
     expect(game.progress.open).toHaveBeenCalledExactlyOnceWith(otherGame());
     expect(question()).toBeNull();
-    expect(within(window).getByRole('status')).toHaveTextContent(t('player.progress.opened'));
+    expect(within(window).queryByRole('alert')).toBeNull();
   });
 
   it.each(['{Escape}', '{Enter}'])('changes nothing on %s, and gives the focus back', async (key) => {
@@ -128,13 +129,9 @@ describe('the game in a file', () => {
 describe('the previous game', () => {
   const back = () => screen.queryByRole('button', { name: t('player.progress.back') });
 
-  it('is not offered where there is none, and is after one is opened', async () => {
-    const { game, choose } = await withFinances();
+  it('is not offered where there is none', async () => {
+    await withFinances();
     expect(back()).toBeNull();
-    await choose();
-    game.progress.previous.mockReturnValue(otherGame());
-    await game.user.click(inDialog('player.progress.confirmFile'));
-    expect(back()).not.toBeNull();
   });
 
   it('is compared and asked about like a file, and then opened', async () => {

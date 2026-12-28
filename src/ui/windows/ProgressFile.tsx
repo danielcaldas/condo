@@ -84,8 +84,8 @@ export function ProgressFile() {
   }
   function open(game: OtherGame) {
     setAsked(null);
-    setSaid(progress.open(game) ? 'player.progress.opened' : 'player.progress.failed');
-    setHasPrevious(progress.previous() !== null);
+    // When it opens, the app starts the windows anew and says so itself.
+    if (!progress.open(game)) setSaid('player.progress.failed');
   }
 
   const off = { disabled: why !== null, describedBy: why ? whyId : undefined };
@@ -101,9 +101,7 @@ export function ProgressFile() {
       <input ref={input} type="file" accept=".json,application/json" hidden onChange={choose} />
       {why && <p id={whyId} className="clay-note">{t(why === 'sample' ? 'player.progress.offSample' : 'player.progress.offOtherTab')}</p>}
       {reading && <p role="status">{t('player.progress.reading')}</p>}
-      {said && (said === 'player.progress.opened'
-        ? <p role="status">{t(said)}</p>
-        : <p className="progress-problem" role="alert">{t(said)}</p>)}
+      {said && <p className="progress-problem" role="alert">{t(said)}</p>}
       {asked && (
         <ConfirmDialog
           title={t(asked.back ? 'player.progress.askBack' : 'player.progress.askFile')}

@@ -14,7 +14,7 @@ import { GameUi } from '../ui/index.ts';
 import { roadDistance } from '../town/roads.ts';
 import { App } from './App.tsx';
 import { createProgressFiles } from './progressFiles.ts';
-import { BACKUP_KEY, createSaves, SAVE_KEY } from './saves.ts';
+import { BACKUP_KEY, createSaves, packGame, SAVE_KEY } from './saves.ts';
 import { newCompany } from './store.ts';
 import { fakeFrames, fakeStorage, layOut, setHidden } from './testing.ts';
 import { createTutorialMemory, TUTORIAL_KEY } from './TutorialMemory.ts';
@@ -1008,5 +1008,100 @@ describe('another game in the place of this one', () => {
     const game = setUp({ tutorial: true, sample: makeSample('busy') });
     await game.mapComes();
     expect(parts()).toMatchObject({ saves: null, tutorial: null });
+  });
+});
+
+describe('what is said once another game is opened', () => {
+  const opened = () => t('player.progress.opened');
+  const computer = () => screen.getByRole('button', { name: t('ui.computer') });
+  /** Everything a screen reader is told without being asked, one entry for each live region that has the text. */
+  const heard = () => screen.queryAllByRole('status').filter((region) => region.textContent === opened());
+  const seen = () => document.querySelector('.page-notice');
+
+  async function finances(game: Game) {
+    await game.user.click(computer());
+    await game.user.click(screen.getByRole('button', { name: t('ui.finances.title') }));
+    return screen.getByRole('dialog', { name: t('ui.finances.title') });
+  }
+  async function confirm(game: Game, key: 'player.progress.confirmFile' | 'player.progress.confirmBack') {
+    await game.user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t(key) }));
+  }
+  async function openFile(game: Game, state: GameState = makeSample('early')) {
+    const window = await finances(game);
+    const file = new File([packGame({ state, learnt: null })], 'condo-semana-1.json', { type: 'application/json' });
+    await game.user.upload(window.querySelector<HTMLInputElement>('input[type=file]')!, file);
+    await screen.findByRole('alertdialog');
+    await confirm(game, 'player.progress.confirmFile');
+  }
+  const played = async () => {
+    const game = setUp({ storage: withSave(makeSample('busy')) });
+    await game.mapComes();
+    return game;
+  };
+
+  it('is seen and heard after a file, with the focus on the computer', async () => {
+    const game = await played();
+    // A screen reader only tells what changes in a region that was already there.
+    const before = screen.queryAllByRole('status');
+    await openFile(game);
+    expect(game.saved()).toEqual(makeSample('early'));
+    expect(seen()).toHaveTextContent(opened());
+    expect(heard()).toHaveLength(1);
+    expect(before).toContain(heard()[0]);
+    expect(computer()).toHaveFocus();
+  });
+
+  it('is said again after going back, as something new', async () => {
+    const game = await played();
+    await openFile(game);
+    const first = heard()[0]!.firstChild;
+    const window = await finances(game);
+    await game.user.click(within(window).getByRole('button', { name: t('player.progress.back') }));
+    await confirm(game, 'player.progress.confirmBack');
+    expect(game.saved()).toEqual(makeSample('busy'));
+    expect(seen()).toHaveTextContent(opened());
+    expect(heard()).toHaveLength(1);
+    expect(heard()[0]!.firstChild).not.toBe(first);
+    expect(computer()).toHaveFocus();
+  });
+
+  it('can be dismissed, and the focus stays on the computer', async () => {
+    const game = await played();
+    await openFile(game);
+    await game.user.click(within(seen() as HTMLElement).getByRole('button', { name: t('app.unsaved.close') }));
+    expect(seen()).toBeNull();
+    expect(computer()).toHaveFocus();
+  });
+
+  it('gives the focus to the first shop when the other game has yet to choose one', async () => {
+    const game = await played();
+    await openFile(game, newCompany(7));
+    expect(seen()).toHaveTextContent(opened());
+    expect(shopChoice()!.querySelector('button')).toHaveFocus();
+  });
+
+  it('waits behind a notice about saving', async () => {
+    const storage = withSave(makeSample('busy'));
+    const game = setUp({ storage });
+    await game.mapComes();
+    // Room for the swap, and then none for the save that follows it.
+    const set = storage.setItem.bind(storage);
+    let writes = 0;
+    storage.setItem = (key, value) => {
+      if (key === SAVE_KEY && (writes += 1) > 2) throw new Error('full');
+      set(key, value);
+    };
+    await openFile(game);
+    game.seconds(31);
+    expect(screen.getByRole('alert')).toHaveTextContent(t('app.unsaved.title'));
+    expect(seen()).not.toHaveTextContent(opened());
+    await game.user.click(within(seen() as HTMLElement).getByRole('button', { name: t('app.unsaved.close') }));
+    expect(seen()).toHaveTextContent(opened());
+  });
+
+  it('is not said before anything is opened', async () => {
+    await played();
+    expect(heard()).toHaveLength(0);
+    expect(seen()).toBeNull();
   });
 });

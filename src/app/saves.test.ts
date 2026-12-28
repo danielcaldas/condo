@@ -3,7 +3,9 @@ import type { GameState } from '../contracts/types.ts';
 import { makeMeeting, makeSample } from '../testing/samples.ts';
 /** The busy sample as the game before version 2 wrote it. */
 import versionOne from './fixtures/save-v1.json?raw';
-import { BACKUP_KEY, browserStorage, createSaves, SAVE_KEY } from './saves.ts';
+import {
+  BACKUP_KEY, BROKEN_KEY, browserStorage, createSaves, packGame, PREVIOUS_KEY, SAVE_KEY, type SaveStorage,
+} from './saves.ts';
 import { createGameStore, newCompany } from './store.ts';
 import { fakeStorage, nextCommands } from './testing.ts';
 
@@ -196,5 +198,175 @@ describe('the storage of the browser', () => {
     expect(browserStorage()).toBe(window.localStorage);
     vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => { throw new DOMException('No', 'SecurityError'); });
     expect(browserStorage()).toBeNull();
+  });
+});
+
+/** A game of its own for each seed, so that no two can be taken for each other. */
+const game = (seed: number, over = false) => ({ state: newCompany(seed), learnt: { done: ['shop'], over } });
+const text = (seed: number) => JSON.stringify(newCompany(seed));
+const BROKEN = '{"version":3,"seed":99}';
+
+/** Game 1 is being played, game 5 is the previous one, and game 2 is about to be opened. */
+function played(backup: string | null = packGame(game(5))) {
+  const storage = fakeStorage();
+  storage.all.set(SAVE_KEY, text(9));
+  if (backup !== null) storage.all.set(BACKUP_KEY, backup);
+  return storage;
+}
+const replace = (storage: SaveStorage | null) => createSaves(storage).replace(game(1), newCompany(2));
+
+describe('putting another game in the place of this one', () => {
+  it('saves the other one, and keeps this one with its tutorial as the previous', () => {
+    const storage = played(null);
+    const saves = createSaves(storage);
+    expect(saves.previous()).toBeNull();
+    expect(saves.replace(game(1, true), newCompany(2))).toBe(true);
+    expect(storage.all.get(SAVE_KEY)).toBe(text(2));
+    expect([...storage.all.keys()].sort()).toEqual([SAVE_KEY, BACKUP_KEY]);
+    expect(saves.previous()).toEqual({ state: newCompany(1), learnt: { done: ['shop'], over: true } });
+    expect(createSaves(storage).load()).toEqual({ status: 'ok', state: newCompany(2) });
+  });
+
+  it('keeps one previous game: the one just left', () => {
+    const storage = played();
+    expect(replace(storage)).toBe(true);
+    expect(createSaves(storage).previous()).toEqual(game(1));
+  });
+
+  /** Fails the write of that number, and every one after it for good when `dead`. */
+  function failingAt(storage: ReturnType<typeof fakeStorage>, number: number, dead = false): SaveStorage {
+    let writes = 0;
+    return {
+      ...storage,
+      setItem(key, value) {
+        writes += 1;
+        if (writes === number || (dead && writes > number)) throw new DOMException('No', 'QuotaExceededError');
+        storage.setItem(key, value);
+      },
+    };
+  }
+
+  it.each([
+    ['the save', 1, packGame(game(5))], ['the copy', 2, packGame(game(5))], ['the new save', 3, packGame(game(5))],
+    ['the save, with a broken copy', 1, BROKEN], ['moving the broken copy', 2, BROKEN],
+    ['the copy, with a broken one', 3, BROKEN], ['the new save, with a broken copy', 4, BROKEN],
+  ])('changes nothing when writing fails: %s', (_, number, backup) => {
+    const storage = played(backup);
+    const before = [...storage.all];
+    expect(replace(failingAt(storage, number))).toBe(false);
+    expect([...storage.all]).toEqual(before);
+  });
+
+  it('keeps the game being played when the storage stops taking anything half way', () => {
+    const storage = played();
+    expect(replace(failingAt(storage, 2, true))).toBe(false);
+    expect(storage.all.get(SAVE_KEY)).toBe(text(1));
+    expect(createSaves(storage).previous()).toEqual(game(5));
+  });
+
+  it.each([SAVE_KEY, BACKUP_KEY])('changes nothing when %s is not there after it was written', (dropped) => {
+    const storage = played();
+    const before = [...storage.all];
+    const careless: SaveStorage = {
+      ...storage, setItem: (key, value) => { if (key !== dropped) storage.setItem(key, value); },
+    };
+    expect(replace(careless)).toBe(false);
+    expect([...storage.all]).toEqual(before);
+  });
+
+  it('changes nothing when there is no room for two games', () => {
+    const storage = played(null);
+    storage.room = text(1).length + 100;
+    expect(replace(storage)).toBe(false);
+    expect([...storage.all]).toEqual([[SAVE_KEY, text(9)]]);
+  });
+
+  it('changes nothing when the other game is too big to be kept', () => {
+    const storage = played(null);
+    const busy = makeSample('busy');
+    storage.room = text(1).length + packGame(game(1)).length + 100;
+    expect(createSaves(storage).replace(game(1), busy)).toBe(false);
+    expect([...storage.all]).toEqual([[SAVE_KEY, text(9)]]);
+  });
+
+  it('is refused without a storage, and when every use of it throws', () => {
+    const no = () => { throw new DOMException('No', 'SecurityError'); };
+    expect(replace(null)).toBe(false);
+    expect(replace({ getItem: no, setItem: no, removeItem: no })).toBe(false);
+    expect(createSaves(null).previous()).toBeNull();
+    expect(createSaves({ getItem: no, setItem: no, removeItem: no }).previous()).toBeNull();
+  });
+
+  it('never writes over a save that has no backup', () => {
+    const storage = fakeStorage(0);
+    storage.all.set(SAVE_KEY, BROKEN);
+    const saves = createSaves(storage);
+    saves.load();
+    storage.room = Infinity;
+    expect(saves.replace(game(1), newCompany(2))).toBe(false);
+    expect([...storage.all]).toEqual([[SAVE_KEY, BROKEN]]);
+  });
+});
+
+describe('the previous game and the copy of a broken save', () => {
+  it.each([
+    ['a broken save', BROKEN], ['not JSON', '{'], ['an old save as it was', text(5)],
+    ['a game from a later version', JSON.stringify({ app: 'condo', format: 2 })],
+  ])('does not take %s for a previous game, and keeps it elsewhere when one is opened', (_, backup) => {
+    const storage = played(backup);
+    expect(createSaves(storage).previous()).toBeNull();
+    expect(replace(storage)).toBe(true);
+    expect(storage.all.get(BROKEN_KEY)).toBe(backup);
+    expect(createSaves(storage).previous()).toEqual(game(1));
+  });
+
+  it('keeps every broken copy, each in its place', () => {
+    const storage = played(BROKEN);
+    storage.all.set(BROKEN_KEY, 'an older one');
+    expect(replace(storage)).toBe(true);
+    storage.all.set(BACKUP_KEY, 'the latest');
+    expect(replace(storage)).toBe(true);
+    expect([BROKEN_KEY, `${BROKEN_KEY}.2`, `${BROKEN_KEY}.3`].map((key) => storage.all.get(key)))
+      .toEqual(['an older one', BROKEN, 'the latest']);
+    // The same one twice takes no second place.
+    storage.all.set(BACKUP_KEY, BROKEN);
+    expect(replace(storage)).toBe(true);
+    expect([...storage.all.keys()].filter((key) => key.startsWith(BROKEN_KEY))).toHaveLength(3);
+  });
+
+  it.each<[string, (storage: ReturnType<typeof fakeStorage>) => void]>([
+    ['a save cannot be used', (storage) => void createSaves(storage).load()],
+    ['a game crashed', (storage) => createSaves(storage).setAside()],
+  ])('makes room for the copy without losing the previous game when %s', (_, copy) => {
+    const storage = played();
+    storage.all.set(SAVE_KEY, BROKEN);
+    copy(storage);
+    expect(storage.all.get(BACKUP_KEY)).toBe(BROKEN);
+    expect(storage.all.get(PREVIOUS_KEY)).toBe(packGame(game(5)));
+    expect(createSaves(storage).previous()).toEqual(game(5));
+    // A second look at the same broken save must not push the game out.
+    copy(storage);
+    expect(createSaves(storage).previous()).toEqual(game(5));
+  });
+
+  it('keeps both in a storage with room for nothing else', () => {
+    const storage = played();
+    storage.all.set(SAVE_KEY, BROKEN);
+    storage.room = BROKEN.length + packGame(game(5)).length;
+    const saves = createSaves(storage);
+    expect(saves.load().status).toBe('broken');
+    expect([...storage.all].sort()).toEqual([[BACKUP_KEY, BROKEN], [PREVIOUS_KEY, packGame(game(5))]]);
+  });
+
+  it('leaves both where they are when neither can be moved', () => {
+    const storage = played();
+    storage.all.set(SAVE_KEY, BROKEN);
+    const before = [...storage.all];
+    storage.room = 0;
+    const saves = createSaves(storage);
+    expect(saves.load().status).toBe('broken');
+    storage.room = Infinity;
+    expect(saves.write(newCompany(2))).toBe(false);
+    expect([...storage.all]).toEqual(before);
   });
 });

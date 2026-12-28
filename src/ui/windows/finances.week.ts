@@ -1,9 +1,12 @@
 /** What the end of the week will bring, at what the company holds today. */
-import { WEEKENDS } from '../../config/balance.ts';
+import { TIME, WEEKENDS } from '../../config/balance.ts';
 import type { GameState } from '../../contracts/types.ts';
 import { weekSums } from '../../engine/business/payday.ts';
 import { weekendDayCents } from '../../rules/money.ts';
 import { dayOf, weekdayOf } from '../../rules/time.ts';
+
+/** The first week is 1. */
+export const weekOf = (tick: number): number => Math.floor(dayOf(tick) / TIME.daysPerWeek) + 1;
 
 export function weekAhead(state: GameState) {
   const { workers, weekCommissionCents: commissions, overtimeCents: owed, cashCents } = state;

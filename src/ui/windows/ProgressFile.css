@@ -1,0 +1,6 @@
+.finances-window .progress-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.finances-window .progress-problem { font-size: 15px; font-weight: 550; color: var(--danger); }
+.clay-dialog .progress-compare { width: 100%; margin: 2px 0 12px; padding: 8px 12px 10px; border-radius: var(--round-m); border-spacing: 8px 4px; background: var(--cream-light); box-shadow: var(--hollow); }
+.clay-dialog .progress-compare th { font-weight: 550; text-align: left; }
+.clay-dialog .progress-compare :is(thead th, td) { font-variant-numeric: tabular-nums; text-align: right; }
+.clay-dialog .progress-compare td { font-weight: 650; }

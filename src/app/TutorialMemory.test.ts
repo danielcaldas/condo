@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakeStorage } from './testing.ts';
-import { createTutorialMemory, TUTORIAL_KEY } from './TutorialMemory.ts';
+import { createTutorialMemory, readLearnt, TUTORIAL_KEY } from './TutorialMemory.ts';
 
 const keeping = (text: string) => {
   const storage = fakeStorage();
@@ -37,6 +37,11 @@ describe('the memory of the tutorial', () => {
     expect([...storage.all]).toEqual([]);
     expect(memory.load()).toBeNull();
     expect(() => createTutorialMemory(null).save(null)).not.toThrow();
+  });
+
+  it('reads the same way what comes from elsewhere', () => {
+    expect(readLearnt({ done: ['dancing', 'bill'], over: true, more: 1 })).toEqual({ done: ['bill'], over: true });
+    for (const broken of [null, undefined, 7, 'shop', [], {}, { done: 'shop' }]) expect(readLearnt(broken)).toBeNull();
   });
 
   it('works without a storage, and with a full one', () => {

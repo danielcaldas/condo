@@ -213,6 +213,79 @@ describe('focus', () => {
   });
 });
 
+describe('limits borrowed for a place', () => {
+  /** Keeps the camera at or left of `most`. */
+  const upTo = (most: number): Limits => ({
+    ...free, settle: (camera) => ({ ...free.settle(camera), x: Math.min(camera.x, most) }),
+  });
+  /** At 400, which only the borrowed limits allow: usually 100 is the most. */
+  const lent = (): Motion => {
+    const motion = createMotion({ x: 0, y: 0, zoom: 0.5 }, upTo(100));
+    motion.borrow(upTo(500), upTo(100));
+    motion.jump({ x: 400, y: 0, zoom: 0.5 });
+    motion.step(1 / 60);
+    return motion;
+  };
+  const moves: [string, (motion: Motion) => void, number][] = [
+    ['a drag', (motion) => { motion.grab(); motion.drag(10, 0, 0); motion.release(Infinity); }, 80],
+    ['a scroll', (motion) => motion.scroll(-10, 0), 80],
+    ['a zoom', (motion) => motion.zoomBy(0.9, { x: 500, y: 300 }, false), 100],
+    ['an arrow key', (motion) => { motion.steer(-1, 0); motion.steer(0, 0); }, 20],
+  ];
+
+  it.each(moves)('give way to the usual ones at %s, gliding back within them', (_, move, end) => {
+    const motion = lent();
+    move(motion);
+    motion.step(1 / 60);
+    expect(motion.camera.x).toBeGreaterThan(350);
+    let last = motion.camera.x;
+    for (let i = 0; i < 180; i += 1) {
+      motion.step(1 / 60);
+      expect(last - motion.camera.x).toBeLessThan(30);
+      last = motion.camera.x;
+    }
+    // Coasting after a key stops just short of its 80.
+    expect(Math.abs(motion.camera.x - end)).toBeLessThan(3);
+    expect(motion.step(1 / 60)).toBe(false);
+  });
+
+  it('stay while the player only holds the map, or lets go of keys', () => {
+    const motion = lent();
+    motion.grab();
+    motion.release(0);
+    motion.steer(0, 0);
+    run(motion, 1);
+    expect(motion.camera.x).toBe(400);
+  });
+
+  it('give way at once with reduced motion', () => {
+    const motion = lent();
+    motion.setStill(true);
+    motion.scroll(-10, 0);
+    expect(motion.camera.x).toBe(80);
+  });
+
+  it('do not move the camera when borrowed: it glides from where it is', () => {
+    const motion = createMotion({ x: 400, y: 0, zoom: 0.5 }, upTo(500));
+    motion.borrow(upTo(100), upTo(500));
+    expect(motion.camera.x).toBe(400);
+    motion.focus({ x: 0, y: 0 });
+    motion.step(1 / 60);
+    expect(motion.camera.x).toBeGreaterThan(390);
+    run(motion, 1);
+    expect(motion.camera.x).toBe(0);
+  });
+
+  it('end with limits that are set, as after a resize', () => {
+    const motion = lent();
+    motion.setLimits(upTo(200));
+    expect(motion.camera.x).toBe(200);
+    motion.scroll(1, 0);
+    motion.step(1);
+    expect(motion.camera.x).toBe(200);
+  });
+});
+
 it('says whether the camera moved since the last step, for whatever reason', () => {
   const motion = from();
   expect(motion.step(0.01)).toBe(true);

@@ -105,7 +105,7 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
    * all of the places show at once; otherwise the camera goes to the one place, into the middle of `room`.
    */
   let asked: { tiles: readonly Tile[]; room: Box | null; framing: boolean } | null = null;
-  /** Where places were shown. Until the player moves on, only this part has to stay within the town. */
+  /** Where places were framed. Until the player moves on, only this part has to stay within the town. */
   let room: Box | null = null;
 
   /** Somebody walked or drove, or a pin moved, since the last picture, and when that may be drawn from far away, in seconds. */
@@ -254,12 +254,19 @@ function showTown(host: HTMLElement, options: TownViewOptions, renderer: WebGLRe
         retarget();
       }
 
-      if (asked?.room) room = asked.room;
-      if (motion && (newSize || change.land || asked?.room)) {
+      if (asked?.framing) room = asked.room;
+      if (motion && (newSize || change.land || asked?.framing)) {
         motion.setLimits(cameraLimits(size, pixelRatio, state.town.districts, room ?? undefined));
       }
       motion ??= start(state);
       motion.setStill(reducedMotion.matches);
+      // Going to a place beside a window bends the limits until the player moves on.
+      if (asked && !asked.framing && asked.room) {
+        room = null;
+        motion.borrow(
+          cameraLimits(size, pixelRatio, state.town.districts, asked.room), cameraLimits(size, pixelRatio, state.town.districts),
+        );
+      }
       const places = asked?.tiles.map(middleOf) ?? [];
       const framed = asked?.framing ? cameraShowing(home ? [...places, home] : places, size, asked.room!) : null;
       /** From the middle of the view to the middle of the part asked for, in view pixels. */

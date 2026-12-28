@@ -425,6 +425,101 @@ describe('the town view', () => {
     expect(onScreen({ x: 12, y: 12 }).clientY).toBeCloseTo(360, 0);
   });
 
+  it('brings a place into the free part of a window just resized, before the browser reports it', async () => {
+    reduced = true;
+    setSize(1920, 1080);
+    const view = await createTownView(host, options);
+    const state = makeState();
+    frames(view, state);
+    setSize(1280, 720);
+    view.focusOn({ x: 12, y: 12 }, { left: 0, top: 90, right: 700, bottom: 600 });
+    frames(view, state);
+    expect(last().sizes.at(-1)).toEqual([1280, 720, 1]);
+    expect(onScreen({ x: 12, y: 12 }).clientX).toBeCloseTo(350, 0);
+    expect(onScreen({ x: 12, y: 12 }).clientY).toBeCloseTo(345, 0);
+  });
+
+  /** What a window on the right leaves of the map. */
+  const BESIDE = { left: 0, top: 88, right: 600, bottom: 600 };
+  const apart = (a: { clientX: number; clientY: number }, b: { clientX: number; clientY: number }): number =>
+    Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  const middleOfTown = () => onScreen({ x: 11.5, y: 11.5 });
+
+  it('glides from where it is to a place beside a window, also at the edge of the town', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    frames(view, state);
+    for (const { tile } of state.town.districts[0]!.lots) {
+      reduced = true;
+      view.focusOn(tile, WHOLE);
+      frames(view, state);
+      reduced = false;
+      let before = middleOfTown();
+      view.focusOn(tile, BESIDE);
+      frames(view, state);
+      expect(apart(middleOfTown(), before), `first picture, ${tile.x},${tile.y}`).toBeLessThan(5);
+      for (let i = 0; i < 60; i += 1) {
+        before = middleOfTown();
+        frames(view, state);
+        expect(apart(middleOfTown(), before), `on the way, ${tile.x},${tile.y}`).toBeLessThan(40);
+      }
+      expect(apart(onScreen(tile), { clientX: 300, clientY: 344 })).toBeLessThan(2);
+    }
+  });
+
+  it('keeps to the usual limits again when the player zooms out, wherever a window had taken the map', async () => {
+    reduced = true;
+    const view = await createTownView(host, options);
+    const state = makeState();
+    frames(view, state);
+    for (const { tile } of state.town.districts[0]!.lots) {
+      view.focusOn(tile, BESIDE);
+      frames(view, state);
+      for (let i = 0; i < 20; i += 1) zoomOut();
+      frames(view, state);
+      // The whole town, 6656 wide with what is around it, in the middle.
+      expect(last().world!.scale.x, `${tile.x},${tile.y}`).toBeCloseTo(1280 / 6656, 9);
+      expect(apart(middleOfTown(), { clientX: 640, clientY: 360 }), `${tile.x},${tile.y}`).toBeLessThan(2);
+    }
+  });
+
+  it('glides back within the usual limits when the player drags, and not at a click', async () => {
+    const view = await createTownView(host, options);
+    const state = makeState();
+    frames(view, state);
+    let glided = 0;
+    for (const { tile } of state.town.districts[0]!.lots) {
+      reduced = true;
+      view.focusOn(tile, BESIDE);
+      frames(view, state);
+      reduced = false;
+      const shown = middleOfTown();
+      click({ clientX: 100, clientY: 700 });
+      frames(view, state, 60);
+      expect(apart(middleOfTown(), shown)).toBe(0);
+      send('pointerdown', { clientX: 600, clientY: 400 });
+      send('pointermove', { clientX: 590, clientY: 400 });
+      send('pointerup', { clientX: 590, clientY: 400 });
+      let before = shown;
+      for (let i = 0; i < 80; i += 1) {
+        frames(view, state);
+        expect(apart(middleOfTown(), before), `${tile.x},${tile.y}`).toBeLessThan(i ? 30 : 15);
+        before = middleOfTown();
+      }
+      // Further than the drag alone.
+      if (apart(before, shown) > 30) glided += 1;
+      // Already within the usual limits: a change of size, which applies them at once, moves next to nothing.
+      setSize(1280, 721);
+      observers[0]!.report();
+      frames(view, state);
+      expect(apart(middleOfTown(), before), `${tile.x},${tile.y}`).toBeLessThan(2);
+      setSize(1280, 720);
+      observers[0]!.report();
+      frames(view, state);
+    }
+    expect(glided).toBeGreaterThan(0);
+  });
+
   /** What the first shop's panel and the tutorial leave free on a small screen. */
   const free = { left: 420, top: 90, right: 1270, bottom: 520 };
   const inFree = ({ clientX, clientY }: { clientX: number; clientY: number }): boolean =>
@@ -771,7 +866,7 @@ const mark = (label: string): Container => {
   expect(found, label).toHaveLength(1);
   return found[0]!;
 };
-const absent = (): number[] => ['dim', 'lifted', 'outline', 'pin'].map((label) => marks(label).length);
+const absent = (): number[] => ['dim', 'lifted', 'outline', 'effects', 'pin'].map((label) => marks(label).length);
 const zoom = (): number => last().world!.scale.x;
 /** A town with the usual building and a second one of another size. */
 const twoBuildings = (): GameState => {
@@ -812,19 +907,19 @@ describe('the selected building', () => {
 
   it('has one mark at a time, which goes when nothing is selected', async () => {
     const { view, state } = await opened();
-    expect(absent()).toEqual([0, 0, 0, 0]);
+    expect(absent()).toEqual([0, 0, 0, 0, 0]);
     for (const id of ['home', 'second', 'second']) {
       view.select(id);
       frames(view, state);
       const at = project(lotOf(state, id).tile.x + 0.5, lotOf(state, id).tile.y + 0.5);
       expect({ x: mark('lifted').x, y: mark('lifted').y }).toEqual(at);
       expect(drawnAs(mark('lifted').children as Sprite[])).toEqual(drawnAs(imagesOn(state, id)));
-      expect(absent()).toEqual([1, 1, 1, 1]);
+      expect(absent()).toEqual([1, 1, 1, 1, 1]);
     }
     view.select(null);
     const before = last().draws;
     frames(view, state);
-    expect(absent()).toEqual([0, 0, 0, 0]);
+    expect(absent()).toEqual([0, 0, 0, 0, 0]);
     expect(last().draws).toBe(before + 1);
   });
 
@@ -832,7 +927,7 @@ describe('the selected building', () => {
     const view = await createTownView(host, options);
     view.select('home');
     frames(view, twoBuildings());
-    expect(absent()).toEqual([1, 1, 1, 1]);
+    expect(absent()).toEqual([1, 1, 1, 1, 1]);
   });
 
   it('dims the whole view by about 30 %, under the trouble signs', async () => {
@@ -846,8 +941,14 @@ describe('the selected building', () => {
       const { position } = last().world!;
       return [dim.x * zoom() + position.x, dim.y * zoom() + position.y, dim.width * zoom(), dim.height * zoom()];
     };
-    for (const step of [0, 1]) {
-      if (step) zoomOut();
+    for (const step of [0, 1, 2]) {
+      if (step === 1) zoomOut();
+      // Then dragged, at the same zoom.
+      if (step === 2) {
+        send('pointerdown', { clientX: 900, clientY: 500 });
+        send('pointermove', { clientX: 500, clientY: 250 });
+        send('pointerup', { clientX: 500, clientY: 250 });
+      }
       frames(view, state, 30);
       const [left, top, width, height] = covers();
       expect(left).toBeLessThanOrEqual(0.5);
@@ -957,6 +1058,13 @@ describe('the selected building', () => {
     frames(view, state, 10);
     expect(mark('lifted').tint).toBe(0xffffff);
     expect(mark('effects').children).toHaveLength(0);
+    // Copies of effects go with the mark.
+    state.tasks.push(makeIssue({ id: 'again', issue: 'fire', buildingId: 'home', dueTick: state.tick + 100 }));
+    frames(view, state, 10);
+    expect(mark('effects').children.length).toBeGreaterThan(0);
+    view.select(null);
+    frames(view, state);
+    expect(absent()).toEqual([0, 0, 0, 0, 0]);
   });
 
   it('follows a building that changes its images, and goes with one that is lost', async () => {
@@ -971,7 +1079,7 @@ describe('the selected building', () => {
     for (const copy of mark('outline').children) expect(copy.children).toHaveLength(mark('lifted').children.length);
     state.buildings.shift();
     frames(view, state);
-    expect(absent()).toEqual([0, 0, 0, 0]);
+    expect(absent()).toEqual([0, 0, 0, 0, 0]);
   });
 
   it('lets clicks, the pointer and the hand through the dimming', async () => {
@@ -1083,7 +1191,7 @@ describe('a place pointed at', () => {
     frames(view, state);
     expect(tipAt()).toEqual(project(12.5, 12.5));
     expect({ x: mark('ring').x, y: mark('ring').y }).toEqual(project(12.5, 12.5));
-    expect(absent()).toEqual([0, 0, 0, 0]);
+    expect(absent()).toEqual([0, 0, 0, 0, 0]);
     seconds(view, state, 2.9);
     expect(marks('pointer')).toHaveLength(1);
     const draws = last().draws;
@@ -1124,6 +1232,17 @@ describe('a place pointed at', () => {
     for (let i = 0; i < 3; i += 1) zoomOut();
     seconds(view, state, 1);
     expect(mark('pointer').scale.x * zoom()).toBeCloseTo(size, 9);
+  });
+
+  it('has a ring never narrower than 64 view pixels', async () => {
+    const { view, state } = await opened();
+    view.point(tile);
+    frames(view, state);
+    // A tile is 256 world pixels wide: 115 view pixels on the street, and 49 from all the way out.
+    expect(mark('ring').scale.x).toBe(1);
+    for (let i = 0; i < 20; i += 1) zoomOut();
+    frames(view, state, 30);
+    expect(mark('ring').scale.x * 256 * zoom()).toBeCloseTo(64, 5);
   });
 
   it('keeps still with reduced motion, and leaves the town at rest', async () => {

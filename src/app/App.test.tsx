@@ -778,6 +778,20 @@ describe('the selected building on the map', () => {
     expect(game.map().view.point).not.toHaveBeenCalled();
   });
 
+  it('has only the window of what is selected now waited for', async () => {
+    const game = setUp();
+    await game.mapComes();
+    // While the first shop is chosen there are no windows.
+    const { id } = game.state().buildings[0]!;
+    await select(id);
+    await act(async () => ui().onSelectBuilding(null));
+    await chooseFirst(game.user);
+    game.seconds(0.1);
+    expect(game.map().view.boxOf).not.toHaveBeenCalled();
+    await select(id);
+    expect(game.map().view.boxOf).toHaveBeenCalledOnce();
+  });
+
   it('is moved to as well when it takes the place of another in the open window', async () => {
     windowOnTheRight();
     const game = await played();

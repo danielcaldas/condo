@@ -137,12 +137,9 @@ export function createSelection(over: Container, signs: Container): Selection {
 
   const follow = (made: Mark, { zoom, view, effects, acted, signTop }: SelectionFrame): void => {
     const { dim, outline, body, thing, pin } = made;
-    const [width, height] = [view.right - view.left, view.bottom - view.top];
-    if (dim.x !== view.left || dim.y !== view.top || dim.width !== width || dim.height !== height) {
-      dim.position.set(view.left, view.top);
-      dim.setSize(width, height);
-      changed = true;
-    }
+    // Over all that is in view. Whenever that changes, the map draws anyway.
+    dim.position.set(view.left, view.top);
+    dim.setSize(view.right - view.left, view.bottom - view.top);
     if (made.zoom !== zoom) {
       made.zoom = zoom;
       for (const [i, copy] of outline.children.entries()) {

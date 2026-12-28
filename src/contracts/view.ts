@@ -45,11 +45,15 @@ export type CreateTownView = (host: HTMLElement, options: TownViewOptions) => Pr
 /** A game that is not the one being played, with what was learnt in it. */
 export interface OtherGame { state: GameState; learnt: { done: readonly string[]; over: boolean } | null }
 export type ReadGame = { status: 'ok'; game: OtherGame } | { status: 'broken'; problem: 'corrupt' | 'version' };
+/** Why no other game can be opened here: it is a sample, or another tab has the game. */
+export type NoOpening = 'sample' | 'otherTab';
 /** A game that travels: to a file and back. */
 export interface ProgressFiles {
   /** Downloads the game as it is now. */
   exportGame(): void;
   read(file: File): Promise<ReadGame>;
+  /** Null when `open` can be used. It may change at a `storage` event of the window. */
+  whyNotOpen(): NoOpening | null;
   /** Plays the other game. False, with nothing changed, when the current one could not be kept first. */
   open(game: OtherGame): boolean;
   /** The game the last import replaced, or null. */

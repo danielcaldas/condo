@@ -28,7 +28,7 @@ function app(state: GameState = newCompany(1), { sample = false, storage = fakeS
     store.replace(next);
     tutorial?.save(learnt as Learnt | null);
   });
-  const files = createProgressFiles({ store, saves, tutorial, save: () => saves?.write(store.getState()), load });
+  const files = createProgressFiles({ store, saves, tutorial, load });
   return { files, store, storage, saves, tutorial, load };
 }
 
@@ -262,7 +262,7 @@ describe('opening another game', () => {
     refused(full);
     const none = createProgressFiles({
       store: createGameStore(newCompany(1)), saves: createSaves(null), tutorial: createTutorialMemory(null),
-      save: () => {}, load: () => { throw new Error('Loaded'); },
+      load: () => { throw new Error('Loaded'); },
     });
     expect(none.open(other(2))).toBe(false);
   });

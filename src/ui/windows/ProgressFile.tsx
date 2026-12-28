@@ -1,6 +1,5 @@
 /** The game in a file, to carry to another device, and the way back to the one it took the place of. */
 import { type ChangeEvent, useId, useRef, useState, useSyncExternalStore } from 'react';
-import type { AppProgressFiles } from '../../app/progressFiles.ts';
 import type { GameState } from '../../contracts/types.ts';
 import type { OtherGame } from '../../contracts/view.ts';
 import { type CopyKey, formatMoney, t } from '../../copy/index.ts';
@@ -41,8 +40,7 @@ function Compare({ other, name }: { other: GameState; name: CopyKey }) {
 
 export function ProgressFile() {
   const { progress } = useGameAccess();
-  // More than the contract says: the app's files also know why nothing can be opened.
-  const why = useSyncExternalStore(onStorage, () => (progress as Partial<AppProgressFiles>).whyNotOpen?.() ?? null);
+  const why = useSyncExternalStore(onStorage, () => progress.whyNotOpen());
   /** Read once and after opening: it is a whole game to parse, and this window draws with every step. */
   const [hasPrevious, setHasPrevious] = useState(() => progress.previous() !== null);
   const [asked, setAsked] = useState<{ game: OtherGame; back: boolean } | null>(null);
@@ -84,8 +82,8 @@ export function ProgressFile() {
   }
   function open(game: OtherGame) {
     setAsked(null);
-    setSaid(progress.open(game) ? 'player.progress.opened' : 'player.progress.failed');
-    setHasPrevious(progress.previous() !== null);
+    // When it opens, the app starts the windows anew and says so itself.
+    if (!progress.open(game)) setSaid('player.progress.failed');
   }
 
   const off = { disabled: why !== null, describedBy: why ? whyId : undefined };
@@ -101,9 +99,7 @@ export function ProgressFile() {
       <input ref={input} type="file" accept=".json,application/json" hidden onChange={choose} />
       {why && <p id={whyId} className="clay-note">{t(why === 'sample' ? 'player.progress.offSample' : 'player.progress.offOtherTab')}</p>}
       {reading && <p role="status">{t('player.progress.reading')}</p>}
-      {said && (said === 'player.progress.opened'
-        ? <p role="status">{t(said)}</p>
-        : <p className="progress-problem" role="alert">{t(said)}</p>)}
+      {said && <p className="progress-problem" role="alert">{t(said)}</p>}
       {asked && (
         <ConfirmDialog
           title={t(asked.back ? 'player.progress.askBack' : 'player.progress.askFile')}

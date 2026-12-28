@@ -55,6 +55,7 @@ const progress: ProgressFiles = {
   exportGame: () => console.info('exportGame'),
   read: async () => ({ status: 'broken', problem: 'corrupt' }),
   open: () => false,
+  whyNotOpen: () => null,
   previous: () => null,
 };
 

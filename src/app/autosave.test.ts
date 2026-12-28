@@ -15,6 +15,8 @@ let running: Autosave | null;
 const saves = {
   load: () => ({ status: 'none' }) as const,
   setAside() {},
+  previous: () => null,
+  replace: () => false,
   write(state: GameState) {
     written.push(structuredClone(state));
     return works;

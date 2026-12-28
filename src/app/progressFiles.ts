@@ -1,6 +1,6 @@
 /** The game in a file, to carry to another device, and the swap of one game for another. */
 import { TIME } from '../config/balance.ts';
-import type { OtherGame, ProgressFiles } from '../contracts/view.ts';
+import type { NoOpening, OtherGame, ProgressFiles } from '../contracts/view.ts';
 import { dayOf } from '../rules/time.ts';
 import { packGame, SAVE_KEY, type Saves, unpackGame } from './saves.ts';
 import type { AppStore } from './store.ts';
@@ -8,21 +8,13 @@ import type { TutorialMemory } from './TutorialMemory.ts';
 
 const MOST_BYTES = 20 * 1024 * 1024;
 
-/** Why no other game can be opened here. */
-export type NoOpening = 'sample' | 'otherTab';
-
-/** What the app has beyond the contract, for the window that offers it. */
-export interface AppProgressFiles extends ProgressFiles {
-  whyNotOpen(): NoOpening | null;
-}
-
 export function createProgressFiles({ store, saves, tutorial, load }: {
   store: AppStore; saves: Saves | null; tutorial: TutorialMemory | null;
   /** Saves now. */
   save(): void;
   /** Puts the other game in the place of this one, tutorial included, and saves it. */
   load(game: OtherGame): void;
-}): AppProgressFiles {
+}): ProgressFiles {
   // The sign that autosave gives way to. It is never taken back: only a reload brings that tab's game here.
   let otherTab = false;
   window.addEventListener('storage', ({ key, newValue }) => {

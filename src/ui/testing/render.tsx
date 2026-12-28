@@ -19,6 +19,7 @@ export const fakeProgress = () => ({
   exportGame: vi.fn<ProgressFiles['exportGame']>(),
   read: vi.fn<ProgressFiles['read']>(async () => ({ status: 'broken', problem: 'corrupt' })),
   open: vi.fn<ProgressFiles['open']>(() => false),
+  whyNotOpen: vi.fn<ProgressFiles['whyNotOpen']>(() => null),
   previous: vi.fn<ProgressFiles['previous']>(() => null),
 });
 

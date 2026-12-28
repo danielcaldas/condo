@@ -1,7 +1,6 @@
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { AppProgressFiles, NoOpening } from '../../app/progressFiles.ts';
-import type { OtherGame, ReadGame } from '../../contracts/view.ts';
+import type { NoOpening, OtherGame, ReadGame } from '../../contracts/view.ts';
 import { formatMoney, t } from '../../copy/index.ts';
 import { makeSample } from '../../testing/samples.ts';
 import { renderUi } from '../testing/render.tsx';
@@ -19,7 +18,7 @@ function otherGame(): OtherGame {
 async function withFinances({ previous = null as OtherGame | null, why = null as NoOpening | null } = {}) {
   const game = renderUi({ start: 'busy' });
   const whyNot = { now: why };
-  Object.assign(game.progress, { whyNotOpen: () => whyNot.now } satisfies Pick<AppProgressFiles, 'whyNotOpen'>);
+  game.progress.whyNotOpen.mockImplementation(() => whyNot.now);
   game.progress.previous.mockReturnValue(previous);
   game.progress.read.mockResolvedValue({ status: 'ok', game: otherGame() });
   game.progress.open.mockReturnValue(true);

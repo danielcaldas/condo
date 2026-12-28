@@ -12,6 +12,7 @@ export const player = {
   'player.progress.version': 'Este ficheiro é de outra versão do jogo e aqui não abre. Ficou tudo como estava.',
   'player.progress.failed': 'O navegador não deixou guardar o jogo de agora, por isso o outro ficou por abrir. Pode faltar espaço. Ficou tudo como estava.',
   'player.progress.opened': 'Jogo aberto.',
+  'player.progress.reading': 'A ler o ficheiro…',
   'player.progress.askFile': 'Abrir o jogo do ficheiro?',
   'player.progress.askBack': 'Voltar ao jogo anterior?',
   'player.progress.confirmFile': 'Abrir',

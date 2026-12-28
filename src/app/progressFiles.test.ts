@@ -76,6 +76,8 @@ describe('saving to a file', () => {
     game.files.exportGame();
     expect(made.map(({ name }) => name)).toEqual(['condo-semana-6.json']);
     expect(made[0]!.blob.type).toBe('application/json');
+    // Still there when the click has returned, for a browser that only fetches it then.
+    expect(revoked).toEqual([]);
     vi.runAllTimers();
     expect(revoked).toEqual([made[0]!.url]);
     vi.useRealTimers();
@@ -151,6 +153,22 @@ describe('reading a file', () => {
   ])('refuses %s, changing nothing', async (_, content, problem) => {
     const game = app();
     expect(await game.files.read(fileOf(content))).toEqual({ status: 'broken', problem });
+    expect([...game.storage.all]).toEqual([]);
+    expect(game.load).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, (state: GameState, value: number) => void]>([
+    ['reputation', (state, value) => { state.reputation = value; }],
+    ['the office skill', (state, value) => { state.player.skills.office = value; }],
+    ['the price of automatic proposals', (state, value) => { state.autoPricePercent = value; }],
+  ])('refuses a number too big to be saved again, changing nothing: %s', async (_, set) => {
+    const state = newCompany(2);
+    set(state, 123_456.5);
+    // JSON reads it as Infinity, and writes that as null: the save could not be opened.
+    const content = changed({ game: state }).replace('123456.5', '1e999');
+    expect(content).toContain('1e999');
+    const game = app();
+    expect(await game.files.read(fileOf(content))).toEqual({ status: 'broken', problem: 'corrupt' });
     expect([...game.storage.all]).toEqual([]);
     expect(game.load).not.toHaveBeenCalled();
   });

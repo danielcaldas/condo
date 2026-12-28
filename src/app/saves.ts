@@ -96,7 +96,10 @@ export function unpackGame(text: string): ReadGame {
   try {
     const game = readGame(file.game);
     if (game.status === 'broken') return game;
-    return { status: 'ok', game: { state: knownOnly(game.state), learnt: readLearnt(file.learnt) } };
+    // It is kept as JSON, so it must still be a game after that: 1e999 is read as Infinity and written as null.
+    const kept = readGame(JSON.parse(JSON.stringify(knownOnly(game.state))));
+    if (kept.status === 'broken') return kept;
+    return { status: 'ok', game: { state: kept.state, learnt: readLearnt(file.learnt) } };
   } catch (error) {
     console.warn('The game in the file cannot be used:', error);
     return { status: 'broken', problem: 'corrupt' };

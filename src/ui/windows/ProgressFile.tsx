@@ -47,21 +47,36 @@ export function ProgressFile() {
   const [hasPrevious, setHasPrevious] = useState(() => progress.previous() !== null);
   const [asked, setAsked] = useState<{ game: OtherGame; back: boolean } | null>(null);
   const [said, setSaid] = useState<CopyKey | null>(null);
+  const [reading, setReading] = useState(false);
+  /** Counts what the player did here: a file that is read after something else was done asks nothing. */
+  const latest = useRef(0);
   const input = useRef<HTMLInputElement>(null);
   const whyId = useId();
   if (asked && why) setAsked(null);
 
+  /** Forgets the file being read, if any. Returns the number of what is being done now. */
+  function moveOn(): number {
+    setReading(false);
+    latest.current += 1;
+    return latest.current;
+  }
   async function choose({ target }: ChangeEvent<HTMLInputElement>) {
     const file = target.files?.[0];
     // So that choosing the same file again is a change too.
     target.value = '';
     if (!file) return;
+    const mine = moveOn();
     setSaid(null);
+    setReading(true);
     const read = await progress.read(file);
+    if (mine !== latest.current) return;
+    setReading(false);
     if (read.status === 'broken') setSaid(`player.progress.${read.problem}`);
-    else setAsked({ game: read.game, back: false });
+    // Never on top of another question: Enter would answer this one instead of the one being read.
+    else if (!document.querySelector('[aria-modal=true]')) setAsked({ game: read.game, back: false });
   }
   function goBack() {
+    moveOn();
     setSaid(null);
     const game = progress.previous();
     if (game) setAsked({ game, back: true });
@@ -79,12 +94,13 @@ export function ProgressFile() {
       <h3>{t('player.progress.title')}</h3>
       <p className="clay-note">{t('player.progress.rule')}</p>
       <div className="progress-buttons">
-        <Button small onClick={() => progress.exportGame()}>{t('player.progress.export')}</Button>
-        <Button small {...off} onClick={() => input.current!.click()}>{t('player.progress.open')}</Button>
+        <Button small onClick={() => { moveOn(); progress.exportGame(); }}>{t('player.progress.export')}</Button>
+        <Button small {...off} onClick={() => { moveOn(); input.current!.click(); }}>{t('player.progress.open')}</Button>
         {hasPrevious && <Button small {...off} onClick={goBack}>{t('player.progress.back')}</Button>}
       </div>
       <input ref={input} type="file" accept=".json,application/json" hidden onChange={choose} />
       {why && <p id={whyId} className="clay-note">{t(why === 'sample' ? 'player.progress.offSample' : 'player.progress.offOtherTab')}</p>}
+      {reading && <p role="status">{t('player.progress.reading')}</p>}
       {said && (said === 'player.progress.opened'
         ? <p role="status">{t(said)}</p>
         : <p className="progress-problem" role="alert">{t(said)}</p>)}

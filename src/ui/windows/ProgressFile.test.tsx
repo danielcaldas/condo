@@ -1,7 +1,7 @@
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { AppProgressFiles, NoOpening } from '../../app/progressFiles.ts';
-import type { OtherGame } from '../../contracts/view.ts';
+import type { OtherGame, ReadGame } from '../../contracts/view.ts';
 import { formatMoney, t } from '../../copy/index.ts';
 import { makeSample } from '../../testing/samples.ts';
 import { renderUi } from '../testing/render.tsx';
@@ -185,5 +185,113 @@ describe('where no other game can be opened', () => {
     expect(question()).toBeNull();
     expect(button('player.progress.open')).toHaveAttribute('aria-disabled', 'true');
     expect(game.progress.open).not.toHaveBeenCalled();
+  });
+});
+
+describe('a file that takes its time', () => {
+  /** Each read stays pending until the test resolves it, in any order. */
+  function slow(game: Awaited<ReturnType<typeof withFinances>>['game']) {
+    const reads: ((read: ReadGame) => void)[] = [];
+    game.progress.read.mockImplementation(() => new Promise((resolve) => { reads.push(resolve); }));
+    return (number: number, read: ReadGame = { status: 'ok', game: otherGame() }) => act(async () => reads[number]!(read));
+  }
+  /** Another game than `otherGame`, told apart by its week. */
+  function laterGame(): ReadGame {
+    const game = otherGame();
+    game.state.tick = 21 * 300 + 5;
+    return { status: 'ok', game };
+  }
+  const reading = () => screen.queryByText(t('player.progress.reading'));
+
+  it('is said to be read, until it is', async () => {
+    const { game, choose } = await withFinances();
+    const finish = slow(game);
+    expect(reading()).toBeNull();
+    await choose();
+    expect(reading()).toHaveAttribute('role', 'status');
+    expect(question()).toBeNull();
+    await finish(0);
+    expect(reading()).toBeNull();
+    expect(question()).not.toBeNull();
+  });
+
+  it('never takes the place of the question about the previous game', async () => {
+    const previous = otherGame();
+    previous.state.tick = 7 * 300 + 5;
+    const { game, button, choose } = await withFinances({ previous });
+    const finish = slow(game);
+    await choose();
+    await game.user.click(button('player.progress.back'));
+    expect(reading()).toBeNull();
+    await finish(0);
+    expect(question()).toHaveAccessibleName(t('player.progress.askBack'));
+    expect(rows()[1]).toEqual([t('player.progress.week'), '6', '2']);
+    await game.user.keyboard('{Tab}{Enter}');
+    expect(game.progress.open).toHaveBeenCalledExactlyOnceWith(previous);
+  });
+
+  it.each([['the first ends last', [1, 0]], ['the first ends first', [0, 1]]])(
+    'asks only about the file picked last, when %s', async (_, order) => {
+      const { game, choose } = await withFinances();
+      const finish = slow(game);
+      await choose();
+      await choose();
+      for (const number of order) {
+        await finish(number, number === 1 ? laterGame() : undefined);
+        // The first one alone asks nothing, and the second is still being read.
+        if (number === 0 && order[0] === 0) {
+          expect(question()).toBeNull();
+          expect(reading()).not.toBeNull();
+        }
+      }
+      expect(rows()[1]).toEqual([t('player.progress.week'), '6', '4']);
+      expect(reading()).toBeNull();
+    },
+  );
+
+  it('says nothing about a broken file that was left behind', async () => {
+    const { game, window, choose } = await withFinances();
+    const finish = slow(game);
+    await choose();
+    await choose();
+    await finish(1);
+    await finish(0, { status: 'broken', problem: 'corrupt' });
+    expect(within(window).queryByRole('alert')).toBeNull();
+    expect(question()).not.toBeNull();
+  });
+
+  it.each(['player.progress.export', 'player.progress.open'] as const)(
+    'is forgotten once the player does something else here: %s', async (key) => {
+      const { game, button, choose } = await withFinances();
+      const finish = slow(game);
+      await choose();
+      await game.user.click(button(key));
+      expect(reading()).toBeNull();
+      await finish(0);
+      expect(question()).toBeNull();
+    },
+  );
+
+  it('never asks on top of another question', async () => {
+    const { game, button, choose } = await withFinances();
+    const finish = slow(game);
+    await choose();
+    await game.user.click(button('ui.startAgain'));
+    await finish(0);
+    expect(screen.getAllByRole('alertdialog')).toHaveLength(1);
+    expect(question()).toHaveAccessibleName(t('ui.startAgain.question'));
+    expect(reading()).toBeNull();
+  });
+
+  it('asks nothing after the window is closed, also once it is open again', async () => {
+    const { game, choose } = await withFinances();
+    const finish = slow(game);
+    await choose();
+    await game.user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: t('ui.finances.title') })).toBeNull();
+    await game.open('ui.finances.title');
+    await finish(0);
+    expect(question()).toBeNull();
+    expect(reading()).toBeNull();
   });
 });

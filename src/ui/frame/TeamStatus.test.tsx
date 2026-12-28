@@ -6,9 +6,23 @@ import { t } from '../../copy/index.ts';
 import { buildingNames, peopleNames } from '../../copy/names.ts';
 import { makeIssue, makeTask, makeWorker } from '../../testing/make.ts';
 import { type GameAccess, GameProvider } from '../game.tsx';
+import { makeMeeting } from '../../testing/samples.ts';
 import { createFakeStore, type Start } from '../testing/fakeStore.ts';
 import { renderUi } from '../testing/render.tsx';
 import { TeamStatus } from './TeamStatus.tsx';
+
+/** Every pill that renders asks for its name: the only way to count the renders of one. */
+const asked = vi.hoisted(() => vi.fn());
+vi.mock('../../copy/index.ts', async (original) => {
+  const copy = await original<typeof import('../../copy/index.ts')>();
+  return {
+    ...copy,
+    t: (...args: Parameters<typeof copy.t>) => {
+      if (args[0] === 'team.open') asked(args[1]!.name);
+      return copy.t(...args);
+    },
+  };
+});
 
 const WEDNESDAY = 2 * 300 + 50;
 const wide = window.innerWidth;
@@ -183,4 +197,78 @@ it('with a huge team renders only when a number of the totals changes', () => {
     busy.absentToday = true;
   }));
   expect(rendered).toHaveBeenCalledTimes(1);
+});
+
+it('renders only the pill of whoever changed', () => {
+  const { store } = renderAlone('early');
+  act(() => store.change((state) => {
+    state.workers = [0, 1].map((i) => makeWorker({ id: `w${i}`, nameIndex: i, job: job(`t${i}`, 'work', 10, 100) }));
+    state.tasks = [0, 1].map((i) => makeTask({ id: `t${i}`, kind: 'email', buildingId: state.buildings[0]!.id, assignee: `w${i}` }));
+  }));
+  asked.mockClear();
+  act(() => store.change((state) => { state.workers[0]!.job!.elapsedTicks = 30; }));
+  expect(asked.mock.calls).toEqual([[peopleNames[0]]]);
+});
+
+const computer = () => screen.getByRole('button', { name: t('ui.computer') });
+const focus = (element: HTMLElement) => act(() => element.focus());
+
+it('keeps the keyboard on the nearest pill when the focused one leaves', () => {
+  const { change } = setUp([{}, {}, {}]);
+  focus(pills()[1]!);
+  change((state) => { state.workers = state.workers.filter(({ id }) => id !== 'w1'); });
+  expect(pills()[1]).toHaveAccessibleName(named(2, waiting));
+  expect(pills()[1]).toHaveFocus();
+  change((state) => { state.workers = state.workers.filter(({ id }) => id !== 'w2'); });
+  expect(pills()[0]).toHaveFocus();
+});
+
+it('sends the keyboard to the computer when the last one leaves', () => {
+  const { change } = setUp([{}]);
+  focus(pills()[0]!);
+  change((state) => { state.workers = []; });
+  expect(computer()).toHaveFocus();
+});
+
+it.each<[string, (game: ReturnType<typeof setUp>) => void]>([
+  ['a fifth hire', ({ change }) => change((state) => { state.workers.push(makeWorker({ id: 'w4', nameIndex: 4 })); })],
+  ['a narrow screen', () => resize(1279)],
+])('moves the keyboard to the totals with %s, and back to a pill', (_, becomeTotals) => {
+  const game = setUp([{}, {}, {}, {}]);
+  focus(pills()[2]!);
+  becomeTotals(game);
+  expect(pills()).toHaveLength(1);
+  expect(pills()[0]).toHaveFocus();
+  game.change((state) => { state.workers.length = 2; });
+  resize(1280);
+  expect(pills()).toHaveLength(2);
+  expect(pills()[0]).toHaveFocus();
+});
+
+it('leaves the keyboard to the meeting that takes over', () => {
+  const { change } = setUp([{}]);
+  const taken = vi.fn();
+  computer().addEventListener('focus', taken);
+  focus(pills()[0]!);
+  change((state) => { state.meeting = { ...makeMeeting().meeting!, buildingId: state.buildings[0]!.id }; });
+  expect(team()).toBeNull();
+  expect(taken).not.toHaveBeenCalled();
+  expect(document.activeElement).not.toBe(document.body);
+});
+
+it('leaves the keyboard to the screen of a game over', () => {
+  const { change } = setUp([{}]);
+  const taken = vi.fn();
+  computer().addEventListener('focus', taken);
+  focus(pills()[0]!);
+  change((state) => { state.phase = 'gameOver'; });
+  expect(taken).not.toHaveBeenCalled();
+});
+
+it('takes no focus from elsewhere when a pill leaves', () => {
+  const { change } = setUp([{}, {}]);
+  focus(pills()[0]!);
+  focus(computer());
+  change((state) => { state.workers = state.workers.slice(1); });
+  expect(computer()).toHaveFocus();
 });

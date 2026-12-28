@@ -2,15 +2,16 @@
  * The employees and what each is doing, over the map: a pill each while the team is small and the screen
  * wide, and one with the totals otherwise. An open window goes in front.
  */
-import { memo, useSyncExternalStore } from 'react';
+import { memo, useRef, useSyncExternalStore } from 'react';
 import { TIME } from '../../config/balance.ts';
 import type { GameState, Id, Task } from '../../contracts/types.ts';
 import { nameAt, t } from '../../copy/index.ts';
 import { peopleNames } from '../../copy/names.ts';
-import { Icon, ProgressBar } from '../clay/index.ts';
+import { Icon, ProgressBar, useKeptFocus } from '../clay/index.ts';
 import { useGame, useGameAccess, useGameValue } from '../game.tsx';
 import { Portrait } from '../pictures/index.ts';
 import { doing, type Duty, whatAndWhere } from '../windows/Person.tsx';
+import { COMPUTER_BUTTON } from './useDesk.ts';
 import './TeamStatus.css';
 
 /** From this many employees there is one pill for the whole team. */
@@ -31,14 +32,14 @@ function useOpenTeam(): (id: Id | null) => void {
   };
 }
 
-const Pill = memo(({ id, nameIndex, duty, task, place, travelling, progress, left }: {
-  id: Id; nameIndex: number; duty: Duty; task: string; place: string; travelling: boolean; progress: number | null; left: number;
+const Pill = memo(({ id, at, nameIndex, duty, task, place, travelling, progress, left }: {
+  id: Id; at: number; nameIndex: number; duty: Duty; task: string; place: string; travelling: boolean; progress: number | null; left: number;
 }) => {
   const open = useOpenTeam();
   const name = nameAt(peopleNames, nameIndex);
   const what = duty === 'absent' || duty === 'off' ? t(`ui.workers.${duty}`) : whatAndWhere({ duty, task, place });
   return (
-    <button type="button" className="team-pill" aria-label={t('team.open', { name, what })} onClick={() => open(id)}>
+    <button type="button" className="team-pill" data-at={at} aria-label={t('team.open', { name, what })} onClick={() => open(id)}>
       <Portrait nameIndex={nameIndex} size={32} />
       <span className="team-text">
         <strong>{name}</strong>
@@ -58,12 +59,12 @@ function Pills() {
   const state = useGame();
   const tasks = new Map<Id, Task>(state.tasks.filter(({ assignee }) => assignee).map((task) => [task.id, task]));
   const buildings = new Map(state.buildings.map((building) => [building.id, building]));
-  return state.workers.map((worker) => {
+  return state.workers.map((worker, at) => {
     const now = doing(worker, tasks, buildings, state.tick);
     const job = now.duty === 'busy' ? worker.job! : null;
     return (
       <Pill
-        key={worker.id} id={worker.id} nameIndex={worker.nameIndex} {...now} travelling={job?.phase === 'travel'}
+        key={worker.id} id={worker.id} at={at} nameIndex={worker.nameIndex} {...now} travelling={job?.phase === 'travel'}
         progress={job && Math.floor(100 * job.elapsedTicks / job.totalTicks)}
         left={job ? Math.ceil((job.totalTicks - job.elapsedTicks) / TIME.ticksPerSecond) : 0}
       />
@@ -102,14 +103,26 @@ function Totals() {
 
 export function TeamStatus() {
   const wide = useSyncExternalStore(watchSize, () => window.innerWidth >= WIDE_FROM);
+  // With the ids of the pills, so that it renders when one goes and the focus can be kept.
   const shows = useGameValue((state) => {
-    if (state.phase !== 'running' || state.meeting || state.workers.length === 0) return null;
-    return wide && state.workers.length < TOTALS_FROM ? 'pills' : 'totals';
+    if (state.phase !== 'running' || state.meeting || state.workers.length === 0) return '';
+    if (!wide || state.workers.length >= TOTALS_FROM) return 'totals';
+    return state.workers.map(({ id }) => id).join();
+  });
+  const { store } = useGameAccess();
+  const box = useRef<HTMLElement>(null);
+  const kept = useKeptFocus(box, (gone) => {
+    const left = box.current?.querySelectorAll('button');
+    // The one now in its place, or the last.
+    if (left?.length) return left[Math.min(Number(gone.getAttribute('data-at')), left.length - 1)];
+    // A meeting and the end of the game have screens of their own, which take the focus.
+    const { phase, meeting } = store.getState();
+    return phase === 'running' && !meeting ? document.getElementById(COMPUTER_BUTTON) : null;
   });
   if (!shows) return null;
   return (
-    <section className="team-status" aria-label={t('team.label')}>
-      {shows === 'pills' ? <Pills /> : <Totals />}
+    <section ref={box} className="team-status" aria-label={t('team.label')} {...kept}>
+      {shows === 'totals' ? <Totals /> : <Pills />}
     </section>
   );
 }

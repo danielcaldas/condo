@@ -341,7 +341,7 @@ export type SkillLevel = 1 | 2 | 3 | 4 | 5;
 /**
  * The player's skill in each department. A finished task gives pointsPerSecond for each second of its
  * baseSeconds. timeFactor applies to tasks of the department, returnChance to repaired issues (maintenance).
- * Level 3 is the pace of samples, tests and old saves. All levels are alike until learning is in the game.
+ * Level 3 is the pace of samples, tests and old saves: it stays as it is.
  */
 export const SKILLS: {
   maxLevel: SkillLevel;
@@ -351,11 +351,11 @@ export const SKILLS: {
   maxLevel: 5,
   pointsPerSecond: 1,
   levels: {
-    1: { fromPoints: 0, timeFactor: 1, returnChance: 0.1 },
-    2: { fromPoints: 12, timeFactor: 1, returnChance: 0.1 },
+    1: { fromPoints: 0, timeFactor: 1.25, returnChance: 0.15 },
+    2: { fromPoints: 12, timeFactor: 1.1, returnChance: 0.12 },
     3: { fromPoints: 80, timeFactor: 1, returnChance: 0.1 },
-    4: { fromPoints: 250, timeFactor: 1, returnChance: 0.1 },
-    5: { fromPoints: 700, timeFactor: 1, returnChance: 0.1 },
+    4: { fromPoints: 250, timeFactor: 0.9, returnChance: 0.07 },
+    5: { fromPoints: 700, timeFactor: 0.8, returnChance: 0.05 },
   },
 };
 

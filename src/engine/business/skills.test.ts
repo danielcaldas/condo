@@ -124,6 +124,23 @@ describe('a new level', () => {
   });
 });
 
+// Level 1 takes a quarter longer than the 4 s of an email, level 2 a tenth longer.
+describe('the pace of a level', () => {
+  it('holds for the task in hand, and the new one counts from the next', () => {
+    const game = beginner(coreModule);
+    game.state.player.skills.office = 8;
+    const [first, second] = [add(game.state), add(game.state)];
+    game.send({ type: 'startTask', taskId: first });
+    while (game.state.player.job!.phase !== 'work') game.send();
+    expect(game.state.player.job!.totalTicks).toBe(50);
+    while (game.state.player.job) game.send();
+    expect(game.state.player.skills.office).toBe(12);
+
+    game.send({ type: 'startTask', taskId: second });
+    expect(game.state.player.job).toMatchObject({ phase: 'work', totalTicks: 44 });
+  });
+});
+
 describe('a sale', () => {
   it('keeps the skills, and a new company starts without any', () => {
     const game = beginner();

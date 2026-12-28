@@ -113,8 +113,8 @@ describe('teaching by doing', () => {
     expect(says()).toBe(t('tutorial.doing.bill'));
     expect(pointsAt()).toBeNull();
     expect(screen.getByRole('img', { name: t('tutorial.progress', { done: 1, total: 5 }) })).toBeVisible();
-    // Five seconds of work.
-    game.play(48);
+    // Five seconds of work, and a quarter more for a player who is just starting: 63 ticks.
+    game.play(61);
     expect(game.learnt()).toEqual(done('shop'));
     game.play(3);
     expect(game.learnt()).toEqual(done('shop', 'bill'));

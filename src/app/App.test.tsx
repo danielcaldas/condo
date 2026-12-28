@@ -1090,6 +1090,59 @@ describe('what is said once another game is opened', () => {
     expect(seen()).toHaveTextContent(opened());
   });
 
+  /** It was there, something else took the row, and that was answered. */
+  async function isOver(game: Game, answer: 'app.unsaved.close' | 'app.map.goOn') {
+    await game.user.click(screen.getByRole('button', { name: t(answer) }));
+    expect(seen()).toBeNull();
+    expect(heard()).toHaveLength(0);
+  }
+
+  it('does not come back after a later notice about saving', async () => {
+    const game = await played();
+    await openFile(game);
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: SAVE_KEY, newValue: 'from the other tab' })));
+    expect(screen.getByRole('alert')).toHaveTextContent(t('app.otherTab.title'));
+    await isOver(game, 'app.unsaved.close');
+  });
+
+  it('does not come back after a later notice about the map', async () => {
+    const game = await played();
+    await openFile(game);
+    game.map().view.render.mockImplementation(() => { throw new Error('lost'); });
+    game.seconds(0.1);
+    expect(screen.getByRole('alert')).toHaveTextContent(t('app.map.lost'));
+    await isOver(game, 'app.map.goOn');
+  });
+
+  it('waits behind a notice about the map that was there before', async () => {
+    const game = setUp({ storage: withSave(makeSample('busy')) });
+    await game.mapFails();
+    await openFile(game);
+    expect(screen.getByRole('alert')).toHaveTextContent(t('app.map.failed'));
+    expect(seen()).not.toHaveTextContent(opened());
+    await game.user.click(screen.getByRole('button', { name: t('app.map.goOn') }));
+    expect(seen()).toHaveTextContent(opened());
+  });
+
+  it('ends with a sale', async () => {
+    const game = await played();
+    await openFile(game, makeSample('busy'));
+    const { town } = game.state();
+    act(() => ui().store.send({ type: 'sellCompany' }));
+    game.seconds(0.1);
+    expect(game.state().town).not.toBe(town);
+    expect(seen()).toBeNull();
+    expect(heard()).toHaveLength(0);
+  });
+
+  it('ends with a new game', async () => {
+    const game = await played();
+    await openFile(game);
+    act(() => ui().onNewGame());
+    expect(seen()).toBeNull();
+    expect(heard()).toHaveLength(0);
+  });
+
   it('is not said before anything is opened', async () => {
     await played();
     expect(heard()).toHaveLength(0);

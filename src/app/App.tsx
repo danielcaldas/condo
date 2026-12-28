@@ -138,15 +138,15 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
 
   /** Goes up when another game is opened: the windows and the tutorial start from what that one brings. */
   const [opened, setOpened] = useState(0);
-  /** Until the player has dismissed the word that it was. */
-  const [sayOpened, setSayOpened] = useState(false);
+  /** The word that it was: `due` waits for the row of notices, `shown` has it until dismissed or overtaken. */
+  const [openedWord, setOpenedWord] = useState<'due' | 'shown' | null>(null);
   const [progress] = useState(() => {
     function load({ state, learnt }: OtherGame) {
       store.replace(state);
       // After the store: the tutorial of the old game hears of the new one and writes down what it thinks.
       tutorial?.save(learnt && { done: LESSONS.filter((lesson) => learnt.done.includes(lesson)), over: learnt.over });
       setOpened((count) => count + 1);
-      setSayOpened(true);
+      setOpenedWord('due');
       setSelected(null);
       autosave.current?.save();
     }
@@ -202,12 +202,12 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
       if (now === town) return;
       town = now;
       setSelected(null);
+      setOpenedWord(null);
     });
   }, [store]);
 
   const onNewGame = useCallback(() => {
     store.replace(newCompany(newSeed()));
-    setSayOpened(false);
     autosave.current?.save();
   }, [store, newSeed]);
 
@@ -247,6 +247,11 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
   // What had the focus is gone with the windows of the other game. After their effects, which put it nowhere.
   useEffect(() => { if (opened) focusStart(); }, [opened]);
 
+  // What has had the row and lost it to a notice about saving or the map is over: it must not come back.
+  const busy = trouble !== null || mapStatus === 'loading' || (mapStatus !== 'ready' && !mapGivenUp);
+  if (openedWord === 'due' && !busy) setOpenedWord('shown');
+  if (openedWord === 'shown' && busy) setOpenedWord(null);
+
   // One at a time: there is one row for them. The game itself matters more than its picture.
   let notice: ReactNode = null;
   if (trouble) {
@@ -267,13 +272,13 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
         <Button small tone="primary" onClick={() => map.open(host.current!)}>{t('app.map.retry')}</Button>
       </Notice>
     );
-  } else if (sayOpened) {
+  } else if (openedWord) {
     // Not an alert, and no live region: it is heard from the one below.
     notice = (
       <section key="opened" className="app-notice">
         <p><strong>{t('player.progress.opened')}</strong></p>
         <div className="app-notice-buttons">
-          <Button small onClick={() => { focusStart(); setSayOpened(false); }}>{t('app.unsaved.close')}</Button>
+          <Button small onClick={() => { focusStart(); setOpenedWord(null); }}>{t('app.unsaved.close')}</Button>
         </div>
       </section>
     );
@@ -285,7 +290,7 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
       {opening ? <Opening /> : (
         <>
           {/* There before any game is opened: a screen reader tells what changes in it. New each time, to be told again. */}
-          <p className="app-said" role="status">{sayOpened && <span key={opened}>{t('player.progress.opened')}</span>}</p>
+          <p className="app-said" role="status">{openedWord && <span key={opened}>{t('player.progress.opened')}</span>}</p>
           <GameUi
             key={`game ${opened}`} store={store} focusOn={focusOn} progress={progress} highlightLots={map.highlightLots}
             selectedBuildingId={selected} onSelectBuilding={setSelected} onNewGame={onNewGame}
@@ -293,7 +298,7 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
           />
           {tutorial && <Tutorial key={`tutorial ${opened}`} store={store} map={map} memory={tutorial} />}
           {/* Again for a map that is opened anew, and when a notice comes or goes: there is another free part then. */}
-          <FirstLots key={`${mapStatus} ${trouble} ${sayOpened}`} store={store} map={map} />
+          <FirstLots key={`${mapStatus} ${trouble} ${openedWord !== null}`} store={store} map={map} />
         </>
       )}
     </>

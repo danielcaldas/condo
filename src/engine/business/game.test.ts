@@ -79,6 +79,10 @@ describe('several weeks of core, trouble and business', () => {
     expect(byStaff.map((event) => 'kind' in event && event.kind))
       .toEqual(expect.arrayContaining(['bill', 'email', 'cleaning', 'issue']));
 
+    // The player, with what is left over, learns on the way, and the same way again.
+    expect(events.filter((event) => event.type === 'skillUp').length).toBeGreaterThan(0);
+    expect(state.player.skills).not.toEqual({ office: 0, cleaning: 0, maintenance: 0 });
+
     const again = play(7, 4);
     expect(again.state).toEqual(state);
     expect(again.events).toEqual(events);

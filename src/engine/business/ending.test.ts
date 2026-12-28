@@ -136,7 +136,10 @@ describe('selling the company', () => {
     const old = state.seed;
     send({ type: 'sellCompany' });
     expect(state.seed).not.toBe(old);
-    expect(state).toEqual(structuredClone(engine.create(state.seed, 81_000)));
+    // Only what the player learnt goes along: level 3 is 80 points in each department.
+    const fresh = structuredClone(engine.create(state.seed, 81_000));
+    fresh.player.skills = { office: 80, cleaning: 80, maintenance: 80 };
+    expect(state).toEqual(fresh);
   });
 
   it('starts over with a marketplace of its own on day 0', () => {

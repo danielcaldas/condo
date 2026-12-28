@@ -164,16 +164,16 @@ describe('balance: workers (spec 10)', () => {
     });
   });
 
-  it('keeps the skills of the player, all alike for now', () => {
+  it('keeps the skills of the player, slower than before at the start and faster later', () => {
     expect(b.SKILLS).toEqual({
       maxLevel: 5,
       pointsPerSecond: 1,
       levels: {
-        1: { fromPoints: 0, timeFactor: 1, returnChance: 0.1 },
-        2: { fromPoints: 12, timeFactor: 1, returnChance: 0.1 },
+        1: { fromPoints: 0, timeFactor: 1.25, returnChance: 0.15 },
+        2: { fromPoints: 12, timeFactor: 1.1, returnChance: 0.12 },
         3: { fromPoints: 80, timeFactor: 1, returnChance: 0.1 },
-        4: { fromPoints: 250, timeFactor: 1, returnChance: 0.1 },
-        5: { fromPoints: 700, timeFactor: 1, returnChance: 0.1 },
+        4: { fromPoints: 250, timeFactor: 0.9, returnChance: 0.07 },
+        5: { fromPoints: 700, timeFactor: 0.8, returnChance: 0.05 },
       },
     });
   });

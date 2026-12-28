@@ -273,10 +273,10 @@ describe('growth', () => {
   });
 
   it('does not start what cannot be ready in time', () => {
-    // 10 s of work, and a second to spare or missing.
+    // 10 s of work, 12.5 s for a player who is just starting, and a second to spare or missing.
     const due = (tick: number) => morning((state) => { state.tasks[0]!.dueTick = state.tick + tick; });
-    expect(due(110)).toHaveLength(1);
-    expect(due(90)).toEqual([]);
+    expect(due(135)).toHaveLength(1);
+    expect(due(115)).toEqual([]);
   });
 
   it('leaves them alone while they do not', () => {

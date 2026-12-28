@@ -15,7 +15,7 @@ function game(strategy: string, seed: number, { worth = 0, buildings = () => 4, 
     strategy, seed, netWorthCents: worth, cashCents: 0,
     weeks: Array.from({ length: over ?? WEEKS }, (_, i) => week(i + 1)),
     firstHireWeek: hire, gameOverWeek: over,
-    meetings: { called: 0, won: 0, lost: 0 }, buildingsLost: 0, brokenPromises: 0,
+    meetings: { called: 0, won: 0, lost: 0 }, buildingsLost: 0, levelUps: [], brokenPromises: 0,
     proposals: { requested: 0, won: 0, refused: 0, expired: 0 },
     hires: 0, dismissals: 0, workersQuit: 0, upgrades: 0, shopsBought: 0, vehicleLevel: 0, rejected: 0,
   };

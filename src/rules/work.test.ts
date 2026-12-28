@@ -271,3 +271,14 @@ describe('the skills of the player', () => {
     expect(relapseChance('leakingPipe', { ...player, skills: { office: 250, cleaning: 250, maintenance: 0 } }, MONDAY)).toBe(0.15);
   });
 });
+
+// The table of the spec. A 20 s task, in ticks of a tenth of a second.
+describe('the levels of the player', () => {
+  it.each([
+    [0, 250, 0.15], [11, 250, 0.15], [12, 220, 0.12], [80, 200, 0.1], [250, 180, 0.07], [700, 160, 0.05],
+  ])('with %i points a 20 s task takes %i ticks, and a repair returns with a chance of %f', (points, ticks, chance) => {
+    const who: Player = { ...player, skills: { office: points, cleaning: points, maintenance: points } };
+    expect(workTicks(task({ baseSeconds: 20 }), who, MONDAY)).toBe(ticks);
+    expect(relapseChance('leakingPipe', who, MONDAY)).toBe(chance);
+  });
+});

@@ -168,12 +168,16 @@ export function checkState(state: GameState): void {
     });
   }
 
-  /** Nothing of an old company, and nothing missing: what the engine would create now. */
+  /**
+   * Nothing of an old company, and nothing missing: what the engine would create now. Only what the
+   * player learnt goes on to the next one.
+   */
   function checkNewCompany(): void {
     const { seed, cashCents } = state;
     if (cashCents < 0) report(`choosing a shop: cashCents is not 0 or more, but ${cashCents}`);
     // Through the real modules, for whatever their create hooks add.
     const fresh = createEngine([coreModule, troubleModule, businessModule]).create(seed, cashCents);
+    fresh.player.skills = state.player.skills;
     const fields = new Set([...Object.keys(fresh), ...Object.keys(state)]) as Set<keyof GameState>;
     for (const field of fields) {
       if (JSON.stringify(state[field]) !== JSON.stringify(fresh[field])) {

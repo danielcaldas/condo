@@ -1,0 +1,22 @@
+/* Over the row of notices, under any window. The newest hire is at the bottom. */
+.team-status { position: absolute; z-index: 0; right: 18px; bottom: 168px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+/* A notice from the page lifts the row of notices: go up with it */
+.clay-root:has(.page-notice) .team-status { margin-bottom: 52px; }
+.clay-root .team-pill {
+  display: flex; align-items: center; gap: 9px; width: 300px; height: 46px; padding: 3px 14px 5px 9px; text-align: left; line-height: 1.15;
+  border-radius: var(--round-m); background: var(--grain) var(--cream); box-shadow: var(--raised); pointer-events: auto;
+}
+.clay-root .team-pill:hover { background: var(--cream-light); }
+.clay-root .team-pill:active { box-shadow: var(--pressed); }
+.team-pill > .portrait { flex: none; }
+.team-text { flex: 1; min-width: 0; display: grid; }
+.team-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-text > strong { font-size: 14px; font-weight: 600; }
+.team-text > span { font-size: 13px; color: var(--ink-soft); }
+.team-progress { flex: none; display: grid; justify-items: end; gap: 2px; width: 46px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.team-progress > .clay-progress { min-width: 0; width: 100%; height: 9px; padding: 1px; }
+.clay-root .team-pill.totals { width: auto; max-width: min(460px, calc(100vw - 36px)); height: auto; min-height: 46px; font-size: 15px; }
+/* Narrow notices run to four lines and reach higher */
+@media (max-width: 1279px) {
+  .team-status { bottom: 200px; }
+}

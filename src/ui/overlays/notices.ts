@@ -1,21 +1,22 @@
 /** What the notices say and which come first. No React here. */
 import { MEETING, REPUTATION } from '../../config/balance.ts';
 import type { GameEvent, RejectReason } from '../../contracts/api.ts';
-import type { GameState, Id, Task } from '../../contracts/types.ts';
+import type { Department, GameState, Id, Task } from '../../contracts/types.ts';
 import { formatMoney, nameAt, t } from '../../copy/index.ts';
 import { districtNames, peopleNames } from '../../copy/names.ts';
 import { isSevere } from '../../rules/tasks.ts';
 import type { IconName } from '../clay/index.ts';
 import { buildingName, dueText, taskName } from '../format.ts';
+import { DEPARTMENTS } from '../../engine/business/departments.ts';
 import type { WindowId } from '../windows/types.ts';
 
 /** Most important first. A called meeting is not here: it comes from the state, before all of these. */
-const KINDS = ['cut', 'severe', 'promise', 'lost', 'quit', 'won', 'proposal', 'refused', 'expired', 'district', 'loss'] as const;
+const KINDS = ['cut', 'severe', 'promise', 'lost', 'quit', 'won', 'proposal', 'refused', 'expired', 'district', 'loss', 'hired'] as const;
 export type NoticeKind = (typeof KINDS)[number];
 
-type Many = Exclude<NoticeKind, 'quit' | 'district' | 'loss'>;
+type Many = Exclude<NoticeKind, 'quit' | 'district' | 'loss' | 'hired'>;
 
-export type Place = { building: Id } | { window: WindowId } | { district: number };
+export type Place = { building: Id } | { window: WindowId } | { district: number } | { worker: Id };
 
 export interface Item {
   kind: NoticeKind;
@@ -33,7 +34,7 @@ export interface Card { kind: NoticeKind | 'meeting'; text: string; place: Place
 
 export const ICONS: Record<Card['kind'], IconName> = {
   meeting: 'workers', cut: 'finances', severe: 'tools', promise: 'inbox', lost: 'buildings', quit: 'jobs',
-  won: 'buildings', proposal: 'proposals', refused: 'proposals', expired: 'proposals', district: 'pin', loss: 'finances',
+  won: 'buildings', proposal: 'proposals', refused: 'proposals', expired: 'proposals', district: 'pin', loss: 'finances', hired: 'workers',
 };
 export const URGENT: ReadonlySet<Card['kind']> = new Set(['meeting', 'cut', 'severe']);
 
@@ -43,6 +44,12 @@ export const MOST_CARDS = 3;
 
 const hasBuilding = (state: GameState, buildingId: Id): boolean =>
   state.buildings.some(({ id }) => id === buildingId);
+
+const hasWorker = (state: GameState, workerId: Id): boolean => state.workers.some(({ id }) => id === workerId);
+
+/** What someone does without being told, in words; empty when nothing. */
+export const handledBy = (departments: readonly Department[]): string =>
+  DEPARTMENTS.filter((one) => departments.includes(one)).map((one) => t(`ui.department.${one}`)).join(', ');
 
 /** Names by id, for the buildings and the clients that are gone by the time their event arrives. */
 export type Names = Map<Id, string>;
@@ -78,6 +85,13 @@ function itemsFrom(event: GameEvent, events: readonly GameEvent[], state: GameSt
     }
     case 'workersQuit':
       return [{ kind: 'quit', text: t('ui.alert.quit', { count: event.count }), place: { window: 'workers' } }];
+    // Once in each company: how they work on their own is news only the first time.
+    case 'workerHired': {
+      const [worker, another] = state.workers;
+      if (!worker || another || worker.id !== event.workerId) return [];
+      const text = t('team.firstHire', { name: nameAt(peopleNames, worker.nameIndex), departments: handledBy(worker.departments) });
+      return [{ kind: 'hired', text, place: { worker: worker.id } }];
+    }
     case 'proposalRequested': {
       const proposal = state.proposals.find(({ id }) => id === event.proposalId);
       if (!proposal) return [];
@@ -130,7 +144,8 @@ export function isCurrent(item: Item, state: GameState): boolean {
   return state.tick < item.untilTick
     && (!item.taskId || state.tasks.some(({ id }) => id === item.taskId))
     && (!item.proposalId || state.proposals.some(({ id }) => id === item.proposalId))
-    && (!item.place || !('building' in item.place) || hasBuilding(state, item.place.building));
+    && (!item.place || !('building' in item.place) || hasBuilding(state, item.place.building))
+    && (!item.place || !('worker' in item.place) || hasWorker(state, item.place.worker));
 }
 
 /** The items left once the player has gone to where the card of this kind leads. */
@@ -140,7 +155,7 @@ export function afterVisit(items: readonly Item[], kind: Card['kind']): Item[] {
 }
 
 /** Only the latest of these counts. */
-const SINGLE: ReadonlySet<NoticeKind> = new Set(['quit', 'district', 'loss']);
+const SINGLE: ReadonlySet<NoticeKind> = new Set(['quit', 'district', 'loss', 'hired']);
 
 /** One card per kind, whatever the number: the first item is where it leads. */
 export function cardsOf(items: readonly Item[]): Card[] {

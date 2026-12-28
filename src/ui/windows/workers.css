@@ -13,9 +13,10 @@
 
 /* A row keeps its height whatever the person does, so that the ones below stay put. */
 .workers-window .clay-list { gap: 7px; }
-.workers-window .clay-row { height: 60px; padding-block: 4px 7px; contain-intrinsic-size: auto 60px; }
-.workers-window .clay-row-detail { flex-wrap: nowrap; gap: 7px; height: 21px; font-size: 15px; }
-.workers-window .clay-row-detail > span:not(.clay-badge) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workers-window .clay-row { height: 78px; padding-block: 4px 7px; contain-intrinsic-size: auto 78px; }
+.workers-window .clay-row-detail { gap: 0 7px; height: 39px; overflow: hidden; font-size: 15px; }
+.workers-window .clay-row-detail > span:not(.clay-badge) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workers-window .clay-row-detail > span.handles:not(.clay-badge) { flex-basis: 100%; font-size: 13px; }
 .workers-window .clay-row-detail .clay-badge { padding: 0 9px 1px; font-size: 13px; }
 .workers-window .clay-row-end { z-index: auto; position: static; display: grid; gap: 2px; justify-items: center; padding-bottom: 0; }
 

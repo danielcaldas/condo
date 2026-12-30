@@ -75,7 +75,7 @@ function Workshop() {
   if (options.has('pictures')) return <Pictures />;
   return (
     <>
-      <GameUi store={store} focusOn={focusOn} progress={progress} highlightLots={highlightLots} selectedBuildingId={selected} onSelectBuilding={setSelected} onNewGame={() => store.load('new')} />
+      <GameUi store={store} focusOn={focusOn} progress={progress} highlightLots={highlightLots} selectedBuildingId={selected} onSelectBuilding={setSelected} onNewGame={() => store.load('new')} pausesAway setPausesAway={(pauses) => console.info('setPausesAway', pauses)} />
       {!options.has('bare') && (
         <div className="dev">
           {names.map((start) => (

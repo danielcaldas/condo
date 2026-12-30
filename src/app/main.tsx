@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { CreateTownView } from '../contracts/view.ts';
 import { App } from './App.tsx';
+import { createAwayMemory } from './away.ts';
 import { browserStorage, createSaves } from './saves.ts';
 import { createTutorialMemory } from './TutorialMemory.ts';
 
@@ -22,7 +23,7 @@ createRoot(host).render(
   <StrictMode>
     <App
       saves={createSaves(browserStorage())} sample={options?.sample ?? undefined}
-      tutorial={createTutorialMemory(browserStorage())} newSeed={newSeed} createTownView={createTownView}
+      tutorial={createTutorialMemory(browserStorage())} away={createAwayMemory(browserStorage())} newSeed={newSeed} createTownView={createTownView}
     />
   </StrictMode>,
 );

@@ -23,6 +23,9 @@ On such a screen the page can be enlarged up to 150 %: everything can still be r
 The game itself is in European Portuguese. It saves by itself in the browser. To start with a new company, open **Finanças** in the
 game's computer and choose **Começar de novo**.
 
+After 5 minutes without a sign of you the game pauses, and asks when you are back whether to go on doing that. The switch
+in **Finanças** changes the answer.
+
 ### How it goes
 
 1. Choose where your shop goes, close to the first building. Dona Amélia, who lives there, explains the rest as it comes up.

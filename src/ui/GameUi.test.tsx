@@ -553,7 +553,7 @@ describe('first shop', () => {
   it('highlights the lots again when the map arrives late', () => {
     const early = vi.fn();
     const late = vi.fn();
-    const props = { store: createFakeStore(straightTown()), focusOn: () => {}, progress: fakeProgress(), selectedBuildingId: null, onSelectBuilding: () => {}, onNewGame: () => {} };
+    const props = { store: createFakeStore(straightTown()), focusOn: () => {}, progress: fakeProgress(), selectedBuildingId: null, onSelectBuilding: () => {}, onNewGame: () => {}, pausesAway: true, setPausesAway: () => {} };
     const { rerender } = render(<GameUi {...props} highlightLots={early} />);
     rerender(<GameUi {...props} highlightLots={late} />);
     expect(late.mock.calls).toEqual([[['a', 'b', 'c']]]);

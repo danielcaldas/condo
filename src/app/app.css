@@ -24,6 +24,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #b9c570; }
 .clay-root[data-motion=full] .app-dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes app-dot { 0%, 60%, 100% { translate: 0; } 30% { translate: 0 -10px; } }
 
+/* Both answers are long and weigh the same. */
+.app-away .clay-actions { flex-direction: column; align-items: stretch; }
+
 /* Two lines of text at the most: it lies in a row that the windows leave free, see .page-notice */
 .app-notice, .app-loading { font-size: 15px; border-radius: var(--round-s); background: var(--grain) var(--cream-light); box-shadow: var(--raised), 0 6px 18px rgb(40 20 10 / .3); pointer-events: auto; }
 .app-notice { display: flex; align-items: center; gap: 18px; min-height: 44px; padding: 3px 8px 6px 18px; }

@@ -413,6 +413,10 @@ const finances = {
 };
 
 const startAgain = {
+  'ui.away.title': 'Quando sais daqui',
+  'ui.away.pause': 'Pausar o jogo quando eu não estou aqui',
+  'ui.away.rule': 'Sem isto, o relógio nunca para sozinho, nem com o jogo noutro separador. As contas e as queixas também não.',
+
   'ui.startAgain': 'Começar de novo',
   'ui.startAgain.rule': 'Fechas esta empresa e abres outra, do zero, numa vila nova. Ao contrário da venda, não levas um cêntimo.',
   'ui.startAgain.question': 'Começar de novo?',

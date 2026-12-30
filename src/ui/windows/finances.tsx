@@ -9,6 +9,7 @@ import { weekAhead, weekOf } from './finances.week.ts';
 import { ProgressFile } from './ProgressFile.tsx';
 import { StartAgain } from './StartAgain.tsx';
 import type { WindowDef } from './types.ts';
+import { WhenAway } from './WhenAway.tsx';
 import './finances.css';
 
 /** Bars from a zero line, with every amount written out: a handful of weeks needs no axis. */
@@ -112,6 +113,7 @@ function Content() {
       <History profits={state.weeklyProfitCents} />
       <p className="clay-note">{t('ui.finances.investments')}</p>
       <Sale state={state} />
+      <WhenAway />
       <ProgressFile />
       <section className="finances-again">
         <h3>{t('ui.startAgain')}</h3>

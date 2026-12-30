@@ -134,3 +134,65 @@ describe('the loop', () => {
     expect(frames.waiting()).toBe(0);
   });
 });
+
+describe('the loop of a game that goes on in a hidden tab', () => {
+  const start = () => {
+    stop();
+    stop = startLoop({ tick: () => calls.push('tick'), draw: () => calls.push('draw'), times: () => 1, goesOn: () => goesOn });
+    frames.frame(16);
+    calls = [];
+  };
+  let goesOn: boolean;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+    goesOn = true;
+    start();
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('ticks as often as in sight, and draws nothing', () => {
+    setHidden(true);
+    vi.advanceTimersByTime(60_000);
+    expect(ticks()).toBe(600);
+    expect(calls).not.toContain('draw');
+  });
+
+  it('makes up for a browser that wakes it once a minute, but not for a computer that slept', () => {
+    setHidden(true);
+    const sleep = (ms: number) => {
+      const now = performance.now();
+      vi.spyOn(performance, 'now').mockReturnValue(now + ms);
+      vi.advanceTimersToNextTimer();
+    };
+    sleep(60_000);
+    expect(ticks()).toBe(600);
+    sleep(3_600_000);
+    expect(ticks()).toBeLessThanOrEqual(600 + 700);
+    vi.restoreAllMocks();
+  });
+
+  it('counts the last moments too when the tab is shown, and then goes by frames again', () => {
+    setHidden(true);
+    vi.advanceTimersByTime(1_500);
+    setHidden(false);
+    expect(ticks()).toBe(15);
+    vi.advanceTimersByTime(10_000);
+    expect(ticks()).toBe(15);
+    frames.frame(16);
+    frames.frame(100);
+    expect(ticks()).toBe(16);
+  });
+
+  it('stands still when that is no longer wanted, and once stopped', () => {
+    goesOn = false;
+    setHidden(true);
+    vi.advanceTimersByTime(5_000);
+    setHidden(false);
+    goesOn = true;
+    setHidden(true);
+    stop();
+    vi.advanceTimersByTime(5_000);
+    expect(ticks()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

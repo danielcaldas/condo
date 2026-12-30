@@ -55,7 +55,7 @@ function setUp(state: GameState, { learnt, storage = fakeStorage(), home = null 
   const { unmount } = render(
     <>
       <div className="app-map" />
-      <GameUi store={store} focusOn={() => {}} progress={fakeProgress()} highlightLots={() => {}} selectedBuildingId={null} onSelectBuilding={() => {}} onNewGame={() => {}} />
+      <GameUi store={store} focusOn={() => {}} progress={fakeProgress()} highlightLots={() => {}} selectedBuildingId={null} onSelectBuilding={() => {}} onNewGame={() => {}} pausesAway setPausesAway={() => {}} />
       <Tutorial store={store} map={map} memory={memory} />
     </>,
   );

@@ -65,6 +65,9 @@ AdVenture Capitalist is an inspiration for money-driven progress and automation,
 - The player can work all day, every day, weekends included.
 - **Pause:** the player can look at everything but cannot start, assign, buy or send anything.
 - The clock also stops during an owners' meeting and while the tab is hidden or closed.
+- **Away:** after 5 minutes without a sign of the player (mouse, keyboard, or the window getting the focus) the game pauses,
+  also in a tab that is still in sight. Whoever comes back chooses: pause when I am not here, or never pause. With the
+  second, the clock also runs in a hidden tab. The answer is kept in the browser and can be changed in Finanças.
 - A task due in N days is overdue N × 300 ticks after it was created. Day-based effects apply at the day rollover.
 
 ## 5. Town and travel

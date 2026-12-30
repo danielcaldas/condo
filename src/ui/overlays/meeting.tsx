@@ -49,7 +49,8 @@ function statusKey({ kind, resolved }: Complaint): CopyKey {
 }
 
 function Clock({ running, onEnd }: { running: boolean; onEnd(): void }) {
-  const left = useCountdown(MEETING.answerSeconds, running, onEnd);
+  const { held } = useGameAccess();
+  const left = useCountdown(MEETING.answerSeconds, running && !held, onEnd);
   return (
     <div className={left <= HURRY_AT ? 'meeting-clock hurry' : 'meeting-clock'}>
       {/* A timer is not read out by itself, only when asked for. */}
@@ -64,7 +65,8 @@ function Clock({ running, onEnd }: { running: boolean; onEnd(): void }) {
 
 /** Only waits. */
 function Wait({ seconds, onEnd }: { seconds: number; onEnd(): void }) {
-  useCountdown(seconds, true, onEnd);
+  const { held } = useGameAccess();
+  useCountdown(seconds, !held, onEnd);
   return null;
 }
 
@@ -90,7 +92,7 @@ function Seats({ room }: { room: RoomState }) {
 }
 
 function Room({ room, answer, next }: { room: RoomState } & Pick<MeetingView, 'answer' | 'next'>) {
-  const { store } = useGameAccess();
+  const { store, held } = useGameAccess();
   const speech = useRef<HTMLDivElement>(null);
   const { shown, landed, reply } = room;
   const complaint = room.complaints[shown]!;
@@ -120,7 +122,7 @@ function Room({ room, answer, next }: { room: RoomState } & Pick<MeetingView, 'a
   const stillTyping = () => room.opener instanceof HTMLInputElement && performance.now() - openedAt.current! < TYPING_MS;
 
   const onKey = useEffectEvent((event: globalThis.KeyboardEvent) => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || stillTyping()) return;
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || held || stillTyping()) return;
     const response = /^[1-4]$/.test(event.key) ? ANSWERS[Number(event.key) - 1]! : null;
     if (response && !unavailable(response)) answer(response);
   });
@@ -188,7 +190,8 @@ function Room({ room, answer, next }: { room: RoomState } & Pick<MeetingView, 'a
 
 function Result({ ended, onClose }: { ended: Ended; onClose(): void }) {
   const { won, score, building, complaints, promised, last } = ended;
-  const seconds = useCountdown(RESULT_SECONDS, true, onClose);
+  const { held } = useGameAccess();
+  const seconds = useCountdown(RESULT_SECONDS, !held, onClose);
   return (
     <Scene className="meeting-result" label="meeting-result-title" describedBy="meeting-result-text" onEscape={onClose}>
       <div className={won ? 'meeting-card won' : 'meeting-card lost'}>

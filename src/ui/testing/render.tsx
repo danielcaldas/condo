@@ -23,23 +23,32 @@ export const fakeProgress = () => ({
   previous: vi.fn<ProgressFiles['previous']>(() => null),
 });
 
-export function renderUi({ start = 'early', selected = null }: { start?: Start | GameState; selected?: Id | null } = {}) {
+export function renderUi({ start = 'early', selected = null, pausesAway = true }: {
+  start?: Start | GameState; selected?: Id | null; pausesAway?: boolean;
+} = {}) {
   const store = createFakeStore(start);
   const user = userEvent.setup();
   const focusOn = vi.fn<(tile: Tile, mark?: boolean) => void>();
   const progress = fakeProgress();
   const highlightLots = vi.fn<(ids: Id[]) => void>();
   const onNewGame = vi.fn<() => void>();
+  const setPausesAway = vi.fn<(pauses: boolean) => void>();
+  let hold: (held: boolean) => void = () => {};
   let selectFromMap: (id: Id | null) => void = () => {};
 
   /** Keeps the selection, as the app does. */
   function Host() {
     const [selectedId, setSelected] = useState(selected);
+    const [pauses, setPauses] = useState(pausesAway);
+    const [held, setHeld] = useState(false);
     selectFromMap = setSelected;
+    hold = setHeld;
+    setPausesAway.mockImplementation(setPauses);
     return (
       <GameUi
         store={store} focusOn={focusOn} progress={progress} highlightLots={highlightLots}
         selectedBuildingId={selectedId} onSelectBuilding={setSelected} onNewGame={onNewGame}
+        pausesAway={pauses} setPausesAway={setPausesAway} held={held}
       />
     );
   }
@@ -52,11 +61,14 @@ export function renderUi({ start = 'early', selected = null }: { start?: Start |
     progress,
     highlightLots,
     onNewGame,
+    setPausesAway,
     tick: (count?: number) => act(() => store.tick(count)),
     /** Changes the state in place and tells the interface. */
     change: (edit: (state: GameState) => void) => act(() => store.change(edit)),
     /** Announces events by hand, for what the engine rarely does. */
     emit: (...events: GameEvent[]) => act(() => store.emit(...events)),
+    /** What the app does while it asks the player something over the game. */
+    hold: (held: boolean) => act(() => hold(held)),
     /** What a click on a building of the map does. */
     clickOnMap: (id: Id) => act(() => selectFromMap(id)),
     /** Opens a window the way a player does, and returns it. Give the title key of the window. */

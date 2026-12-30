@@ -18,7 +18,7 @@ import './frame/frame.css';
 
 /** Everything drawn over the map. Empty areas let clicks through to it. */
 export const GameUi: FC<GameUiProps> = ({
-  store, focusOn, progress, highlightLots, selectedBuildingId, onSelectBuilding, onNewGame, notice,
+  store, focusOn, progress, highlightLots, selectedBuildingId, onSelectBuilding, onNewGame, pausesAway, setPausesAway, held = false, notice,
 }) => {
   const desktop = useDesk(Boolean(notice));
   const { openWindow, closeWindow: closeOnDesk } = desktop;
@@ -45,9 +45,12 @@ export const GameUi: FC<GameUiProps> = ({
     openWindow,
     closeWindow,
     onNewGame,
+    pausesAway,
+    setPausesAway,
+    held,
   }), [
     store, subscribe, focusOn, progress, highlightLots, selectedBuildingId, selectedWorkerId, onSelectBuilding, openWindow, closeWindow,
-    onNewGame,
+    onNewGame, pausesAway, setPausesAway, held,
   ]);
 
   // The app owns the selection; the building window follows it.

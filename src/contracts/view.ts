@@ -71,6 +71,11 @@ export interface GameUiProps {
   onSelectBuilding(id: Id | null): void;
   /** After a game over: the app puts a new company in the same store. */
   onNewGame(): void;
+  /** Whether the game pauses by itself while the player is away. */
+  pausesAway: boolean;
+  setPausesAway(pauses: boolean): void;
+  /** The page asks something over the game: a meeting, which runs on real time, waits for the answer. */
+  held?: boolean;
   /** What the page itself has to say, up to two lines high. It gets a row of its own over the computer. */
   notice?: ReactNode;
 }

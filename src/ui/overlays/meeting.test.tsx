@@ -262,6 +262,25 @@ describe('the time to answer', () => {
     expect(game.store.sent).toEqual([TIMEOUT]);
   });
 
+  it('stands still while the page asks something, and so does what comes after an answer', () => {
+    const game = meeting();
+    seconds(5);
+    game.hold(true);
+    seconds(60);
+    press('1');
+    expect(timer()).toHaveTextContent('7 segundos');
+    expect(game.store.sent).toEqual([]);
+    game.hold(false);
+    press('1');
+    game.tick();
+    game.hold(true);
+    seconds(60);
+    expect(screen.getByRole('dialog')).toHaveTextContent('Queixa 1 de 3');
+    game.hold(false);
+    seconds(3);
+    expect(screen.getByRole('dialog')).toHaveTextContent('Queixa 2 de 3');
+  });
+
   it('is not read out every second', () => {
     meeting();
     const live = () => [...document.querySelectorAll('[aria-live], [role=status], [role=alert]')].map((each) => each.textContent);

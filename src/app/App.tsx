@@ -14,9 +14,10 @@ import { Button } from '../ui/clay/index.ts';
 import { COMPUTER_BUTTON } from '../ui/frame/useDesk.ts';
 import { GameUi } from '../ui/index.ts';
 import { type Autosave, type SaveTrouble, startAutosave } from './autosave.ts';
+import { type AwayMemory, watchAway } from './away.ts';
 import { FirstLots, frameLots } from './FirstLots.tsx';
 import { startLoop } from './loop.ts';
-import { BrokenSave, Crashed, Notice, Opening } from './Messages.tsx';
+import { BrokenSave, Crashed, Notice, Opening, WelcomeBack } from './Messages.tsx';
 import { createProgressFiles } from './progressFiles.ts';
 import type { Saves } from './saves.ts';
 import { freeMap, isInSight } from './screen.ts';
@@ -63,6 +64,8 @@ export interface AppProps {
   sample?: GameState | undefined;
   /** Without it, or in a sample game, nobody explains anything. */
   tutorial?: TutorialMemory | undefined;
+  /** What the player wants while they are away. */
+  away: AwayMemory;
   /** For every new company. */
   newSeed(): number;
   createTownView: CreateTownView;
@@ -70,7 +73,7 @@ export interface AppProps {
 
 interface Start { state: GameState; isSaved: boolean }
 
-export function App({ saves, sample, tutorial, newSeed, createTownView }: AppProps) {
+export function App({ saves, sample, tutorial, away, newSeed, createTownView }: AppProps) {
   const [loaded] = useState(() => (sample ? null : saves.load()));
   const [start, setStart] = useState<Start | null>(() => {
     if (loaded?.status === 'broken') return null;
@@ -87,7 +90,7 @@ export function App({ saves, sample, tutorial, newSeed, createTownView }: AppPro
   }
   return (
     <CrashGuard onNewGame={() => { kept?.setAside(); startAgain(); }}>
-      <Playing {...{ start, newSeed, createTownView }} saves={kept} tutorial={sample ? undefined : tutorial} />
+      <Playing {...{ start, away, newSeed, createTownView }} saves={kept} tutorial={sample ? undefined : tutorial} />
     </CrashGuard>
   );
 }
@@ -111,7 +114,7 @@ class CrashGuard extends Component<{ children: ReactNode; onNewGame(): void }, {
   }
 }
 
-function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppProps, 'saves' | 'sample'> & {
+function Playing({ saves, start, tutorial, away, newSeed, createTownView }: Omit<AppProps, 'saves' | 'sample'> & {
   saves: Saves | null; start: Start;
 }) {
   const [store] = useState(() => createGameStore(start.state));
@@ -163,6 +166,33 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
     return started.stop;
   }, [store, saves, start]);
 
+  const [pausesAway, setPauses] = useState(away.load);
+  const setPausesAway = useCallback((pauses: boolean) => {
+    setPauses(pauses);
+    away.save(pauses);
+  }, [away]);
+  /** The game was paused because the player was away, and they have not answered yet. */
+  const [wasAway, setWasAway] = useState(false);
+  /** At once and saved: a hidden tab has no next step, and the browser may drop the page. */
+  function setPaused(paused: boolean) {
+    store.send({ type: 'setPaused', paused });
+    store.flush();
+    autosave.current?.save();
+  }
+  const onAway = useEffectEvent(() => {
+    const { phase, paused, meeting } = store.getState();
+    if (!pausesAway || phase !== 'running' || paused) return;
+    setWasAway(true);
+    // The clock stands still in a meeting, and the engine refuses a pause there: it waits by `held`.
+    if (!meeting) setPaused(true);
+  });
+  useEffect(() => watchAway(() => onAway()), []);
+  function comeBack(pauses: boolean) {
+    setPausesAway(pauses);
+    setWasAway(false);
+    if (store.getState().paused) setPaused(false);
+  }
+
   useEffect(() => {
     map.open(host.current!);
     return map.close;
@@ -175,6 +205,7 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
   }, []);
 
   const tick = useEffectEvent(() => { if (!opening) store.tick(); });
+  const goesOn = useEffectEvent(() => !pausesAway);
   useEffect(() => {
     const warmRoads = createRoadWarmer();
     return startLoop({
@@ -184,6 +215,7 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
         map.render(store.getState());
       },
       times: () => (store.isFast() ? FAST_TIMES : 1),
+      goesOn: () => goesOn(),
     });
   }, [store, map]);
 
@@ -294,13 +326,14 @@ function Playing({ saves, start, tutorial, newSeed, createTownView }: Omit<AppPr
           <GameUi
             key={`game ${opened}`} store={store} focusOn={focusOn} progress={progress} highlightLots={map.highlightLots}
             selectedBuildingId={selected} onSelectBuilding={setSelected} onNewGame={onNewGame}
-            notice={notice}
+            pausesAway={pausesAway} setPausesAway={setPausesAway} held={wasAway} notice={notice}
           />
           {tutorial && <Tutorial key={`tutorial ${opened}`} store={store} map={map} memory={tutorial} />}
           {/* Again for a map that is opened anew, and when a notice comes or goes: there is another free part then. */}
           <FirstLots key={`${mapStatus} ${trouble} ${openedWord !== null}`} store={store} map={map} />
         </>
       )}
+      {wasAway && <WelcomeBack onAnswer={comeBack} />}
     </>
   );
 }

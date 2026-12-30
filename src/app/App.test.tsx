@@ -13,6 +13,7 @@ import { buildingName } from '../ui/format.ts';
 import { GameUi } from '../ui/index.ts';
 import { roadDistance } from '../town/roads.ts';
 import { App } from './App.tsx';
+import { AWAY_KEY, createAwayMemory } from './away.ts';
 import { createProgressFiles } from './progressFiles.ts';
 import { BACKUP_KEY, createSaves, packGame, SAVE_KEY } from './saves.ts';
 import { newCompany } from './store.ts';
@@ -46,7 +47,7 @@ function setUp({ sample, storage = fakeStorage(), strict = false, blocked = fals
     });
   });
   const seeds = [...SEEDS];
-  const app = <App saves={createSaves(blocked ? null : storage)} sample={sample} tutorial={tutorial ? createTutorialMemory(storage) : undefined} newSeed={() => seeds.shift()!} createTownView={createTownView} />;
+  const app = <App saves={createSaves(blocked ? null : storage)} sample={sample} tutorial={tutorial ? createTutorialMemory(storage) : undefined} away={createAwayMemory(storage)} newSeed={() => seeds.shift()!} createTownView={createTownView} />;
   const { unmount } = render(strict ? <StrictMode>{app}</StrictMode> : app);
   const seconds = (count: number) => act(() => {
     for (let i = 0; i < count * 10; i += 1) frames.frame(100);
@@ -1147,5 +1148,128 @@ describe('what is said once another game is opened', () => {
     await played();
     expect(heard()).toHaveLength(0);
     expect(seen()).toBeNull();
+  });
+});
+
+describe('a player who is away', () => {
+  const question = () => screen.queryByRole('alertdialog', { name: t('app.away.title') });
+  const choose = (game: Game, key: 'app.away.pause' | 'app.away.goOn') =>
+    game.user.click(within(question()!).getByRole('button', { name: t(key) }));
+
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); });
+
+  /** Nobody touches the page for so long. The clicks after it need real timers. */
+  async function nobodyFor(minutes: number) {
+    await act(async () => { vi.advanceTimersByTime(minutes * 60_000); });
+    vi.useRealTimers();
+  }
+  async function playing(state = makeSample('early'), storage = withSave(state)) {
+    const game = setUp({ storage });
+    await game.mapComes();
+    return game;
+  }
+
+  it('finds the game paused after 5 minutes, saved so, and the clock where it stopped', async () => {
+    const game = await playing();
+    await nobodyFor(5);
+    expect(question()).toBeVisible();
+    expect(game.saved().paused).toBe(true);
+    const { tick } = game.state();
+    game.seconds(60);
+    expect(game.state()).toMatchObject({ tick, paused: true });
+  });
+
+  it('is asked nothing before that', async () => {
+    const game = await playing();
+    await nobodyFor(4.9);
+    expect(question()).toBeNull();
+    expect(game.state().paused).toBe(false);
+  });
+
+  it('finds the same after 5 minutes in another tab', async () => {
+    const game = await playing();
+    act(() => setHidden(true));
+    await nobodyFor(5);
+    act(() => setHidden(false));
+    expect(question()).toBeVisible();
+    expect(game.saved().paused).toBe(true);
+  });
+
+  it('goes on playing with either answer, and the game pauses again the next time', async () => {
+    const game = await playing();
+    await nobodyFor(5);
+    await choose(game, 'app.away.pause');
+    expect(question()).toBeNull();
+    const { tick } = game.state();
+    game.seconds(1);
+    expect(game.state()).toMatchObject({ tick: tick + 10, paused: false });
+    expect(createAwayMemory(game.storage).load()).toBe(true);
+    expect(ui().pausesAway).toBe(true);
+  });
+
+  it('may want the game never to pause: it is asked no more, in this visit or the next', async () => {
+    const game = await playing();
+    await nobodyFor(5);
+    await choose(game, 'app.away.goOn');
+    game.seconds(0.1);
+    expect(game.state().paused).toBe(false);
+    expect(ui().pausesAway).toBe(false);
+    game.unmount();
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const next = await playing(undefined, game.storage);
+    await nobodyFor(30);
+    expect(question()).toBeNull();
+    expect(next.state().paused).toBe(false);
+  });
+
+  it('has a game that goes on in a hidden tab only when they want that', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'setInterval', 'clearInterval', 'performance'] });
+    const game = await playing();
+    const inHiddenTab = () => {
+      const { tick } = game.state();
+      act(() => setHidden(true));
+      act(() => { vi.advanceTimersByTime(10_000); });
+      act(() => setHidden(false));
+      game.seconds(0.1);
+      return game.state().tick - tick;
+    };
+    expect(inHiddenTab()).toBeLessThanOrEqual(1);
+    act(() => ui().setPausesAway(false));
+    expect(game.storage.all.get(AWAY_KEY)).toBeDefined();
+    expect(inHiddenTab()).toBeGreaterThanOrEqual(100);
+  });
+
+  it('is asked nothing about a game that stood still anyway', async () => {
+    const state = makeSample('early');
+    state.paused = true;
+    const game = await playing(state);
+    await nobodyFor(5);
+    expect(question()).toBeNull();
+    expect(game.state().paused).toBe(true);
+  });
+
+  it('is asked nothing before the first shop', async () => {
+    const game = setUp();
+    await game.mapComes();
+    await nobodyFor(5);
+    expect(question()).toBeNull();
+  });
+
+  it('loses no meeting: its countdown waits for the answer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'setInterval', 'clearInterval', 'performance'] });
+    const game = await playing(makeMeeting());
+    act(() => setHidden(true));
+    act(() => { vi.advanceTimersByTime(5 * 60_000); });
+    act(() => setHidden(false));
+    expect(question()).toBeVisible();
+    act(() => { vi.advanceTimersByTime(60_000); });
+    game.seconds(0.1);
+    expect(screen.getByRole('timer')).toHaveTextContent('12');
+    expect(game.state().meeting).toMatchObject({ current: 0 });
+    act(() => within(question()!).getByRole('button', { name: t('app.away.pause') }).click());
+    expect(screen.queryByText(t('ui.reject.notNow'))).toBeNull();
+    act(() => { vi.advanceTimersByTime(1_000); });
+    expect(screen.getByRole('timer')).toHaveTextContent('11');
   });
 });

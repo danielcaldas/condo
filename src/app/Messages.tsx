@@ -1,7 +1,8 @@
 /** What the page itself has to say, in the same clay as the windows. */
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { t } from '../copy/index.ts';
-import { Button, ClayRoot, ConfirmDialog } from '../ui/clay/index.ts';
+import { Button, ClayRoot, ConfirmDialog, Dialog } from '../ui/clay/index.ts';
+import { AWAY_MINUTES } from './away.ts';
 import type { SaveProblem } from './saves.ts';
 
 /** Instead of the game. It takes the focus, so a screen reader reads it. */
@@ -56,6 +57,22 @@ export function Opening() {
         <p role="status">{t('app.loading')}</p>
         <div className="app-dots" aria-hidden="true"><i /><i /><i /></div>
       </main>
+    </ClayRoot>
+  );
+}
+
+/** Over everything, for a player who is back. Either answer goes on with the game; Escape changes nothing else. */
+export function WelcomeBack({ onAnswer }: { onAnswer(pauses: boolean): void }) {
+  const id = useId();
+  return (
+    <ClayRoot>
+      <Dialog role="alertdialog" className="app-away" title={t('app.away.title')} describedBy={id} onClose={() => onAnswer(true)}>
+        <p id={id}>{t('app.away.detail', { minutes: AWAY_MINUTES })}</p>
+        <div className="clay-actions">
+          <Button tone="primary" onClick={() => onAnswer(true)}>{t('app.away.pause')}</Button>
+          <Button onClick={() => onAnswer(false)}>{t('app.away.goOn')}</Button>
+        </div>
+      </Dialog>
     </ClayRoot>
   );
 }

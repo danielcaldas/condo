@@ -16,6 +16,11 @@ export const app = {
   'app.otherTab.detail': 'É esse que fica guardado. O que fizeres aqui já não conta: recarrega a página para apanhares o outro onde ele ficou.',
   'app.otherTab.reload': 'Recarregar',
 
+  'app.away.title': 'O jogo esperou por ti',
+  'app.away.detail': 'Passaram {minutes} minutos sem dares sinal, por isso parámos o relógio. E da próxima vez? Podes mudar de ideias nas Finanças.',
+  'app.away.pause': 'Pausar o jogo quando eu não estou aqui',
+  'app.away.goOn': 'Não pausar, continuar sempre',
+
   'app.broken.title': 'O teu jogo guardado não abre',
   'app.broken.corrupt': 'O ficheiro está estragado e não há fita-cola que lhe valha. Fica guardado à parte, mas o melhor é começar de novo.',
   'app.broken.version': 'Foi guardado por outra versão do jogo. Experimenta recarregar a página. Se não resultar, ele fica guardado à parte e tu começas de novo.',

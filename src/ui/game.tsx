@@ -33,6 +33,10 @@ export interface GameAccess {
   openWindow(id: WindowId): void;
   closeWindow(id: WindowId): void;
   onNewGame(): void;
+  pausesAway: boolean;
+  setPausesAway(pauses: boolean): void;
+  /** Something over the game has to be answered first: countdowns stand still. */
+  held: boolean;
 }
 
 const GameContext = createContext<GameAccess | null>(null);
